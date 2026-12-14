@@ -109,6 +109,7 @@ cite{white-space:nowrap}
 .about p{max-width:34rem}
 .shops{margin-top:20px;display:grid;justify-items:start}
 .shops a{font-weight:700;text-underline-offset:5px;padding:8px 0}
+.tiktok{display:inline-flex;align-items:center;gap:10px;margin-top:20px}
 .portrait{width:100%;border-radius:40px}
 .reviews{padding:24px 0 72px}
 .pink-zone .reviews h2{font-size:clamp(2.2rem,4.2vw,3.3rem)}
