@@ -71,7 +71,7 @@ h1 span{display:block;animation:slide .8s cubic-bezier(.2,.8,.2,1) both}
 .means{font-weight:700;font-size:1.15rem;margin:10px 0 12px}
 
 /* inside */
-.inside{padding:24px 0 112px}
+.inside{padding:24px 0 80px}
 .inside .wrap{max-width:1248px}
 .inside-head{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:center}
 .panel{position:relative;padding:64px max(24px,5vw)}
@@ -91,7 +91,8 @@ h1 span{display:block;animation:slide .8s cubic-bezier(.2,.8,.2,1) both}
 /* everything from the bandanas down is pink */
 .pink-zone{color:var(--wine)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:72px;align-items:center}
-.bandanas{padding:40px 0 72px}
+/* same gap above and below the heading box */
+.bandanas{padding:0 0 72px;scroll-margin-top:68px}
 .pink-zone h2{font-family:"Abril Fatface",serif;font-weight:400;letter-spacing:0;color:var(--rose);font-size:clamp(2.5rem,5.4vw,4.2rem);line-height:1.14}
 .cloth{width:100%;max-width:440px;justify-self:center;border-radius:40px;overflow:hidden;background:var(--pink)}
 .cloth img{width:100%}
@@ -101,7 +102,7 @@ cite{white-space:nowrap}
 .verse cite{font-weight:700;color:var(--rose)}
 .script{font:400 clamp(1.7rem,3vw,2.2rem)/1.25 "Kaushan Script",cursive;color:var(--rose);margin:20px 0 28px}
 .about{padding:72px 0 104px}
-.pink-zone .bandanas h2{margin:0 12px 64px;padding:44px 24px;border-radius:32px;background:var(--pink);text-align:center;font-size:clamp(2.1rem,7vw,5.6rem)}
+.pink-zone .bandanas h2{margin:0 12px 80px;padding:44px 24px;border-radius:32px;background:var(--pink);text-align:center;font-size:clamp(2.1rem,7vw,5.6rem)}
 .bandanas .two p:first-child{font-size:1.3rem}
 .pink-zone .about h2{font-size:clamp(2.2rem,4.2vw,3.3rem)}
 .verse{font:italic 500 1.5rem/1.4 Georgia,serif;margin:18px 0 14px;color:#2a0b13}
@@ -150,7 +151,7 @@ footer{padding:32px 24px 112px;text-align:center;font-size:1rem}
 
 @media(max-width:860px){
   .banner{margin:0 8px;border-radius:26px}
-  .pink-zone .bandanas h2{margin:0 8px 36px;border-radius:26px;padding:26px 12px}
+  .pink-zone .bandanas h2{margin:0 8px 48px;border-radius:26px;padding:26px 12px}
   .banner a{min-height:0;padding:16px 12px}
   .banner img{height:104px;max-width:100%}
   .top{height:64px}
@@ -165,12 +166,12 @@ footer{padding:32px 24px 112px;text-align:center;font-size:1rem}
   .kits,.two{grid-template-columns:1fr}
   .kits{gap:16px;padding:0 16px}
   .kit{padding:48px 24px;grid-template-rows:160px auto;gap:24px;border-radius:32px}.kit .logo{height:160px}
-  .inside{padding:16px 0 64px}
+  .inside{padding:16px 0 48px}
   .panel{padding:44px 36px}.panel::before{inset:0 16px;border-radius:32px}
   .switch button{padding:11px 16px}
   .items{grid-template-columns:1fr;gap:8px}.items li{padding-block:14px;border-radius:16px}
   .review-list{grid-template-columns:1fr}
-  .two{gap:36px}.bandanas{padding:24px 0 40px}.about{padding:40px 0 56px}
+  .two{gap:36px}.bandanas{padding:0 0 40px;scroll-margin-top:26px}.about{padding:40px 0 56px}
   .cloth,.portrait{border-radius:32px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
