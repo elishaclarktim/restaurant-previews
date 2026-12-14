@@ -101,6 +101,8 @@ function paint() {
   const color = "rgb(" + a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(", ") + ")";
   document.documentElement.style.setProperty("--bg", color);
   themeColor.content = color;
+  // The name joins the menu bar once the big title has scrolled away
+  document.body.classList.toggle("past-title", document.getElementById("title").getBoundingClientRect().bottom < 0);
   document.body.classList.toggle("is-pink", y > top(pinkZone) - screen * 0.4);
 }
 let queued = false;
