@@ -266,3 +266,15 @@ footer a:hover{color:#8cc7a8}
 .menu-body .tabs{border-bottom-color:#dcd9d2}
 .menu-body .item{border-bottom-color:#dcd9d2}
 .menu-body .addons{background:#fff}
+
+/* ===== Contact bar: stays at the bottom while scrolling ===== */
+body{padding-bottom:64px}
+.contact-bar{position:fixed;left:0;right:0;bottom:0;z-index:90;display:flex;justify-content:center;gap:4px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(18,18,18,.96);border-top:1px solid rgba(255,255,255,.12);backdrop-filter:blur(8px)}
+.contact-bar a{display:flex;align-items:center;gap:9px;padding:10px 20px;color:#fff;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;transition:background .2s,color .2s}
+.contact-bar a:hover{background:var(--green);color:#fff}
+.contact-bar svg{width:20px;height:20px;fill:currentColor;flex:none}
+@media (max-width:600px){
+  .contact-bar{gap:0;padding-left:0;padding-right:0}
+  .contact-bar a{flex:1;flex-direction:column;gap:4px;padding:6px 0;font-size:10px;letter-spacing:.06em}
+  .contact-bar svg{width:22px;height:22px}
+}
