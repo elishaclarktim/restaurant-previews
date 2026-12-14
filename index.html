@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex, nofollow">
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Website Redesigns: Norfolk Restaurants</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; background: #111; color: #f2f2f2; min-height: 100vh; }
+  .wrap { width: min(1180px, 92%); margin: 0 auto; padding: 64px 0 80px; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); letter-spacing: -.02em; }
+  .sub { color: #a9a9a9; margin-top: 10px; font-size: 1.1rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 26px; margin-top: 44px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #1c1c1c; border: 1px solid #2c2c2c; border-radius: 16px; overflow: hidden; transition: transform .2s, border-color .2s, box-shadow .2s; }
+  a.card:hover { transform: translateY(-4px); border-color: #555; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+  .card img { width: 100%; aspect-ratio: 1280 / 900; object-fit: cover; object-position: top; display: block; border-bottom: 1px solid #2c2c2c; }
+  .info { padding: 18px 20px 20px; }
+  .info h2 { font-size: 1.25rem; }
+  .info p { color: #a9a9a9; font-size: .95rem; margin-top: 4px; }
+  .open { display: inline-block; margin-top: 12px; font-weight: 600; font-size: .9rem; color: #fff; }
+  .note { margin-top: 48px; color: #777; font-size: .9rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Website Redesigns</h1>
+  <p class="sub">New websites for independent Norfolk restaurants. Click one to open it.</p>
+  <div class="grid">
+    <a class="card" href="martins-soul-food/index.html">
+      <img src="showcase/martins-soul-food.jpg" alt="Preview of the Martin's Soul Food website">
+      <div class="info"><h2>Martin's Soul Food</h2><p>JANAF, Norfolk · Soul food &amp; catering</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="mom-and-pops/index.html">
+      <img src="showcase/mom-and-pops.jpg" alt="Preview of the Mom and Pop's website">
+      <div class="info"><h2>Mom and Pop's</h2><p>E Bayview Blvd, Norfolk · Breakfast &amp; lunch</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="public-house/index.html">
+      <img src="showcase/public-house.jpg" alt="Preview of The Public House website">
+      <div class="info"><h2>The Public House</h2><p>Colley Ave, Ghent · Pub &amp; kitchen</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="fellinis/index.html">
+      <img src="showcase/fellinis.jpg" alt="Preview of the Fellini's website">
+      <div class="info"><h2>Fellini's</h2><p>Colley Ave, Norfolk · Gourmet pizza &amp; pasta</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="no-frill/index.html">
+      <img src="showcase/no-frill.jpg" alt="Preview of the No Frill Bar and Grill website">
+      <div class="info"><h2>No Frill Bar &amp; Grill</h2><p>Ghent &amp; Virginia Beach · Classic American</p><span class="open">Open site &rarr;</span></div>
+    </a>
+  </div>
+  <p class="note">Works without internet. Ordering, reservation and map links need a connection.</p>
+</div>
+
+<div id="concept-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:9px 10px 9px 16px;border-radius:999px;background:rgba(17,17,17,.92);color:#fff;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px)">
+  <span style="width:8px;height:8px;border-radius:50%;background:#ffc845;flex:none"></span>
+  <span>Website concept previews &middot; not official restaurant sites</span>
+  <button type="button" aria-label="Hide this notice" onclick="this.parentNode.remove()" style="flex:none;width:24px;height:24px;border:0;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;font-size:15px;line-height:1;cursor:pointer">&times;</button>
+</div>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

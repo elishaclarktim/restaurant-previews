@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex, nofollow">
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mom and Pop's Family Restaurant | Breakfast &amp; Lunch in Norfolk, VA</title>
+<meta name="description" content="Neighborhood family restaurant at Bayview Blvd &amp; Tidewater Dr in Norfolk. Breakfast, burgers, subs, Greek, pasta and more. Order online for carryout or delivery.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root{
+    --cream:#fff8ec; --white:#ffffff; --ink:#1f2a33; --muted:#5d6b75;
+    --red:#d93a2b; --red-dark:#b52c1f; --blue:#2c6e9b; --sky:#dcecf6; --butter:#ffd166;
+    --line:#ece2d0; --radius:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:"DM Sans",system-ui,sans-serif;color:var(--ink);background:var(--cream);line-height:1.6;font-size:17px}
+  h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.05;letter-spacing:-.01em}
+  a{color:inherit}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:14px 26px;border-radius:12px;font-weight:700;text-decoration:none;transition:transform .15s,box-shadow .15s;font-size:16px;border:0;cursor:pointer}
+  .btn:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--ink)}
+  .btn-red{background:var(--red);color:#fff}
+  .btn-white{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+
+  /* Checker strip */
+  .checker{height:16px;background:conic-gradient(var(--red) 25%,#fff 0 50%,var(--red) 0 75%,#fff 0) 0 0/32px 32px}
+
+  /* Header */
+  header{position:sticky;top:0;z-index:20;background:var(--cream);border-bottom:2px solid var(--ink)}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:74px}
+  .logo{text-decoration:none;display:flex;align-items:center;gap:12px}
+  .logo .badge{width:46px;height:46px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font:800 14px "Bricolage Grotesque";border:2px solid var(--ink)}
+  .logo b{font:800 22px "Bricolage Grotesque";display:block;line-height:1}
+  .logo small{font-size:12px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+  .nav ul{display:flex;gap:26px;list-style:none;align-items:center}
+  .nav ul a{text-decoration:none;font-weight:500}
+  .nav ul a:hover{color:var(--red)}
+  .nav .btn{padding:10px 20px}
+  .menu-toggle{display:none;background:none;border:0;font-size:28px;cursor:pointer}
+
+  /* Status pill (filled by JavaScript) */
+  .status{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-weight:700;font-size:14px;background:#fff;border:2px solid var(--ink)}
+  .status i{width:10px;height:10px;border-radius:50%;background:#999}
+  .status.open i{background:#21a35b;box-shadow:0 0 0 4px rgba(33,163,91,.2)}
+  .status.closed i{background:var(--red)}
+
+  /* Hero */
+  .hero{padding:80px 0 90px;background:radial-gradient(circle at 90% 10%,var(--sky) 0,transparent 45%),var(--cream)}
+  .hero .wrap{display:grid;grid-template-columns:1.15fr .85fr;gap:50px;align-items:center}
+  .hero h1{font-size:clamp(46px,6.4vw,84px);font-weight:800;margin:22px 0 20px}
+  .hero h1 span{color:var(--red)}
+  .hero p{font-size:19px;color:var(--muted);max-width:520px;margin-bottom:32px}
+  .hero .ctas{display:flex;gap:14px;flex-wrap:wrap}
+  .plate{aspect-ratio:1;border-radius:50%;background:#fff;border:3px solid var(--ink);box-shadow:12px 12px 0 var(--butter);display:grid;place-items:center;position:relative}
+  .plate .inner{width:78%;aspect-ratio:1;border-radius:50%;background:var(--sky);border:2px dashed var(--blue);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-size:96px;line-height:1}
+  .plate .inner small{display:block;font:700 15px "DM Sans";color:var(--blue);margin-top:10px;letter-spacing:.1em;text-transform:uppercase}
+  .sticker{position:absolute;top:4%;right:-2%;background:var(--red);color:#fff;font:800 18px/1.1 "Bricolage Grotesque";padding:18px;border-radius:50%;width:120px;height:120px;display:grid;place-items:center;text-align:center;transform:rotate(12deg);border:3px solid var(--ink)}
+
+  section{padding:90px 0}
+  .head{max-width:640px;margin-bottom:44px}
+  .head .kicker{color:var(--red);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px}
+  .head h2{font-size:clamp(34px,4.4vw,52px);margin:8px 0 12px}
+  .head p{color:var(--muted)}
+
+  /* Menu categories */
+  .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .cat{background:#fff;border:2px solid var(--ink);border-radius:var(--radius);padding:22px;transition:transform .15s,box-shadow .15s}
+  .cat:hover{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--ink)}
+  .cat .e{font-size:36px}
+  .cat h3{font-size:21px;margin:10px 0 4px}
+  .cat p{color:var(--muted);font-size:14px}
+
+  /* Featured */
+  .feature{background:var(--blue);color:#fff}
+  .feature .head p{color:#d6e7f2}
+  .feature .head .kicker{color:var(--butter)}
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+  .feat{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:var(--radius);padding:28px}
+  .feat .e{font-size:44px}
+  .feat h3{font-size:26px;margin:12px 0 8px}
+  .feat p{color:#d6e7f2}
+
+  /* Visit */
+  .visit .wrap{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+  .card{background:#fff;border:2px solid var(--ink);border-radius:20px;padding:34px}
+  .card h3{font-size:28px;margin-bottom:12px}
+  .hours{list-style:none;margin-top:8px}
+  .hours li{display:flex;justify-content:space-between;padding:10px 12px;border-radius:10px}
+  .hours li.today{background:var(--butter);font-weight:700}
+  .hours li .closed{color:var(--red);font-weight:700}
+  .addr{font-size:20px;font-weight:700;margin:6px 0 4px}
+  .card p{color:var(--muted)}
+  .card .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+  .map{margin-top:22px;border-radius:14px;overflow:hidden;border:2px solid var(--ink);height:230px}
+  .map iframe{width:100%;height:100%;border:0}
+
+  .band{background:var(--red);color:#fff;text-align:center;padding:76px 0}
+  .band h2{font-size:clamp(32px,4.4vw,50px);margin-bottom:12px}
+  .band p{opacity:.9;margin-bottom:28px}
+
+  footer{background:var(--ink);color:#c7d0d6;padding:30px 0;font-size:14px}
+  footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  footer a{color:#fff}
+
+  @media (max-width:900px){
+    .hero .wrap,.visit .wrap{grid-template-columns:1fr}
+    .plate{max-width:360px;margin:0 auto}
+    .cats{grid-template-columns:1fr 1fr}
+    .feats{grid-template-columns:1fr}
+    .nav ul{display:none;position:absolute;top:74px;left:0;right:0;background:var(--cream);flex-direction:column;padding:20px;border-bottom:2px solid var(--ink)}
+    .nav ul.open{display:flex}
+    .menu-toggle{display:block}
+    section{padding:70px 0}
+  }
+
+  /* ===== Animations ===== */
+  /* Scroll reveal: elements start hidden/lowered, JS adds .in when they scroll into view */
+  .reveal{opacity:0;transform:translateY(34px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  @keyframes slideInLeft{from{opacity:0;transform:translateX(-80px)}to{opacity:1;transform:none}}
+  @keyframes popUp{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes plateIn{from{opacity:0;transform:scale(.7) rotate(-20deg)}to{opacity:1;transform:none}}
+  @keyframes stickerIn{0%{opacity:0;transform:scale(0) rotate(-30deg)}70%{transform:scale(1.15) rotate(16deg)}100%{opacity:1;transform:rotate(12deg)}}
+  .hero .status{animation:popUp .6s ease both}
+  .hero h1{animation:slideInLeft .9s cubic-bezier(.2,.7,.2,1) .15s both}
+  .hero .ctas{animation:popUp .6s ease 2.4s both}
+  .plate{animation:plateIn 1s cubic-bezier(.2,.7,.2,1) .4s both}
+  .sticker{animation:stickerIn .7s ease 1.3s both}
+
+  /* Typewriter: the full text keeps its space, typed letters appear over it */
+  .tw-rest{color:transparent}
+  .tw-typed::after{content:"|";margin-left:1px;animation:blink .8s steps(1) infinite;color:var(--red)}
+  .tw-done .tw-typed::after{content:none}
+  @keyframes blink{50%{opacity:0}}
+
+  /* Nav links: underline grows on hover */
+  .nav ul a:not(.btn){position:relative}
+  .nav ul a:not(.btn)::after{content:"";position:absolute;left:0;bottom:-4px;height:2px;width:100%;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .25s ease}
+  .nav ul a:not(.btn):hover::after{transform:scaleX(1)}
+
+  /* Hours rows slide in one by one */
+  @keyframes rowIn{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+  .card.in .hours li{animation:rowIn .45s ease both}
+
+  /* Respect people who turn off motion on their device */
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important}
+    .reveal{opacity:1;transform:none}
+    .tw-rest{color:inherit}
+  }
+</style>
+</head>
+<body>
+
+<div class="checker"></div>
+<header>
+  <div class="wrap nav">
+    <a href="#" class="logo"><span class="badge">M&amp;P</span><span><b>Mom and Pop's</b><small>Family Restaurant</small></span></a>
+    <button class="menu-toggle" aria-label="Open menu" id="menuToggle">&#9776;</button>
+    <ul id="nav">
+      <li><a href="#menu">Menu</a></li>
+      <li><a href="#favorites">Favorites</a></li>
+      <li><a href="#visit">Hours &amp; Location</a></li>
+      <li><a class="btn btn-red" href="https://www.momandpopsrestaurant.com/order" target="_blank" rel="noopener">Order Online</a></li>
+    </ul>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <span class="status" id="status"><i></i><span>Checking hours&hellip;</span></span>
+      <h1>Your neighborhood <span>breakfast &amp; lunch</span> spot.</h1>
+      <p>Eggs and corned beef, breakfast sandwiches, burgers, subs, Greek plates and pasta, cooked fresh at the corner of Bayview Blvd and Tidewater Drive.</p>
+      <div class="ctas">
+        <a class="btn btn-red" href="https://www.momandpopsrestaurant.com/order" target="_blank" rel="noopener">Order Carryout or Delivery &rarr;</a>
+        <a class="btn btn-white" href="tel:7572332453">Call (757) 233-2453</a>
+      </div>
+    </div>
+    <div class="plate">
+      <div class="inner">&#127859;<small>Breakfast from 7 AM</small></div>
+      <div class="sticker">Family<br>restaurant</div>
+    </div>
+  </div>
+</section>
+
+<div class="checker"></div>
+
+<section id="menu">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">What we cook</span>
+      <h2>Something for everybody at the table</h2>
+      <p>From the first cup of coffee to a late lunch. See the full menu and today's prices when you order online.</p>
+    </div>
+    <div class="cats">
+      <div class="cat"><div class="e">&#127859;</div><h3>Breakfast</h3><p>Eggs your way, French toast, waffles, home fries</p></div>
+      <div class="cat"><div class="e">&#129386;</div><h3>Breakfast Sandwiches</h3><p>On a bagel, toast or biscuit</p></div>
+      <div class="cat"><div class="e">&#127828;</div><h3>Burgers</h3><p>Grill favorites, made to order</p></div>
+      <div class="cat"><div class="e">&#129386;</div><h3>Subs &amp; Sandwiches</h3><p>Hot and cold, piled high</p></div>
+      <div class="cat"><div class="e">&#129369;</div><h3>Greek</h3><p>Greek favorites from the family kitchen</p></div>
+      <div class="cat"><div class="e">&#127837;</div><h3>Pasta</h3><p>Including pasta with meatballs</p></div>
+      <div class="cat"><div class="e">&#127831;</div><h3>Chicken &amp; Wings</h3><p>Crispy, saucy, satisfying</p></div>
+      <div class="cat"><div class="e">&#129367;</div><h3>Salads &amp; Seafood</h3><p>Lighter plates and seafood picks</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="feature" id="favorites">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">House favorites</span>
+      <h2>The ones regulars come back for</h2>
+      <p>A few dishes straight from our kitchen.</p>
+    </div>
+    <div class="feats">
+      <div class="feat"><div class="e">&#129363;</div><h3>Eggs &amp; Corned Beef</h3><p>A real diner breakfast to start the day right.</p></div>
+      <div class="feat"><div class="e">&#129361;</div><h3>Veggie Breakfast Sandwich</h3><p>A meat-free morning favorite on your choice of bagel, toast or biscuit.</p></div>
+      <div class="feat"><div class="e">&#127837;</div><h3>Pasta with Meatballs</h3><p>Hearty, comforting and made the family way.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="visit" id="visit">
+  <div class="wrap">
+    <div class="card">
+      <h3>Hours</h3>
+      <ul class="hours" id="hours"></ul>
+    </div>
+    <div class="card">
+      <h3>Find us</h3>
+      <div class="addr">331 E Bayview Blvd, Norfolk, VA 23503</div>
+      <p>At the corner of Bayview Blvd and Tidewater Drive, near Northside Park.</p>
+      <div class="row">
+        <a class="btn btn-red" href="tel:7572332453">Call (757) 233-2453</a>
+        <a class="btn btn-white" href="https://maps.google.com/?q=Mom+and+Pop's+Family+Restaurant+331+E+Bayview+Blvd+Norfolk+VA+23503" target="_blank" rel="noopener">Directions</a>
+      </div>
+      <div class="map"><iframe loading="lazy" title="Map to Mom and Pop's" src="https://maps.google.com/maps?q=331%20E%20Bayview%20Blvd%2C%20Norfolk%2C%20VA%2023503&z=15&output=embed"></iframe></div>
+    </div>
+  </div>
+</section>
+
+<div class="band">
+  <div class="wrap">
+    <h2>Hungry? Skip the wait.</h2>
+    <p>Order online for carryout or delivery.</p>
+    <a class="btn btn-white" href="https://www.momandpopsrestaurant.com/order" target="_blank" rel="noopener">Start Your Order &rarr;</a>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>&copy; <span id="year"></span> Mom and Pop's Family Restaurant</span>
+    <span>331 E Bayview Blvd, Norfolk, VA &middot; <a href="tel:7572332453">(757) 233-2453</a></span>
+  </div>
+</footer>
+
+<script>
+  // ---- Business hours (24h clock). null = closed that day. Sunday is 0. ----
+  const HOURS = {
+    0: { label: "Sunday",    open: "07:00", close: "14:00" },
+    1: { label: "Monday",    open: "07:00", close: "19:30" },
+    2: { label: "Tuesday",   open: null,    close: null    },
+    3: { label: "Wednesday", open: "07:00", close: "19:30" },
+    4: { label: "Thursday",  open: "07:00", close: "19:30" },
+    5: { label: "Friday",    open: "07:00", close: "19:30" },
+    6: { label: "Saturday",  open: "07:00", close: "19:30" }
+  };
+
+  // Turn "19:30" into "7:30 PM"
+  function formatTime(hhmm) {
+    let [h, m] = hhmm.split(":").map(Number);
+    const ampm = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + String(m).padStart(2, "0") + " " + ampm;
+  }
+
+  // Minutes since midnight, for comparing times
+  function toMinutes(hhmm) {
+    const [h, m] = hhmm.split(":").map(Number);
+    return h * 60 + m;
+  }
+
+  // Build the hours list and highlight today
+  function renderHours() {
+    const today = new Date().getDay();
+    const list = document.getElementById("hours");
+    [1, 2, 3, 4, 5, 6, 0].forEach(day => {
+      const d = HOURS[day];
+      const li = document.createElement("li");
+      if (day === today) li.className = "today";
+      li.innerHTML = "<span>" + d.label + "</span>" +
+        (d.open ? "<span>" + formatTime(d.open) + " – " + formatTime(d.close) + "</span>"
+                : '<span class="closed">Closed</span>');
+      list.appendChild(li);
+    });
+  }
+
+  // Show "Open now" or "Closed" at the top of the page
+  function renderStatus() {
+    const now = new Date();
+    const d = HOURS[now.getDay()];
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const el = document.getElementById("status");
+    const text = el.querySelector("span");
+
+    if (d.open && mins >= toMinutes(d.open) && mins < toMinutes(d.close)) {
+      el.className = "status open";
+      text.textContent = "Open now · until " + formatTime(d.close);
+    } else {
+      el.className = "status closed";
+      // Find the next day we open
+      for (let i = 0; i < 7; i++) {
+        const day = (now.getDay() + i) % 7;
+        const h = HOURS[day];
+        if (!h.open) continue;
+        if (i === 0 && mins >= toMinutes(h.open)) continue;
+        const when = i === 0 ? "today" : i === 1 ? "tomorrow" : h.label;
+        text.textContent = "Closed · opens " + when + " at " + formatTime(h.open);
+        break;
+      }
+    }
+  }
+
+  // Mobile menu open/close
+  const nav = document.getElementById("nav");
+  document.getElementById("menuToggle").addEventListener("click", () => nav.classList.toggle("open"));
+  nav.querySelectorAll("a").forEach(a => a.addEventListener("click", () => nav.classList.remove("open")));
+
+  document.getElementById("year").textContent = new Date().getFullYear();
+  renderHours();
+  renderStatus();
+  setInterval(renderStatus, 60000); // refresh the open/closed badge every minute
+
+  /* ===== Animations ===== */
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // 1) Typewriter for the intro paragraph
+  const intro = document.querySelector(".hero p");
+  if (intro && !reduceMotion) {
+    const fullText = intro.textContent;
+    const typed = document.createElement("span");
+    const rest = document.createElement("span");
+    typed.className = "tw-typed";
+    rest.className = "tw-rest";
+    rest.textContent = fullText;           // invisible text holds the space so nothing jumps
+    intro.textContent = "";
+    intro.append(typed, rest);
+
+    let i = 0;
+    const speed = 14;                      // milliseconds per letter (lower = faster)
+    setTimeout(function type() {
+      i++;
+      typed.textContent = fullText.slice(0, i);
+      rest.textContent = fullText.slice(i);
+      if (i < fullText.length) setTimeout(type, speed);
+      else intro.classList.add("tw-done");
+    }, 700);                               // start after the headline slides in
+  }
+
+  // 2) Scroll reveal: things float up as they come into view
+  const revealTargets = document.querySelectorAll(".head, .cat, .feat, .card, .band h2, .band p, .band .btn");
+  revealTargets.forEach(el => el.classList.add("reveal"));
+
+  // Stagger cards that sit side by side so they pop in one after another
+  document.querySelectorAll(".cats, .feats, .visit .wrap").forEach(group => {
+    const perRow = group.classList.contains("cats") ? 4 : 3;
+    [...group.children].forEach((child, n) => child.style.transitionDelay = (n % perRow) * 0.1 + "s");
+  });
+
+  // Hours rows cascade in after the hours card appears
+  document.querySelectorAll(".hours li").forEach((li, n) => li.style.animationDelay = 0.3 + n * 0.06 + "s");
+
+  if ("IntersectionObserver" in window && !reduceMotion) {
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.15 });
+    revealTargets.forEach(el => io.observe(el));
+  } else {
+    revealTargets.forEach(el => el.classList.add("in"));
+  }
+</script>
+
+<div id="concept-banner" style="position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:9px 10px 9px 16px;border-radius:999px;background:rgba(17,17,17,.92);color:#fff;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px)">
+  <span style="width:8px;height:8px;border-radius:50%;background:#ffc845;flex:none"></span>
+  <span>Website concept preview &middot; not the official Mom and Pop's site</span>
+  <button type="button" aria-label="Hide this notice" onclick="this.parentNode.remove()" style="flex:none;width:24px;height:24px;border:0;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;font-size:15px;line-height:1;cursor:pointer">&times;</button>
+</div>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js");</script>
+</body>
+</html>
