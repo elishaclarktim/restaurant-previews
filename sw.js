@@ -109,9 +109,10 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith(caches.open(CACHE).then(async cache => {
-    const hit = await cache.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || net;
-  }));
+  // Network first: always show the newest version when online; use the saved copy only when offline.
+  e.respondWith(caches.open(CACHE).then(cache =>
+    fetch(e.request, { cache: "no-cache" })
+      .then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; })
+      .catch(() => cache.match(e.request, { ignoreSearch: true }))
+  ));
 });
