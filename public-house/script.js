@@ -67,8 +67,16 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
 
 // Mobile menu
 const nav = document.getElementById("nav");
-document.getElementById("menuToggle").addEventListener("click", () => nav.classList.toggle("open"));
-nav.querySelectorAll("a").forEach(a => a.addEventListener("click", () => nav.classList.remove("open")));
+const menuToggle = document.getElementById("menuToggle");
+function setMenu(open) {
+  nav.classList.toggle("open", open);
+  menuToggle.classList.toggle("open", open);
+  menuToggle.setAttribute("aria-expanded", open);
+  menuToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+}
+menuToggle.addEventListener("click", () => setMenu(!nav.classList.contains("open")));
+nav.querySelectorAll("a").forEach(a => a.addEventListener("click", () => setMenu(false)));
+document.addEventListener("keydown", e => { if (e.key === "Escape") setMenu(false); });
 
 document.getElementById("year").textContent = new Date().getFullYear();
 renderHours();
