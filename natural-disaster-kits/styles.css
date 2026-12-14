@@ -47,6 +47,9 @@ nav .nav-buy:hover{background:var(--red);color:#fff}
 h1{font-size:clamp(2.2rem,8.4vw,7rem);line-height:1;text-align:center;padding:.32em 16px .36em;overflow:hidden}
 h1 span{display:block;animation:slide .8s cubic-bezier(.2,.8,.2,1) both}
 @keyframes slide{from{transform:translateX(-50%);opacity:0}}
+.hero-copy{text-align:center}
+.hero-copy .actions{justify-content:center}
+.face{width:168px;margin:0 auto 24px;border-radius:50%;border:5px solid #fff;box-shadow:0 0 0 3px var(--red),0 12px 32px #14131426;animation:pop .7s .2s cubic-bezier(.2,1.2,.4,1) both}
 .lede{font:700 clamp(2rem,3.9vw,3.3rem)/1.1 var(--round);letter-spacing:-.01em;text-wrap:balance}
 .tw-rest{opacity:0}
 .sub{font-size:1.2rem;margin-top:18px;color:var(--soft)}
