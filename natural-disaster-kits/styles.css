@@ -122,7 +122,26 @@ cite{white-space:nowrap}
 .review-list p{margin:14px 0}
 .who{font-weight:700}.review-list small{display:block;font-size:.95rem}
 
-footer{padding:32px 24px 40px;text-align:center;font-size:1rem}
+footer{padding:32px 24px 112px;text-align:center;font-size:1rem}
+
+/* floating panel */
+.dock{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;bottom:calc(16px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:4px;padding:7px;border-radius:99px;background:var(--ink);color:#fff;box-shadow:0 10px 32px #14131440;transition:background .6s;animation:dock .6s .9s cubic-bezier(.2,.9,.3,1) both}
+@keyframes dock{from{transform:translateY(90px);opacity:0}}
+.is-pink .dock{background:var(--rose)}
+.dock-btn{position:relative;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;transition:background .2s,color .2s}
+.dock-btn[hidden]{display:none}
+.dock-btn svg{width:23px;height:23px}
+.dock-btn:hover,.dock-btn[aria-expanded=true]{background:#fff;color:var(--ink)}
+.is-pink .dock-btn:hover,.is-pink .dock-btn[aria-expanded=true]{color:var(--rose)}
+.dock :focus-visible{outline-color:#fff;outline-offset:-4px}
+.dock-btn::after{content:attr(data-label);position:absolute;bottom:calc(100% + 14px);padding:5px 12px;border-radius:99px;background:var(--ink);color:#fff;font:600 .9rem var(--sans);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .2s,transform .2s}
+@media(hover:hover){.dock-btn:hover::after{opacity:1;transform:none}}
+.dock-btn[aria-expanded=true]::after{opacity:0!important}
+.dock-shops{position:absolute;right:0;bottom:calc(100% + 10px);display:grid;padding:8px;border-radius:24px;background:#fff;color:var(--ink);box-shadow:0 10px 32px #14131433;white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .2s,transform .2s,visibility .2s}
+.dock-shops.open{opacity:1;visibility:visible;transform:none}
+.dock-shops a{padding:12px 18px;border-radius:16px;font-weight:700;text-decoration:none}
+.dock-shops a:hover{background:var(--blush)}
+.dock-shops a:focus-visible{outline-color:var(--rose)}
 
 .js .reveal{opacity:0;transform:translateY(24px);transition:opacity .8s,transform .8s}
 .js .reveal.in{opacity:1;transform:none}

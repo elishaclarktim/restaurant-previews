@@ -115,3 +115,16 @@ addEventListener("scroll", queuePaint, { passive: true });
 addEventListener("resize", queuePaint);
 addEventListener("load", paint);
 paint();
+
+// Floating panel: the Etsy icon opens a choice of her two shops
+const etsyBtn = document.querySelector(".dock button"), shops = document.getElementById("etsy-shops");
+function setShops(open) {
+  shops.classList.toggle("open", open);
+  etsyBtn.setAttribute("aria-expanded", open);
+}
+etsyBtn.addEventListener("click", () => setShops(!shops.classList.contains("open")));
+document.addEventListener("click", e => { if (!e.target.closest(".dock")) setShops(false); });
+shops.addEventListener("click", () => setShops(false));
+addEventListener("keydown", e => {
+  if (e.key === "Escape" && shops.classList.contains("open")) { setShops(false); etsyBtn.focus(); }
+});
