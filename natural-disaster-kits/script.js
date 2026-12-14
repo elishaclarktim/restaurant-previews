@@ -128,3 +128,31 @@ shops.addEventListener("click", () => setShops(false));
 addEventListener("keydown", e => {
   if (e.key === "Escape" && shops.classList.contains("open")) { setShops(false); etsyBtn.focus(); }
 });
+
+// The panel stays small, grows when pressed, and shrinks after a couple of quiet seconds
+const dock = document.querySelector(".dock");
+const QUIET_TIME = 2500, MENU_TIME = 6000;   // milliseconds; longer while the Etsy menu is open
+let shrinkTimer, hovering = false, pressedWhileSmall = false;
+function grow() {
+  const wait = shops.classList.contains("open") ? MENU_TIME : QUIET_TIME;
+  dock.classList.add("big");
+  clearTimeout(shrinkTimer);
+  shrinkTimer = setTimeout(() => {
+    if (hovering) return grow();
+    setShops(false);
+    dock.classList.remove("big");
+  }, wait);
+}
+dock.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") { hovering = true; grow(); } });
+dock.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { hovering = false; grow(); } });
+dock.addEventListener("pointerdown", () => {
+  pressedWhileSmall = !dock.classList.contains("big");
+  grow();
+});
+dock.addEventListener("focusin", grow);
+dock.addEventListener("click", grow);
+// On a phone the first tap only makes the panel bigger, so nobody opens the wrong tiny icon
+dock.addEventListener("click", e => {
+  if (pressedWhileSmall) { e.preventDefault(); e.stopPropagation(); }
+  pressedWhileSmall = false;
+}, true);

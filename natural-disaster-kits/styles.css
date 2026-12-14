@@ -125,12 +125,15 @@ cite{white-space:nowrap}
 footer{padding:32px 24px 112px;text-align:center;font-size:1rem}
 
 /* floating panel */
-.dock{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;bottom:calc(16px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:4px;padding:7px;border-radius:99px;background:var(--ink);color:#fff;box-shadow:0 10px 32px #14131440;transition:background .6s;animation:dock .6s .9s cubic-bezier(.2,.9,.3,1) both}
+.dock{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;bottom:calc(16px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--ink);color:#fff;box-shadow:0 6px 20px #14131433;transition:background .6s,padding .3s,gap .3s;animation:dock .6s .9s cubic-bezier(.2,.9,.3,1) both}
 @keyframes dock{from{transform:translateY(90px);opacity:0}}
 .is-pink .dock{background:var(--rose)}
-.dock-btn{position:relative;display:grid;place-items:center;width:48px;height:48px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;transition:background .2s,color .2s}
-.dock-btn[hidden]{display:none}
-.dock-btn svg{width:23px;height:23px}
+.dock-btn{position:relative;display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;touch-action:manipulation;transition:background .2s,color .2s,width .3s cubic-bezier(.2,.9,.3,1.2),height .3s cubic-bezier(.2,.9,.3,1.2)}
+.dock-btn svg{width:17px;height:17px;transition:width .3s,height .3s}
+/* script.js adds .big while someone is using the panel */
+.dock.big{gap:6px;padding:8px}
+.dock.big .dock-btn{width:56px;height:56px}
+.dock.big .dock-btn svg{width:27px;height:27px}
 .dock-btn:hover,.dock-btn[aria-expanded=true]{background:#fff;color:var(--ink)}
 .is-pink .dock-btn:hover,.is-pink .dock-btn[aria-expanded=true]{color:var(--rose)}
 .dock :focus-visible{outline-color:#fff;outline-offset:-4px}
