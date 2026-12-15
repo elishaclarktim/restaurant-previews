@@ -12,10 +12,11 @@
   .wrap { width: min(1180px, 92%); margin: 0 auto; padding: 64px 0 80px; }
   h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); letter-spacing: -.02em; }
   .sub { color: #a9a9a9; margin-top: 10px; font-size: 1.1rem; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 26px; margin-top: 44px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 26px; margin-top: 20px; }
+  .hd { font-size: 1.5rem; margin-top: 48px; }
   a.card { display: block; text-decoration: none; color: inherit; background: #1c1c1c; border: 1px solid #2c2c2c; border-radius: 16px; overflow: hidden; transition: transform .2s, border-color .2s, box-shadow .2s; }
   a.card:hover { transform: translateY(-4px); border-color: #555; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
-  .card img { width: 100%; aspect-ratio: 1280 / 900; object-fit: cover; object-position: top; display: block; border-bottom: 1px solid #2c2c2c; }
+  .card img { width: 100%; aspect-ratio: 1280 / 900; object-fit: cover; object-position: top; height: auto; display: block; border-bottom: 1px solid #2c2c2c; }
   .info { padding: 18px 20px 20px; }
   .info h2 { font-size: 1.25rem; }
   .info p { color: #a9a9a9; font-size: .95rem; margin-top: 4px; }
@@ -26,7 +27,71 @@
 <body>
 <div class="wrap">
   <h1>Website Redesigns</h1>
-  <p class="sub">New websites for independent Norfolk restaurants. Click one to open it.</p>
+  <p class="sub">New websites for independent Hampton Roads restaurants. Tap one to open it.</p>
+  <h2 class="hd">Newest</h2>
+  <div class="grid">
+    <a class="card" href="mp-island-cafe/index.html">
+      <img src="showcase/mp-island-cafe.jpg" alt="Preview of the MP Island Cafe website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>MP Island Cafe</h2><p>Glenrock Rd, Norfolk · Caribbean</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="hangrys/index.html">
+      <img src="showcase/hangrys.jpg" alt="Preview of the Hangry&#x27;s website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Hangry's</h2><p>E Little Creek Rd, Norfolk · Breakfast, lunch &amp; food truck</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="philly-style-steaks/index.html">
+      <img src="showcase/philly-style-steaks.jpg" alt="Preview of the Philly Style Steaks website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Philly Style Steaks</h2><p>Tidewater Dr, Norfolk · Cheesesteaks &amp; pizza</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="jose-tequilas/index.html">
+      <img src="showcase/jose-tequilas.jpg" alt="Preview of the Jose Tequilas website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Jose Tequilas</h2><p>E Little Creek Rd, Norfolk · Mexican</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="degollado/index.html">
+      <img src="showcase/degollado.jpg" alt="Preview of the Degollado website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Degollado</h2><p>E Little Creek Rd, Norfolk · Mexican</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="el-rodeo/index.html">
+      <img src="showcase/el-rodeo.jpg" alt="Preview of the El Rodeo website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>El Rodeo</h2><p>E Virginia Beach Blvd, Norfolk · Mexican</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="golden-pizzeria/index.html">
+      <img src="showcase/golden-pizzeria.jpg" alt="Preview of the Golden Pizzeria website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Golden Pizzeria</h2><p>Tidewater Dr, Norfolk · Pizza &amp; pasta</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="terries/index.html">
+      <img src="showcase/terries.jpg" alt="Preview of the Terrie&#x27;s Breakfast &amp; Lunch website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Terrie's Breakfast &amp; Lunch</h2><p>N Military Hwy, Norfolk · Homestyle breakfast</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="francos/index.html">
+      <img src="showcase/francos.jpg" alt="Preview of the Franco&#x27;s Italian website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Franco's Italian</h2><p>N Military Hwy, Norfolk · Italian</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="stonys/index.html">
+      <img src="showcase/stonys.jpg" alt="Preview of the Stony&#x27;s website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Stony's</h2><p>Shore Dr, Norfolk · Seafood on the marina</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="pops-diner/index.html">
+      <img src="showcase/pops-diner.jpg" alt="Preview of the Pop&#x27;s Diner Co. website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Pop's Diner Co.</h2><p>Chesapeake &amp; Virginia Beach · Diner</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="pjays-kitchen/index.html">
+      <img src="showcase/pjays-kitchen.jpg" alt="Preview of the PJay&#x27;s Kitchen website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>PJay's Kitchen</h2><p>Granby St, Norfolk · Seafood &amp; po' boys</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="alatte-cafe/index.html">
+      <img src="showcase/alatte-cafe.jpg" alt="Preview of the aLatte Cafe website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>aLatte Cafe</h2><p>Granby St, Norfolk · Coffee &amp; breakfast</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="maymar-poke/index.html">
+      <img src="showcase/maymar-poke.jpg" alt="Preview of the Maymar Poke &amp; Grill website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Maymar Poke &amp; Grill</h2><p>Maple Ave, Norfolk · Poke &amp; Filipino</p><span class="open">Open site &rarr;</span></div>
+    </a>
+    <a class="card" href="pancakes-n-things/index.html">
+      <img src="showcase/pancakes-n-things.jpg" alt="Preview of the Pancakes-N-Things website" loading="lazy" width="1280" height="900">
+      <div class="info"><h2>Pancakes-N-Things</h2><p>Indian River Rd, Chesapeake · Family breakfast</p><span class="open">Open site &rarr;</span></div>
+    </a>
+  </div>
+  <h2 class="hd">Earlier work</h2>
   <div class="grid">
     <a class="card" href="martins-soul-food/index.html">
       <img src="showcase/martins-soul-food.jpg" alt="Preview of the Martin's Soul Food website">
@@ -53,7 +118,7 @@
       <div class="info"><h2>Volcano Sushi &amp; Asian Bistro</h2><p>W 21st St, Norfolk · Sushi &amp; Asian bistro</p><span class="open">Open site &rarr;</span></div>
     </a>
   </div>
-  <p class="note">Works without internet. Ordering, reservation and map links need a connection.</p>
+  <p class="note">Any site you have already opened keeps working without internet. Ordering, reservation and map links need a connection.</p>
 </div>
 
 <div id="concept-banner" style="position:fixed;left:0;right:0;margin:0 auto;width:fit-content;bottom:14px;z-index:2147483647;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:9px 10px 9px 16px;border-radius:999px;background:rgba(17,17,17,.92);color:#fff;font:600 13px/1.3 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px)">
