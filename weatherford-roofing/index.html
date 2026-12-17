@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Weatherford Roofing | Norfolk, VA roofers since 1972</title>
+  <meta name="description" content="New roofs, roof repair and skylights across Hampton Roads. Get a rough price online or call (757) 855-7007.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="#top" aria-label="Weatherford Roofing">
+      <svg viewBox="0 0 134 80" aria-hidden="true">
+        <path d="M14 78V42M4 37 67 6l63 31M88 14V7h10v12"/>
+      </svg>
+      <span>Weatherford Roofing</span>
+    </a>
+    <a class="button" href="tel:+17578557007">Call (757) 855-7007</a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <svg class="roofline" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 290 600 14l600 276"/>
+      </svg>
+      <div class="hero-text">
+        <h1>Roofing Norfolk since 1972</h1>
+        <p>Van Weatherford and his crew fix leaks, replace roofs and take care of skylights across Hampton Roads.</p>
+        <a class="button" href="#estimate">See what a roof costs</a>
+      </div>
+    </section>
+
+    <ul class="facts">
+      <li>A+ rating from the BBB</li>
+      <li>BBB accredited since 1990</li>
+      <li>Virginia license 2701018891</li>
+    </ul>
+
+    <section class="quote" id="estimate">
+      <h2>Build your roof, see a price</h2>
+      <p class="intro">This gives you a rough range. Van gives you the real price after seeing the roof.</p>
+
+      <form id="quote-form">
+        <div class="preview">
+          <svg id="house" viewBox="0 0 520 350" role="img" aria-label="Drawing of a house with the roof you picked"></svg>
+          <div class="estimate" aria-live="polite">
+            <p>Rough estimate</p>
+            <p class="amount" id="estimate-amount"></p>
+          </div>
+        </div>
+
+        <div class="choices">
+          <label class="wide">
+            What do you need?
+            <select name="job"></select>
+          </label>
+          <label class="wide" data-job="repair">
+            What's wrong?
+            <select name="repair"></select>
+          </label>
+          <label data-job="new-roof">
+            How big is the house?
+            <select name="size"></select>
+          </label>
+          <label data-job="new-roof">
+            How tall is it?
+            <select name="stories"></select>
+          </label>
+          <label data-job="new-roof">
+            How steep is the roof?
+            <select name="pitch"></select>
+          </label>
+          <label data-job="new-roof">
+            What kind of roof?
+            <select name="material"></select>
+          </label>
+          <fieldset class="wide" data-job="new-roof">
+            <legend>Color</legend>
+            <div class="colors" id="colors"></div>
+          </fieldset>
+          <label class="check wide" data-job="new-roof">
+            <input type="checkbox" name="secondLayer">
+            There are old shingles under the top ones
+          </label>
+        </div>
+
+        <div class="details">
+          <h3 class="wide">Have Van come look</h3>
+          <label>
+            Your name
+            <input name="name" autocomplete="name" maxlength="80" required>
+          </label>
+          <label>
+            Address of the roof
+            <input name="address" autocomplete="street-address" maxlength="160" required>
+          </label>
+          <label>
+            Phone
+            <input name="phone" type="tel" autocomplete="tel" maxlength="20" required>
+          </label>
+          <label>
+            Email
+            <input name="email" type="email" autocomplete="email" maxlength="120" required>
+          </label>
+          <label class="wide">
+            Anything Van should know? (optional)
+            <textarea name="notes" rows="3" maxlength="800"></textarea>
+          </label>
+          <!-- Hidden from people. Only spam bots fill this in. -->
+          <label class="hidden-box" aria-hidden="true">
+            Website
+            <input name="website" tabindex="-1" autocomplete="off">
+          </label>
+          <label class="check wide">
+            <input type="checkbox" name="leaking">
+            It's leaking right now
+          </label>
+          <label class="check wide">
+            <input type="checkbox" name="consent">
+            Weatherford Roofing may text and call me about this estimate, including automated messages. This is optional. Message and data rates may apply. Reply STOP to opt out.
+          </label>
+          <p class="error wide" id="error" role="alert"></p>
+          <button class="button" id="send">Send it to Van</button>
+        </div>
+      </form>
+
+      <div class="result" id="result" tabindex="-1" hidden></div>
+    </section>
+
+    <section class="reviews">
+      <h2>What homeowners say</h2>
+      <blockquote class="lead">
+        <p>“The company as a whole is very knowledgeable and fixes any problem correctly, including problem leaks, the first time.”</p>
+        <cite>Jerree E., Yelp</cite>
+      </blockquote>
+      <blockquote>
+        <p>“Mr. Weatherford and his crew showed up when expected, did the promised work quickly, and were a sincere pleasure in every aspect of our transaction.”</p>
+        <cite>Anne R., Norfolk, Yelp</cite>
+      </blockquote>
+      <blockquote>
+        <p>“They Came As Friends And Left As Family!”</p>
+        <cite>Robert K., Norfolk, Yelp</cite>
+      </blockquote>
+    </section>
+
+    <section class="services">
+      <h2>What the crew does</h2>
+      <dl>
+        <div>
+          <dt>New roofs</dt>
+          <dd>Old roof off, new roof on, for houses and garages.</dd>
+        </div>
+        <div>
+          <dt>Repairs</dt>
+          <dd>Leaks, bad shingles and other damage.</dd>
+        </div>
+        <div>
+          <dt>Skylights</dt>
+          <dd>Repaired or replaced.</dd>
+        </div>
+        <div>
+          <dt>Businesses</dt>
+          <dd>Commercial roofs as well as homes.</dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <footer>
+    <p>Weatherford Roofing, 2700 Florida Ave, Norfolk, VA 23513</p>
+    <p>Monday to Friday, 8 AM to 5 PM</p>
+  </footer>
+
+  <nav class="contact-bar" aria-label="Contact and reviews">
+    <a class="call" href="tel:+17578557007" aria-label="Call Van" title="Call Van">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>
+    </a>
+    <a href="mailto:weatherfordroofingcompany@yahoo.com" aria-label="Email Van" title="Email Van">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18a1 1 0 0 1 1 1v.6l-10 6.2L2 6.6V6a1 1 0 0 1 1-1zm19 3.9V18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8.9l10 6.2z"/></svg>
+    </a>
+    <a href="https://www.yelp.com/biz/weatherford-roofing-norfolk-3" target="_blank" rel="noopener" aria-label="Yelp" title="Yelp">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7.6885 15.1415-3.6715.8483c-.3769.0871-.755.183-1.1452.155-.2611-.0188-.5122-.0414-.7606-.213a1.179 1.179 0 0 1-.331-.3594c-.3486-.5519-.3656-1.3661-.3697-2.0004a6.2874 6.2874 0 0 1 .3314-2.0642 1.857 1.857 0 0 1 .1073-.2474 2.3426 2.3426 0 0 1 .1255-.2165 2.4572 2.4572 0 0 1 .1563-.1975 1.1736 1.1736 0 0 1 .399-.2831 1.082 1.082 0 0 1 .4592-.0837c.2355.0016.5139.052.91.1734.0555.0191.1237.0382.1856.0572.3277.1013.7048.2404 1.1499.3987.6863.2404 1.3663.487 2.0463.7397l1.2117.4423c.2217.0807.4363.18.6412.297.174.0984.3273.2298.4512.387a1.217 1.217 0 0 1 .192.4309 1.2205 1.2205 0 0 1-.872 1.4522c-.0468.0151-.0852.0239-.1085.0293l-1.105.2553-.0031-.001zM18.8208 7.565a1.8506 1.8506 0 0 0-.2042-.1754 2.4082 2.4082 0 0 0-.2077-.1394 2.3607 2.3607 0 0 0-.2269-.109 1.1705 1.1705 0 0 0-.482-.0796 1.0862 1.0862 0 0 0-.4498.1263c-.2107.1048-.4388.2732-.742.5551-.042.0417-.0947.0886-.142.133-.2502.2351-.5286.5252-.8599.863a114.6363 114.6363 0 0 0-1.5166 1.5629l-.8962.9293a4.1897 4.1897 0 0 0-.4466.5483 1.541 1.541 0 0 0-.2364.5459 1.2199 1.2199 0 0 0 .0107.4518l.0046.02a1.218 1.218 0 0 0 1.4184.923 1.162 1.162 0 0 0 .1105-.0213l4.7781-1.104c.3766-.087.7587-.1667 1.097-.3631.2269-.1316.4428-.262.5909-.5252a1.1793 1.1793 0 0 0 .1405-.4683c.0733-.6512-.2668-1.3908-.5403-1.963a6.2792 6.2792 0 0 0-1.2001-1.7103zM8.9703.0754a8.6724 8.6724 0 0 0-.83.1564c-.2754.066-.548.1383-.8146.2236-.868.2844-2.0884.8063-2.295 1.8065-.1165.5655.1595 1.1439.3737 1.66.2595.6254.614 1.1889.9373 1.7777.8543 1.5545 1.7245 3.0993 2.5922 4.6457.259.4617.5416 1.0464 1.043 1.2856a1.058 1.058 0 0 0 .1013.0383c.2248.0851.4699.1016.7041.0471a4.3015 4.3015 0 0 0 .0418-.0097 1.2136 1.2136 0 0 0 .5658-.3397 1.1033 1.1033 0 0 0 .079-.0822c.3463-.435.3454-1.0833.3764-1.6134.1042-1.771.2139-3.5423.3009-5.3142.0332-.6712.1055-1.3333.0655-2.0096-.0328-.5579-.0368-1.1984-.3891-1.6563-.6218-.8073-1.9476-.741-2.8523-.6158zm2.084 15.9505a1.1053 1.1053 0 0 0-1.2306-.4145 1.1398 1.1398 0 0 0-.1526.0633 1.4806 1.4806 0 0 0-.2171.1354c-.1992.1475-.3668.3392-.5196.5315-.0386.049-.074.1143-.12.1562l-.7686 1.0573a113.9168 113.9168 0 0 0-1.2913 1.789c-.278.3895-.5184.7184-.7083 1.0094-.036.0547-.0734.116-.1075.1647-.2277.3522-.3566.6092-.4228.8381a1.0945 1.0945 0 0 0-.046.4721c.0211.1655.0768.3246.1635.467.046.0715.0957.1406.1487.207a2.334 2.334 0 0 0 .1754.1825 1.843 1.843 0 0 0 .2108.1732c.5304.369 1.1112.6342 1.722.8391a6.0958 6.0958 0 0 0 1.5716.3004c.091.0046.1821.0025.2728-.006a2.3878 2.3878 0 0 0 .2506-.0351 2.3862 2.3862 0 0 0 .2447-.071 1.1927 1.1927 0 0 0 .4175-.2658c.1127-.113.1994-.249.2541-.3989.0889-.2214.1473-.5026.1857-.92.0034-.0593.0118-.1305.0177-.1958.0304-.3463.0443-.7531.0666-1.2315.0375-.7357.067-1.4681.0903-2.2026 0 0 .0495-1.3053.0494-1.306.0113-.3008.002-.6342-.0814-.9336a1.396 1.396 0 0 0-.1756-.4054zm8.6754 2.0439c-.1605-.176-.3878-.3514-.7462-.5682-.0518-.0288-.1124-.0674-.1684-.1009-.2985-.1795-.658-.3684-1.078-.5965a120.7615 120.7615 0 0 0-1.9427-1.042l-1.1515-.6107c-.0597-.0175-.1203-.0607-.1766-.0878-.2212-.1058-.4558-.2045-.6992-.2498a1.4915 1.4915 0 0 0-.2545-.0265 1.1527 1.1527 0 0 0-.1648.01 1.1077 1.1077 0 0 0-.9227.9133 1.4186 1.4186 0 0 0 .0159.439c.0563.3065.1932.6096.3346.875l.615 1.1526c.3422.65.6884 1.2963 1.0435 1.9406.229.4202.4196.7799.5982 1.078.0338.056.0721.1163.1011.1682.2173.3584.392.584.569.7458.1146.1107.252.195.4026.247.1583.0525.326.071.4919.0546a2.368 2.368 0 0 0 .251-.0435c.0817-.022.1622-.048.241-.0784a1.863 1.863 0 0 0 .2475-.1143 6.1018 6.1018 0 0 0 1.2818-.9597c.4596-.4522.8659-.9454 1.182-1.51.044-.08.0819-.163.1138-.2483a2.49 2.49 0 0 0 .0773-.2411c.0186-.083.033-.1669.0429-.2513a1.188 1.188 0 0 0-.0565-.491 1.0933 1.0933 0 0 0-.248-.4041z"/></svg>
+    </a>
+  </nav>
+
+  <!-- Textures for the house drawing -->
+  <svg class="textures" aria-hidden="true">
+    <pattern id="brick" width="20" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 .5h20M0 6.5h20M5 0v6M15 6v6" stroke="#fff" stroke-opacity=".28"/>
+    </pattern>
+    <pattern id="three-tab" width="24" height="20" patternUnits="userSpaceOnUse">
+      <path d="M0 .5h24M0 10.5h24M6 0v10M18 10v10" stroke="#000" stroke-opacity=".32"/>
+    </pattern>
+    <pattern id="architectural" width="64" height="30" patternUnits="userSpaceOnUse">
+      <path d="M4 0h14v10H4zM36 0h20v10H36zM14 10h18v10H14zM50 10h10v10H50zM0 20h9v10H0zM24 20h22v10H24z" fill="#000" fill-opacity=".2"/>
+      <path d="M20 0h12v10H20zM34 10h12v10H34zM48 20h12v10H48z" fill="#fff" fill-opacity=".12"/>
+      <path d="M0 .5h64M0 10.5h64M0 20.5h64" stroke="#000" stroke-opacity=".3"/>
+    </pattern>
+    <pattern id="metal" width="22" height="22" patternUnits="userSpaceOnUse">
+      <path d="M.5 0v22" stroke="#000" stroke-opacity=".4"/>
+      <path d="M2.5 0v22" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>
+    </pattern>
+    <pattern id="slate" width="16" height="20" patternUnits="userSpaceOnUse">
+      <path d="M0 0v6l4 4h8l4-4V0M-8 10v6l4 4h8l4-4v-6M8 10v6l4 4h8l4-4v-6" fill="none" stroke="#000" stroke-opacity=".36"/>
+    </pattern>
+  </svg>
+
+  <script src="js/prices.js"></script>
+  <script src="js/pricing.js"></script>
+  <script src="js/messages.js"></script>
+  <script src="js/house.js"></script>
+  <script src="js/quote-form.js"></script>
+</body>
+</html>
