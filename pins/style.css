@@ -6031,3 +6031,16 @@ button.set-row:hover {
     transform: translateY(-6px);
   }
 }
+
+/* while the map loads, people's pins and the horizon bubbles stay hidden (see "loading cover" in app.js).
+   When loading finishes they fade in together with the map. */
+.pins-marker,
+.horizon-layer {
+  transition: opacity .5s ease;
+}
+
+.map-loading .pins-marker,
+.map-loading .horizon-layer {
+  opacity: 0 !important;
+  pointer-events: none;
+}

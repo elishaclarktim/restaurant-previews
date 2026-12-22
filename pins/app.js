@@ -5922,11 +5922,15 @@
   });
 
   /* ---------- loading cover ----------
-     The map opens behind a cover, and the cover fades away once the first view has finished
-     loading. So you see the whole map at once, instead of buildings and streets popping in. */
+     The map opens behind a cover, and the cover only fades away once everything in view has
+     finished loading. People's pins stay hidden until then too, and fade in with the map.
+     So the map comes up complete and smooth, instead of buildings, streets and pins popping in. */
   (() => {
-    const LONGEST_WAIT_MS = 7000;   // never keep the cover up longer than this, even on a slow connection
+    // a safety net only: on a very slow connection, show the map after this long anyway
+    const LONGEST_WAIT_MS = 15000;
+    const CHECK_EVERY_MS = 250;
     const container = map.getContainer();
+    container.classList.add('map-loading'); // hides the pins (see .map-loading in style.css)
     const cover = document.createElement('div');
     cover.className = 'map-cover';
     cover.innerHTML = `${LOGO_SVG}<p>Loading the map…</p>`;
@@ -5939,11 +5943,27 @@
       }
       ready = true;
       cover.classList.add('gone');
+      container.classList.remove('map-loading'); // pins fade in with the map
       setTimeout(() => cover.remove(), 600);
       map.fire('pins-map-ready');
     };
-    // "idle" means everything in view has loaded and drawn
-    map.gl.once('idle', reveal);
+    // the map is ready when it says it's "idle" (everything in view loaded and drawn),
+    // or when every map piece in view has arrived, whichever comes first
+    map.gl.once('idle', () => {
+      window.mapRevealedBy = 'finished loading'; // for checking in the browser console
+      reveal();
+    });
+    const loadingCheck = setInterval(() => {
+      if (ready) {
+        clearInterval(loadingCheck);
+        return;
+      }
+      if (map.gl.areTilesLoaded()) {
+        window.mapRevealedBy = 'all map pieces arrived';
+        clearInterval(loadingCheck);
+        reveal();
+      }
+    }, CHECK_EVERY_MS);
     setTimeout(reveal, LONGEST_WAIT_MS);
   })();
 

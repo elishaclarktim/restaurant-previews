@@ -32,7 +32,7 @@
 
   /* Light mode, for slower computers (like older Macs with built-in graphics).
      The map checks how smoothly it moves. If it's choppy, it switches to light mode:
-     normal sharpness instead of extra sharp, and no 3D landmark models. It remembers this,
+     normal sharpness instead of extra sharp. Buildings, landmarks and the slow spin all stay. It remembers this,
      so next time it starts in light mode straight away. */
   const LIGHT_MODE_STORAGE_KEY = 'pins.lightMap';
   const CHOPPY_FRAMES_PER_SECOND = 30;  // smoother than this is fine
@@ -289,7 +289,7 @@
             show3dObjects: true,                            // 3D buildings and landmarks
             show3dTrees: false,                             // thousands of tree models: slow to load, so off
             show3dFacades: false,                           // detailed windows on every building: also slow
-            show3dLandmarks: !startInLightMode,             // landmark models (Eiffel Tower...): off in light mode
+            show3dLandmarks: true,                          // landmark models (Eiffel Tower, Big Ben...): always on
             // fewer labels and icons to load and place = a smoother map.
             // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
             showPointOfInterestLabels: false,               // shop, restaurant and park icons
@@ -305,13 +305,16 @@
         disable: () => this.gl.scrollZoom.disable()
       };
 
-      // the free map gets our own 3D buildings and sky. Mapbox's map already has its own.
-      if (!USE_MAPBOX) {
-        this.gl.on('style.load', () => {
+      // the free map gets our own 3D buildings and sky. Mapbox's map has its own buildings close up,
+      // and we add buildings for when you're zoomed out further, so buildings are always there.
+      this.gl.on('style.load', () => {
+        if (USE_MAPBOX) {
+          addZoomedOutBuildings(this.gl);
+        } else {
           addBuildings(this.gl);
           addSky(this.gl);
-        });
-      }
+        }
+      });
 
       // Mapbox lighting follows the real time of day where you're looking
       if (USE_MAPBOX) {
@@ -405,14 +408,10 @@
       }
       this.lightMode = true;
       localStorage.setItem(LIGHT_MODE_STORAGE_KEY, 'yes');
-      this.stopSpin();
+      // (the slow spin keeps going: light mode makes each frame cheaper instead)
       // fewer pixels to draw (MapLibre can change this now; Mapbox picks it up next time the app opens)
       if (typeof this.gl.setPixelRatio === 'function') {
         this.gl.setPixelRatio(1);
-      }
-      // the 3D landmark models are the heaviest part of the Mapbox map
-      if (USE_MAPBOX) {
-        this.gl.setConfigProperty('basemap', 'show3dLandmarks', false);
       }
       this.fire('lightmode');
     }
@@ -565,9 +564,6 @@
     // It turns a tiny bit every frame. Touching the map, or the app moving the camera, stops it.
     slowSpinAround(position, degreesPerSecond) {
       this.stopSpin();
-      if (this.lightMode) {
-        return; // too much work for a slower computer
-      }
       const spin = { active: true };
       this.spin = spin;
       const around = toLngLatArray(position);
@@ -721,6 +717,43 @@
       layer.remove();
       return this;
     }
+  }
+
+  /* Mapbox only shows its 3D buildings once you're zoomed in to street level (MapLibre zoom 15).
+     Zoomed out further (a neighbourhood or a whole city), these simpler 3D buildings fill in.
+     They come from OpenFreeMap (free, no key), which has every building from zoom 13 up;
+     Mapbox's own street data only has a few big buildings that far out.
+     They fade out as Mapbox's detailed buildings take over. */
+  function addZoomedOutBuildings(gl) {
+    if (gl.getLayer('pins-zoomed-out-buildings')) {
+      return;
+    }
+    gl.addSource('pins-street-map', {
+      type: 'vector',
+      url: 'https://tiles.openfreemap.org/planet'
+    });
+    const DETAILED_BUILDINGS_ZOOM = 15;  // where Mapbox's own buildings appear
+    gl.addLayer({
+      id: 'pins-zoomed-out-buildings',
+      type: 'fill-extrusion',
+      source: 'pins-street-map',
+      'source-layer': 'building',
+      minzoom: 13,
+      maxzoom: DETAILED_BUILDINGS_ZOOM + 0.5,
+      // buildings that are hidden in 3D (like ones under a bigger roof) stay flat
+      filter: ['!', ['has', 'hide_3d']],
+      paint: {
+        // a soft stone colour; the map's day or night lighting shades it to match
+        'fill-extrusion-color': '#d8d3cb',
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        // fully shown when zoomed out, fading away as Mapbox's detailed buildings take over
+        'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'],
+          DETAILED_BUILDINGS_ZOOM, 0.9,
+          DETAILED_BUILDINGS_ZOOM + 0.5, 0
+        ]
+      }
+    });
   }
 
   // raises the buildings in the map style into 3D shapes, under the street names
