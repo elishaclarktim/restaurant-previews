@@ -272,7 +272,9 @@
         config: {
           basemap: {
             lightPreset: 'night',                           // changed to the real time of day below
-            show3dObjects: true                             // 3D buildings, landmarks and trees
+            show3dObjects: true,                            // 3D buildings and landmarks
+            show3dTrees: false,                             // thousands of tree models: slow to load, so off
+            show3dFacades: false                            // detailed windows on every building: also slow
           }
         }
       });

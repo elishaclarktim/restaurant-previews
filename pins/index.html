@@ -13,9 +13,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Pins">
+<!-- start connecting to the map servers right away, so the map shows up sooner -->
+<link rel="preconnect" href="https://api.mapbox.com" crossorigin>
+<link rel="preconnect" href="https://api.mapbox.com">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=74">
+<link rel="stylesheet" href="style.css?v=75">
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
@@ -153,7 +156,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="map-key.js?v=74"></script>
+<script src="map-key.js?v=75"></script>
 <script>
   // With a Mapbox key (see map-key.js), load Mapbox's map library. Without one, load the free MapLibre library.
   if (window.PINS_MAPBOX_KEY) {
@@ -163,11 +166,11 @@
     document.write('<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"><\/script>');
   }
 </script>
-<script src="map3d.js?v=74"></script>
+<script src="map3d.js?v=75"></script>
 <script src="place-photos.js"></script>
 <script src="place-videos.js"></script>
 <script src="vendor/qrcode.min.js"></script>
-<script src="app.js?v=74"></script>
+<script src="app.js?v=75"></script>
 <script>
   // offline support and "Add to Home Screen" (needs https or localhost)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
