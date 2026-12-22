@@ -29,6 +29,15 @@
   // Very sharp screens (phones, Retina Macs) have 2-3 times the pixels. Drawing the map at up to
   // 1.5 times is still crisp, and makes each frame much less work, so moving the map stays smooth.
   const MAX_MAP_SHARPNESS = 1.5;
+
+  /* Light mode, for slower computers (like older Macs with built-in graphics).
+     The map checks how smoothly it moves. If it's choppy, it switches to light mode:
+     normal sharpness instead of extra sharp, and no 3D landmark models. It remembers this,
+     so next time it starts in light mode straight away. */
+  const LIGHT_MODE_STORAGE_KEY = 'pins.lightMap';
+  const CHOPPY_FRAMES_PER_SECOND = 30;  // smoother than this is fine
+  const SMOOTHNESS_SAMPLE_MS = 2500;    // how long to watch the map moving before deciding
+  const startInLightMode = localStorage.getItem(LIGHT_MODE_STORAGE_KEY) === 'yes';
   const EARTH_RADIUS_METERS = 6371000;
 
   /* ---------- screen points (pixels) ---------- */
@@ -264,7 +273,7 @@
         zoom: 2,
         pitch: TILTED_PITCH,
         maxPitch: 75,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_MAP_SHARPNESS),
+        pixelRatio: startInLightMode ? 1 : Math.min(window.devicePixelRatio || 1, MAX_MAP_SHARPNESS),
         attributionControl: { compact: true },
 
         // keep the map filled in while zooming, instead of showing black gaps:
@@ -280,6 +289,7 @@
             show3dObjects: true,                            // 3D buildings and landmarks
             show3dTrees: false,                             // thousands of tree models: slow to load, so off
             show3dFacades: false,                           // detailed windows on every building: also slow
+            show3dLandmarks: !startInLightMode,             // landmark models (Eiffel Tower...): off in light mode
             // fewer labels and icons to load and place = a smoother map.
             // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
             showPointOfInterestLabels: false,               // shop, restaurant and park icons
@@ -306,6 +316,11 @@
       // Mapbox lighting follows the real time of day where you're looking
       if (USE_MAPBOX) {
         this.startTimeOfDayLighting();
+      }
+
+      this.lightMode = startInLightMode;
+      if (!this.lightMode) {
+        this.startSmoothnessCheck();
       }
 
       // every marker on the map, so ones past the horizon can be hidden as the camera moves
@@ -346,6 +361,64 @@
         updateLight();
       });
       setInterval(updateLight, LIGHT_CHECK_EVERY_MS);
+    }
+
+    /* smoothness check: count how many frames per second the map draws while it's moving */
+    startSmoothnessCheck() {
+      const LONG_PAUSE_MS = 2000;  // a gap this long between frames means the map sat still in between
+      let lastFrameTime = null;
+      let frames = 0;
+      let movingMs = 0;
+
+      const onFrame = () => {
+        const now = performance.now();
+        // moving = being dragged, zoomed or flown (isMoving) or doing the slow spin
+        const isMoving = this.gl.isMoving() || Boolean(this.spin);
+        if (!isMoving) {
+          lastFrameTime = null;
+          return;
+        }
+        if (lastFrameTime !== null) {
+          const gap = now - lastFrameTime;
+          if (gap < LONG_PAUSE_MS) {
+            frames++;
+            movingMs += gap;
+          }
+        }
+        lastFrameTime = now;
+
+        if (movingMs < SMOOTHNESS_SAMPLE_MS) {
+          return; // not enough moving yet to judge
+        }
+        const framesPerSecond = frames / (movingMs / 1000);
+        this.gl.off('render', onFrame); // decided: stop checking
+        if (framesPerSecond < CHOPPY_FRAMES_PER_SECOND) {
+          this.switchToLightMode();
+        }
+      };
+      this.gl.on('render', onFrame);
+    }
+
+    switchToLightMode() {
+      if (this.lightMode) {
+        return;
+      }
+      this.lightMode = true;
+      localStorage.setItem(LIGHT_MODE_STORAGE_KEY, 'yes');
+      this.stopSpin();
+      // fewer pixels to draw (MapLibre can change this now; Mapbox picks it up next time the app opens)
+      if (typeof this.gl.setPixelRatio === 'function') {
+        this.gl.setPixelRatio(1);
+      }
+      // the 3D landmark models are the heaviest part of the Mapbox map
+      if (USE_MAPBOX) {
+        this.gl.setConfigProperty('basemap', 'show3dLandmarks', false);
+      }
+      this.fire('lightmode');
+    }
+
+    isLightMode() {
+      return this.lightMode;
     }
 
     // A marker past the horizon would float in the sky, so it is hidden until it comes back into view.
@@ -492,6 +565,9 @@
     // It turns a tiny bit every frame. Touching the map, or the app moving the camera, stops it.
     slowSpinAround(position, degreesPerSecond) {
       this.stopSpin();
+      if (this.lightMode) {
+        return; // too much work for a slower computer
+      }
       const spin = { active: true };
       this.spin = spin;
       const around = toLngLatArray(position);

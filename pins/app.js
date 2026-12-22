@@ -5921,6 +5921,32 @@
     }
   });
 
+  /* ---------- loading cover ----------
+     The map opens behind a cover, and the cover fades away once the first view has finished
+     loading. So you see the whole map at once, instead of buildings and streets popping in. */
+  (() => {
+    const LONGEST_WAIT_MS = 7000;   // never keep the cover up longer than this, even on a slow connection
+    const container = map.getContainer();
+    const cover = document.createElement('div');
+    cover.className = 'map-cover';
+    cover.innerHTML = `${LOGO_SVG}<p>Loading the map…</p>`;
+    container.appendChild(cover);
+
+    let ready = false;
+    const reveal = () => {
+      if (ready) {
+        return;
+      }
+      ready = true;
+      cover.classList.add('gone');
+      setTimeout(() => cover.remove(), 600);
+      map.fire('pins-map-ready');
+    };
+    // "idle" means everything in view has loaded and drawn
+    map.gl.once('idle', reveal);
+    setTimeout(reveal, LONGEST_WAIT_MS);
+  })();
+
   /* ---------- start ---------- */
   pinScale(); refresh();
   if (!S.me) {
@@ -5961,8 +5987,8 @@
       });
     }
     openSheet('onboard');
-    // start circling once the first buildings have had a moment to load
-    setTimeout(() => map.slowSpinAround(landmark, SPIN_DEGREES_PER_SECOND), 1500);
+    // start circling once the map has finished loading (see the loading cover below)
+    map.once('pins-map-ready', () => map.slowSpinAround(landmark, SPIN_DEGREES_PER_SECOND));
   } else if (S.me.live) startWatch();
   // signed in: show the full dock (just signed in: grow it in, after the page settles)
   if (S.me) {

@@ -5998,3 +5998,36 @@ button.set-row:hover {
   visibility: hidden;
   pointer-events: none;
 }
+
+/* ---------- loading cover over the map (see "loading cover" in app.js) ---------- */
+.map-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: #0b0d12;
+  color: #9aa0a6;
+  font: 600 14px/1 var(--font);
+  transition: opacity .5s ease;
+}
+
+.map-cover .logo {
+  width: 34px;
+  height: 56px;
+  animation: map-cover-bob 1.2s ease-in-out infinite;
+}
+
+.map-cover.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the pin logo gently bobs while the map loads */
+@keyframes map-cover-bob {
+  50% {
+    transform: translateY(-6px);
+  }
+}
