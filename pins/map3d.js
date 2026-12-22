@@ -101,6 +101,55 @@
   }
 
   // straight-line distance over the Earth's surface (the haversine formula)
+  /* ---------- the sun: is it day or night somewhere? ---------- */
+
+  // how high the sun is in the sky at a place and time, in degrees
+  // (above 0 = up, below 0 = down), and whether it's morning there.
+  // A standard sun-position formula, accurate to within a few minutes.
+  function sunPosition(place, date) {
+    const toRadians = Math.PI / 180;
+    const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 0);
+    const dayOfYear = Math.floor((date.getTime() - startOfYear) / 86400000);
+    const utcHours = date.getUTCHours() + date.getUTCMinutes() / 60;
+
+    // how far north or south the sun is this time of year (summer vs winter)
+    const sunNorthSouth = -23.44 * Math.cos(2 * Math.PI / 365 * (dayOfYear + 10));
+
+    // the sun runs a few minutes fast or slow through the year
+    const yearAngle = 2 * Math.PI * (dayOfYear - 81) / 364;
+    const sunClockShiftMinutes = 9.87 * Math.sin(2 * yearAngle) - 7.53 * Math.cos(yearAngle) - 1.5 * Math.sin(yearAngle);
+
+    // sun time at this place: noon is when the sun is highest
+    const sunTimeHours = utcHours + place.lng / 15 + sunClockShiftMinutes / 60;
+    let hourAngle = 15 * (sunTimeHours - 12); // degrees from noon
+    hourAngle = ((hourAngle + 540) % 360) - 180; // keep it between -180 and 180
+
+    const lat = place.lat * toRadians;
+    const declination = sunNorthSouth * toRadians;
+    const sinHeight = Math.sin(lat) * Math.sin(declination) +
+      Math.cos(lat) * Math.cos(declination) * Math.cos(hourAngle * toRadians);
+    const height = Math.asin(sinHeight) / toRadians;
+
+    return { height, isMorning: hourAngle < 0 };
+  }
+
+  // picks Mapbox's lighting for a place right now: day, dawn, dusk or night
+  function lightForPlace(place, date) {
+    const sun = sunPosition(place, date);
+    const SUN_HIGH_ENOUGH_FOR_DAY = 8;    // degrees above the horizon
+    const SUN_LOW_ENOUGH_FOR_NIGHT = -6;  // degrees below the horizon (end of twilight)
+    if (sun.height > SUN_HIGH_ENOUGH_FOR_DAY) {
+      return 'day';
+    }
+    if (sun.height < SUN_LOW_ENOUGH_FOR_NIGHT) {
+      return 'night';
+    }
+    if (sun.isMorning) {
+      return 'dawn';
+    }
+    return 'dusk';
+  }
+
   // the compass direction from one place to another, in degrees (0 = north, 90 = east)
   function compassBearing(from, to) {
     const toRadians = Math.PI / 180;
@@ -222,7 +271,7 @@
         projection: 'mercator',                       // a flat map, not a globe, so the horizon math stays right
         config: {
           basemap: {
-            lightPreset: window.PINS_MAPBOX_LIGHT || 'night', // day, dusk, dawn or night lighting
+            lightPreset: 'night',                           // changed to the real time of day below
             show3dObjects: true                             // 3D buildings, landmarks and trees
           }
         }
@@ -242,9 +291,49 @@
         });
       }
 
+      // Mapbox lighting follows the real time of day where you're looking
+      if (USE_MAPBOX) {
+        this.startTimeOfDayLighting();
+      }
+
       // every marker on the map, so ones past the horizon can be hidden as the camera moves
       this.markersOnMap = new Set();
       this.gl.on('move', () => this.hideMarkersPastHorizon());
+    }
+
+    /* lighting that matches the real time of day where you're looking (Mapbox only).
+       Fly from Virginia at noon to Paris and the map turns to night as you arrive. */
+    startTimeOfDayLighting() {
+      const LIGHT_CHECK_EVERY_MS = 60 * 1000; // the sun moves slowly, so once a minute is plenty
+      const MOVE_CHECK_EVERY_MS = 400;        // while moving, check at most this often
+      let lastMoveCheck = 0;
+
+      const updateLight = () => {
+        const chosen = window.PINS_MAPBOX_LIGHT || 'auto';
+        let light = chosen;
+        if (chosen === 'auto') {
+          light = lightForPlace(this.getCenter(), new Date());
+        }
+        if (light === this.currentLight) {
+          return; // no change
+        }
+        this.currentLight = light;
+        // Mapbox fades smoothly from the old lighting to the new one
+        this.gl.setConfigProperty('basemap', 'lightPreset', light);
+      };
+
+      this.gl.on('style.load', updateLight);
+      this.gl.on('moveend', updateLight);
+      // also while gliding across the world, so the light changes on the way
+      this.gl.on('move', () => {
+        const now = Date.now();
+        if (now - lastMoveCheck < MOVE_CHECK_EVERY_MS) {
+          return;
+        }
+        lastMoveCheck = now;
+        updateLight();
+      });
+      setInterval(updateLight, LIGHT_CHECK_EVERY_MS);
     }
 
     // A marker past the horizon would float in the sky, so it is hidden until it comes back into view.

@@ -1757,7 +1757,11 @@
         })
       }).addTo(map);
 
-      map.flyTo([lat, lng], zoom, { duration: 2.5 });
+      // far away places take longer, so it feels like flying there: it zooms out, glides
+      // across the world, then zooms back in (about 2.5 seconds nearby, up to 7 across the world)
+      const distanceKm = map.distance(map.getCenter(), [lat, lng]) / 1000;
+      const flightSeconds = Math.min(7, 2.5 + distanceKm / 2500);
+      map.flyTo([lat, lng], zoom, { duration: flightSeconds });
       map.once('moveend', () => {
         const isCloseUp = zoom >= 14;
         if (!isCloseUp) {
