@@ -5924,18 +5924,45 @@
   /* ---------- start ---------- */
   pinScale(); refresh();
   if (!S.me) {
-    // signing up: open over a famous city full of pins, nudged so it isn't hidden behind the sign-up window
-    const [lat, lng, z] = SHOWCASE[Math.floor(Math.random() * SHOWCASE.length)].view;
-    map.setView([lat, lng], z, {
+    // signing up: open close-up on a famous skyline, tilted so the 3D buildings stand tall,
+    // then slowly circle it like a drone. A different one each time.
+    const SKYLINES = [
+      // name, latitude, longitude, which way the camera faces (degrees, 0 = north)
+      { name: 'Times Square', lat: 40.7580, lng: -73.9855, facing: 20 },
+      { name: 'Eiffel Tower', lat: 48.8584, lng: 2.2945, facing: 135 },
+      { name: 'Burj Khalifa, Dubai', lat: 25.1972, lng: 55.2744, facing: 330 },
+      { name: 'Shinjuku, Tokyo', lat: 35.6896, lng: 139.6950, facing: 30 },
+      { name: 'Lower Manhattan', lat: 40.7127, lng: -74.0134, facing: 40 },
+      { name: 'Big Ben, London', lat: 51.5007, lng: -0.1246, facing: 250 },
+      { name: 'Central, Hong Kong', lat: 22.2800, lng: 114.1588, facing: 160 }
+    ];
+    const SKYLINE_ZOOM = 16.4;       // close enough to see the buildings, far enough to see the skyline
+    const SKYLINE_TILT = 62;         // degrees; tilted to look across the city
+    const SPIN_DEGREES_PER_SECOND = 2.5;
+
+    const skyline = SKYLINES[Math.floor(Math.random() * SKYLINES.length)];
+    const landmark = [skyline.lat, skyline.lng];
+    map.setView(landmark, SKYLINE_ZOOM, {
       animate: false
     });
-    if (innerWidth >= 800) map.panBy([-220, 0], {
-      animate: false
+    map.moveCamera({
+      bearing: skyline.facing,
+      pitch: SKYLINE_TILT
     });
-    else map.panBy([0, Math.round(innerHeight * 0.25)], {
-      animate: false
-    });
+    // nudge the view so the landmark isn't hidden behind the sign-up window
+    const isWideScreen = innerWidth >= 800;
+    if (isWideScreen) {
+      map.panBy([-220, 0], {
+        animate: false
+      });
+    } else {
+      map.panBy([0, Math.round(innerHeight * 0.25)], {
+        animate: false
+      });
+    }
     openSheet('onboard');
+    // start circling once the first buildings have had a moment to load
+    setTimeout(() => map.slowSpinAround(landmark, SPIN_DEGREES_PER_SECOND), 1500);
   } else if (S.me.live) startWatch();
   // signed in: show the full dock (just signed in: grow it in, after the page settles)
   if (S.me) {

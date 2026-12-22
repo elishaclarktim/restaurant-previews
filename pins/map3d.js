@@ -387,6 +387,7 @@
     /* moving the camera */
 
     setView(position, zoom, options = {}) {
+      this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const camera = { center: toLngLatArray(position) };
       if (zoom !== undefined) {
         camera.zoom = zoom - ZOOM_OFFSET;
@@ -400,6 +401,7 @@
     }
 
     flyTo(position, zoom, options = {}) {
+      this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const camera = { center: toLngLatArray(position), essential: true };
       if (zoom !== undefined) {
         camera.zoom = zoom - ZOOM_OFFSET;
@@ -412,6 +414,7 @@
     }
 
     flyToBounds(bounds, options = {}) {
+      this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const topLeft = options.paddingTopLeft || [0, 0];
       const bottomRight = options.paddingBottomRight || [0, 0];
       const fitOptions = {
@@ -434,6 +437,7 @@
     }
 
     panTo(position, options = {}) {
+      this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const duration = options.animate === false ? 0 : 300;
       this.gl.easeTo({ center: toLngLatArray(position), duration });
       return this;
@@ -462,6 +466,7 @@
     // zoom uses the app's zoom numbers; bearing and pitch are in degrees; duration is in ms (0 = instantly).
     // "around" is a screen point that stays still under your fingers.
     moveCamera({ zoom, bearing, pitch, around, duration = 0 }) {
+      this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const camera = { duration, easing: t => 1 - (1 - t) ** 3 };
       if (zoom !== undefined) {
         camera.zoom = zoom - ZOOM_OFFSET;
@@ -481,6 +486,45 @@
 
     getBearing() {
       return this.gl.getBearing();
+    }
+
+    // slowly turns the camera around a place, like a drone circling it.
+    // It turns a tiny bit every frame. Touching the map, or the app moving the camera, stops it.
+    slowSpinAround(position, degreesPerSecond) {
+      this.stopSpin();
+      const spin = { active: true };
+      this.spin = spin;
+      const around = toLngLatArray(position);
+      let lastFrameTime = performance.now();
+
+      const turnALittle = now => {
+        if (!spin.active) {
+          return;
+        }
+        const secondsSinceLastFrame = (now - lastFrameTime) / 1000;
+        lastFrameTime = now;
+        this.gl.easeTo({
+          bearing: this.gl.getBearing() + degreesPerSecond * secondsSinceLastFrame,
+          around,
+          duration: 0
+        });
+        requestAnimationFrame(turnALittle);
+      };
+      requestAnimationFrame(turnALittle);
+
+      // any touch, click, scroll or key press on the map stops the spin
+      const container = this.gl.getContainer();
+      const stopOnTouch = () => this.stopSpin();
+      for (const eventName of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+        container.addEventListener(eventName, stopOnTouch, { once: true, capture: true });
+      }
+    }
+
+    stopSpin() {
+      if (this.spin) {
+        this.spin.active = false;
+        this.spin = null;
+      }
     }
 
     /* the horizon: where the ground ends and the sky starts, on a tilted map */
