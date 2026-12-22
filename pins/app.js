@@ -6169,36 +6169,189 @@
     map.on('pitchend', () => showState(map.is3D()));
   })();
 
-  /* ---------- day and night button: a colourful day map, or a dark night map ---------- */
+  /* ---------- people past the horizon ----------
+     On a tilted map, people too far away to see would float up in the sky. Instead, everyone you
+     can't see sits on the horizon line, in the direction they really are. People in about the same
+     direction share one bubble: it shows one face (a friend's, if there is one) and "+N" for the rest.
+     The bubbles only show when the horizon is on screen (tilt the map up to see it).
+     Tap a bubble to fly to that person. */
   (() => {
-    const button = $('#btnTheme');
-    if (!button) {
-      return;
-    }
-    const SUN_ICON =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
-      '<circle cx="12" cy="12" r="4.5"/>' +
-      '<path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' +
-      '</svg>';
-    const MOON_ICON =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
-      '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>' +
-      '</svg>';
+    const BUBBLE_JOIN_DISTANCE = 84;  // bubbles closer than this many pixels join into one
+    const EDGE_MARGIN = 40;           // keep bubbles this far in from the sides of the screen
+    const MIN_HORIZON_Y = 20;         // if the horizon is higher up than this (or off the top), there are no bubbles
+    const REDRAW_EVERY_MS = 500;      // also redraw now and then, in case pins changed without the map moving
 
-    // the button shows what the map is now: a sun in the day, a moon at night
-    const showTheme = () => {
-      const isDay = map.getTheme() === 'day';
-      button.innerHTML = isDay ? SUN_ICON : MOON_ICON;
-      button.setAttribute('aria-label', isDay ? 'Switch to night map' : 'Switch to day map');
-    };
-    button.addEventListener('click', () => {
-      const nextTheme = map.getTheme() === 'day' ? 'night' : 'day';
-      map.setTheme(nextTheme);
-      toast(nextTheme === 'day' ? 'Day map' : 'Night map');
+    const container = map.getContainer();
+    const layer = document.createElement('div');
+    layer.className = 'horizon-layer';
+    container.appendChild(layer);
+    const bubbles = [];               // the bubble elements, reused from frame to frame
+
+    // who goes first when choosing the face for a bubble: the person whose card is open,
+    // then friends (nearest first), then everyone else (nearest first)
+    function faceRank(person) {
+      if (pop && pop.id === person.id) {
+        return 0;
+      }
+      if (isFriend(person.id)) {
+        return 1;
+      }
+      return 2;
+    }
+
+    // everyone past the horizon or off the sides of the screen, and where on the horizon their bubble goes.
+    // No horizon on screen means no bubbles.
+    function findPeopleOutOfSight() {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const horizonY = map.getHorizonY();
+      const horizonIsOnScreen = horizonY > MIN_HORIZON_Y;
+      if (!horizonIsOnScreen) {
+        return [];
+      }
+      const center = map.getCenter();
+      const outOfSight = [];
+
+      for (const [id, marker] of markers) {
+        const isHiddenAnyway = id === 'me' || (placeMode && id !== placeMode) || (placeHold && id !== placeHold);
+        if (isHiddenAnyway) {
+          continue;
+        }
+        const position = marker.getLatLng();
+        const point = map.latLngToContainerPoint(position);
+        const pastHorizon = point.y < horizonY + 4;
+        const offTheSide = point.x < 0 || point.x > width || point.y > height;
+        if (!pastHorizon && !offTheSide) {
+          continue; // you can see them on the map
+        }
+
+        // on the horizon line, as far left or right as their direction is
+        const direction = map.screenDirectionTo(position);
+        const isInFront = Math.abs(direction) < 90;
+        let x;
+        if (isInFront) {
+          x = width / 2 + map.horizonOffsetX(direction);
+        } else if (direction > 0) {
+          x = width; // behind you, to the right: the right end of the horizon
+        } else {
+          x = 0;     // behind you, to the left: the left end of the horizon
+        }
+        x = Math.max(EDGE_MARGIN, Math.min(width - EDGE_MARGIN, x));
+        const y = horizonY - 20; // standing on the horizon line
+
+        const distance = map.distance(center, position);
+        outOfSight.push({ id, x, y, distance });
+      }
+      return outOfSight;
+    }
+
+    // people in about the same spot on the horizon share one bubble
+    function groupIntoBubbles(people) {
+      people.sort((a, b) => a.x - b.x || a.y - b.y);
+      const groups = [];
+      for (const person of people) {
+        const nearbyGroup = groups.find(group =>
+          Math.hypot(group.x - person.x, group.y - person.y) < BUBBLE_JOIN_DISTANCE);
+        if (nearbyGroup) {
+          nearbyGroup.people.push(person);
+        } else {
+          groups.push({ x: person.x, y: person.y, people: [person] });
+        }
+      }
+      for (const group of groups) {
+        group.people.sort((a, b) => faceRank(a) - faceRank(b) || a.distance - b.distance);
+        group.face = group.people[0];
+      }
+      return groups;
+    }
+
+    // the inside of a bubble: a face, "+N", and how far away
+    function bubbleHtml(group) {
+      const person = group.face;
+      const user = U(person.id);
+      const photo = picOf(user);
+      let face;
+      if (photo) {
+        face = `<img src="${esc(photo)}" alt="">`;
+      } else if (isFriend(person.id)) {
+        face = SIL;
+      } else {
+        face = '<i class="hz-dot"></i>'; // not friends: private, so no picture
+      }
+      const othersCount = group.people.length - 1;
+      const more = othersCount > 0 ? `<span class="hz-more">+${othersCount}</span>` : '';
+      return `<span class="hz-face" style="--c:${esc(user.color)}">${face}</span>${more}`;
+    }
+
+    function drawHorizon() {
+      const people = findPeopleOutOfSight();
+      const groups = groupIntoBubbles(people);
+
+      groups.forEach((group, index) => {
+        let bubble = bubbles[index];
+        if (!bubble) {
+          bubble = document.createElement('button');
+          bubble.className = 'hz-bubble';
+          layer.appendChild(bubble);
+          bubbles.push(bubble);
+        }
+        // only rebuild the inside when it changes, so pictures don't flicker
+        const content = bubbleHtml(group);
+        if (bubble.dataset.content !== content) {
+          bubble.innerHTML = content;
+          bubble.dataset.content = content;
+        }
+        bubble.dataset.id = group.face.id;
+        // hover (or a screen reader) tells who and how far
+        let label = `@${U(group.face.id).handle}, ${km(group.face.distance)} away`;
+        if (group.people.length > 1) {
+          label += ` (and ${group.people.length - 1} more that way)`;
+        }
+        bubble.title = label;
+        bubble.setAttribute('aria-label', label);
+        bubble.style.transform = `translate(${group.x}px, ${group.y}px) translate(-50%, -50%)`;
+        bubble.hidden = false;
+      });
+
+      // hide bubbles left over from before
+      for (let index = groups.length; index < bubbles.length; index++) {
+        bubbles[index].hidden = true;
+      }
+    }
+
+    // draw at most once per screen refresh while the map moves
+    let drawWaiting = false;
+    function requestDraw() {
+      if (drawWaiting) {
+        return;
+      }
+      drawWaiting = true;
+      requestAnimationFrame(() => {
+        drawWaiting = false;
+        drawHorizon();
+      });
+    }
+
+    // tap a bubble: fly to the person on it and open their card
+    layer.addEventListener('click', event => {
+      const bubble = event.target.closest('.hz-bubble');
+      if (!bubble) {
+        return;
+      }
+      event.stopPropagation();
+      const personId = bubble.dataset.id;
+      const marker = markers.get(personId);
+      if (!marker) {
+        return;
+      }
+      glideTo(marker.getLatLng());
+      map.once('moveend', () => openPop(personId));
     });
-    // keep the icon right whenever the map changes between day and night
-    map.on('themechange', showTheme);
-    showTheme();
+
+    map.on('move', requestDraw);
+    map.on('moveend', requestDraw);
+    setInterval(requestDraw, REDRAW_EVERY_MS);
+    requestDraw();
   })();
 
   /* ---------- desktop zoom bar: a slim slider along the bottom of the screen ---------- */

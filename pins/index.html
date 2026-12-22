@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="Pins">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=71">
+<link rel="stylesheet" href="style.css?v=72">
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
@@ -56,7 +56,6 @@
   </div>
   <button class="zb-btn" data-z="1" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
 </div>
-<button id="btnTheme" class="locate theme" aria-label="Switch to night map" title="Day or night map"></button>
 <button id="btn3d" class="locate tilt on" aria-label="Turn 3D off" aria-pressed="true" title="3D view">3D</button>
 <button id="btnLocate" class="locate" aria-label="My location" title="My location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
@@ -155,11 +154,11 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="map3d.js?v=71"></script>
+<script src="map3d.js?v=72"></script>
 <script src="place-photos.js"></script>
 <script src="place-videos.js"></script>
 <script src="vendor/qrcode.min.js"></script>
-<script src="app.js?v=71"></script>
+<script src="app.js?v=72"></script>
 <script>
   // offline support and "Add to Home Screen" (needs https or localhost)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

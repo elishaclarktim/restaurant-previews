@@ -5871,91 +5871,6 @@ button.set-row:hover {
   opacity: 1;
 }
 
-/* ---------- day and night button ---------- */
-/* sits just above the 3D button; shows a sun in the day and a moon at night */
-.locate.theme {
-  bottom: calc(142px + var(--sab, 0px));
-}
-
-.locate.theme svg {
-  width: 22px;
-  height: 22px;
-}
-
-/* ---------- clouds drifting over the map (see map3d.js) ---------- */
-.pins-clouds {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;   /* clicks go straight through to the map */
-  z-index: 2;
-  transition: opacity .3s;
-}
-
-/* one cloud: a soft white blob made of three overlapping circles */
-.pins-cloud {
-  position: absolute;
-  left: 0;
-  width: 220px;
-  height: 70px;
-  border-radius: 50px;
-  background: rgba(255, 255, 255, .85);
-  filter: blur(6px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .08);
-  animation-name: cloud-drift;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-.pins-cloud::before,
-.pins-cloud::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  background: inherit;
-}
-
-.pins-cloud::before {
-  width: 110px;
-  height: 110px;
-  top: -55px;
-  left: 35px;
-}
-
-.pins-cloud::after {
-  width: 80px;
-  height: 80px;
-  top: -35px;
-  left: 115px;
-}
-
-/* night clouds are dim blue-grey, so they don't glow */
-.pins-clouds.night .pins-cloud {
-  background: rgba(120, 132, 160, .35);
-}
-
-/* each cloud floats from just off the left edge to just off the right edge */
-@keyframes cloud-drift {
-  from {
-    transform: translateX(-300px) scale(var(--cloud-scale, 1));
-  }
-  to {
-    transform: translateX(calc(100vw + 300px)) scale(var(--cloud-scale, 1));
-  }
-}
-
-/* people who turn off motion in their settings don't get moving clouds */
-@media (prefers-reduced-motion: reduce) {
-  .pins-clouds {
-    display: none;
-  }
-}
-
-/* in the day map, the map background is light while tiles load */
-.pins-map.day {
-  background: #e9eef2;
-}
-
 /* ---------- place search results (see "place search" in app.js) ---------- */
 /* the round pin icon at the start of each place in the world
    (".ex-row > span.ex-pin" beats the general ".ex-row > span" rule, so it stays a small square) */
@@ -5992,4 +5907,82 @@ button.set-row:hover {
   to {
     box-shadow: 0 0 0 22px rgba(255, 51, 71, 0);
   }
+}
+
+/* ---------- people past the horizon (see "people past the horizon" in app.js) ---------- */
+/* the see-through layer the bubbles sit on; clicks pass through except on a bubble */
+.horizon-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* one bubble: a face, "+N" for more people that way, and how far */
+.hz-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(14, 14, 16, .82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+  color: #fff;
+  font: 700 12px/1 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hz-bubble:hover {
+  background: rgba(30, 31, 36, .92);
+}
+
+.hz-face {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #2a2c31;
+  border: 2px solid var(--c, #ff3347);
+}
+
+.hz-face img,
+.hz-face svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* someone who isn't your friend: a plain black dot, no picture */
+.hz-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #000;
+  border: 1px solid #555;
+}
+
+.hz-more {
+  color: #ff3347;
+  padding-right: 7px;
+}
+
+
+
+/* a marker past the horizon is hidden (see hideMarkersPastHorizon in map3d.js);
+   far-away people show as bubbles on the horizon instead */
+.pins-marker[data-past-horizon] {
+  visibility: hidden;
+  pointer-events: none;
 }
