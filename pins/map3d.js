@@ -189,8 +189,13 @@
         center: [0, 0],
         zoom: 2,
         pitch: TILTED_PITCH,
-        maxPitch: 70,
-        attributionControl: { compact: true }
+        maxPitch: 75,
+        attributionControl: { compact: true },
+
+        // keep the map filled in while zooming, instead of showing black gaps:
+        fadeDuration: 0,                              // show new map pieces right away, no fade-in
+        maxTileCacheZoomLevels: 10,                   // remember more zoom levels, to fill gaps with
+        cancelPendingTileRequestsWhileZooming: false  // keep loading pieces during a zoom
       });
 
       // the app switches mouse wheel zooming off and handles the trackpad itself
@@ -199,7 +204,10 @@
         disable: () => this.gl.scrollZoom.disable()
       };
 
-      this.gl.on('style.load', () => addBuildings(this.gl));
+      this.gl.on('style.load', () => {
+        addBuildings(this.gl);
+        addSky(this.gl);
+      });
     }
 
     // hear a MapLibre event once, the first time the app asks for it
@@ -290,12 +298,36 @@
 
     // eases to a zoom level, keeping the given screen point (if any) still under the fingers
     zoomAround(zoom, screenPoint, durationMs) {
-      const camera = { zoom: zoom - ZOOM_OFFSET, duration: durationMs, easing: t => 1 - (1 - t) ** 3 };
-      if (screenPoint) {
-        const p = toPoint(screenPoint);
+      this.moveCamera({ zoom, around: screenPoint, duration: durationMs });
+    }
+
+    // one camera move that can zoom, turn and tilt together.
+    // zoom uses the app's zoom numbers; bearing and pitch are in degrees; duration is in ms (0 = instantly).
+    // "around" is a screen point that stays still under your fingers.
+    moveCamera({ zoom, bearing, pitch, around, duration = 0 }) {
+      const camera = { duration, easing: t => 1 - (1 - t) ** 3 };
+      if (zoom !== undefined) {
+        camera.zoom = zoom - ZOOM_OFFSET;
+      }
+      if (bearing !== undefined) {
+        camera.bearing = bearing;
+      }
+      if (pitch !== undefined) {
+        camera.pitch = Math.max(0, Math.min(75, pitch));
+      }
+      if (around) {
+        const p = toPoint(around);
         camera.around = this.gl.unproject([p.x, p.y]);
       }
       this.gl.easeTo(camera);
+    }
+
+    getBearing() {
+      return this.gl.getBearing();
+    }
+
+    getPitch() {
+      return this.gl.getPitch();
     }
 
     stop() {
@@ -406,6 +438,27 @@
         'fill-extrusion-opacity': 0.92
       }
     }, firstLabelLayer && firstLabelLayer.id);
+  }
+
+  // a night sky above the horizon, and a haze in the distance, so a tilted map fades
+  // into dark blue instead of ending in a black band
+  function addSky(gl) {
+    // the base colour under the whole map. Any spot that hasn't loaded yet shows this,
+    // so it's a dark grey close to the map's own colours instead of near-black
+    if (gl.getLayer('background')) {
+      gl.setPaintProperty('background', 'background-color', 'rgb(21, 22, 27)');
+    }
+    if (!gl.setSky) {
+      return;
+    }
+    gl.setSky({
+      'sky-color': '#0b1020',
+      'horizon-color': '#1c2233',
+      'fog-color': '#1c2233',       // the haze matches the horizon, so the two blend together
+      'sky-horizon-blend': 0.6,
+      'horizon-fog-blend': 0.9,
+      'fog-ground-blend': 0.55      // the haze starts about halfway to the horizon
+    });
   }
 
   /* ---------- markers: HTML pins that sit on a place ---------- */

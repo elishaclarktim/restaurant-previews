@@ -5763,8 +5763,9 @@
   })();
 
   /* ---------- smooth zooming, shared by the zoom bar and trackpad pinches ---------- */
-  // MapLibre eases the zoom for us. This keeps track of the zoom we're heading to, so quick
-  // scrolls and slider drags add up into one smooth glide instead of fighting each other.
+  // Keeps track of the zoom we're heading to, so quick scrolls and slider drags add up
+  // into one glide instead of fighting each other. Pinches pass a duration of 0, so the
+  // map follows your fingers exactly with no lag.
   const zoomGlide = (() => {
     let targetZoom = null; // where the zoom is heading, or null when nothing is going on
 
@@ -5774,9 +5775,9 @@
     }
 
     // glide toward a zoom level; with a screen point given, that spot stays under your fingers
-    function to(zoom, screenPoint) {
+    function to(zoom, screenPoint, durationMs = 160) {
       targetZoom = clampZoom(zoom);
-      const duration = calm() ? 0 : 220;
+      const duration = calm() ? 0 : durationMs;
       map.zoomAround(targetZoom, screenPoint, duration);
     }
 
@@ -5806,10 +5807,21 @@
     };
   })();
 
-  /* ---------- trackpad: two fingers drag the map, pinching zooms ---------- */
-  // MapLibre's own wheel zoom is turned off so a two-finger swipe moves the map (like Google Maps)
-  // instead of zooming it. Turning and tilting: right-click drag, or two fingers on a phone.
-  map.scrollWheelZoom.disable();
+  /* ---------- trackpad and mouse on a computer ----------
+     Two-finger swipe        moves the map
+     Pinch                   zooms (follows your fingers right away)
+     Pinch and twist         turns the map (Safari on a Mac)
+     Option + two-finger swipe   up and down tilts, left and right turns (any browser)
+     Right-click and drag    turns and tilts (built into MapLibre)
+     On phones and tablets MapLibre handles everything itself: pinch to zoom,
+     twist with two fingers to turn, slide two fingers up or down to tilt. */
+  const PINCH_ZOOM_SPEED = 0.025;   // zoom levels per pixel of pinch (higher = faster)
+  const WHEEL_ZOOM_STEP = 0.75;     // zoom levels per click of a real mouse wheel
+  const SWIPE_TURN_SPEED = 0.3;     // degrees of turn per pixel of Option + swipe
+  const SWIPE_TILT_SPEED = 0.25;    // degrees of tilt per pixel of Option + swipe
+  const isTouchScreen = navigator.maxTouchPoints > 0;
+
+  map.scrollWheelZoom.disable(); // we handle the wheel ourselves, so a swipe moves instead of zooming
   (() => {
     const box = map.getContainer();
     let zoomIdleTimer = 0;
@@ -5824,47 +5836,69 @@
     const isMouseWheel = event => event.deltaMode === 1 ||
       (event.deltaX === 0 && event.wheelDeltaY && event.wheelDeltaY % 120 === 0 && Math.abs(event.deltaY) >= 50);
 
-    const zoomBy = (zoomChange, event, snapToWhole) => {
-      zoomGlide.to(zoomGlide.target + zoomChange, pointInMap(event));
+    const zoomBy = (zoomChange, event, durationMs) => {
+      zoomGlide.to(zoomGlide.target + zoomChange, pointInMap(event), durationMs);
       clearTimeout(zoomIdleTimer);
-      zoomIdleTimer = setTimeout(() => zoomGlide.end(snapToWhole), 160);
+      zoomIdleTimer = setTimeout(() => zoomGlide.end(false), 160);
     };
 
     box.addEventListener('wheel', event => {
       event.preventDefault();
+      const pixelsPerStep = event.deltaMode === 1 ? 16 : 1;
 
-      // pinch: spread zooms in, pinch together zooms out
+      // pinch: spread zooms in, pinch together zooms out, right under your fingers
       if (event.ctrlKey) {
-        return zoomBy(-event.deltaY * 0.012, event, false);
+        return zoomBy(-event.deltaY * PINCH_ZOOM_SPEED, event, 0);
+      }
+
+      // Option + two-finger swipe: turn left and right, tilt up and down
+      if (event.altKey) {
+        map.moveCamera({
+          bearing: map.getBearing() + event.deltaX * pixelsPerStep * SWIPE_TURN_SPEED,
+          pitch: map.getPitch() - event.deltaY * pixelsPerStep * SWIPE_TILT_SPEED
+        });
+        return;
       }
 
       if (isMouseWheel(event)) {
         const direction = event.deltaY < 0 ? 1 : -1;
-        return zoomBy(direction * 0.5, event, false);
+        return zoomBy(direction * WHEEL_ZOOM_STEP, event, 120);
       }
 
       // two finger swipe: the map moves the same way your fingers do
-      const pixelsPerStep = event.deltaMode === 1 ? 16 : 1;
       map.panInstantly(event.deltaX * pixelsPerStep, event.deltaY * pixelsPerStep);
     }, {
       passive: false
     });
 
-    // Safari reports trackpad pinches as gestures instead of wheel events
-    let zoomAtGestureStart = null;
+    // Safari on a Mac reports trackpad pinches as "gestures", with both a scale (pinch)
+    // and a rotation (twist). Phones also send these, but there MapLibre's own touch
+    // handling already zooms and turns, so we leave phones alone.
+    if (isTouchScreen) {
+      return;
+    }
+    let gestureStart = null; // { zoom, bearing } when the pinch began
     box.addEventListener('gesturestart', event => {
       event.preventDefault();
-      zoomAtGestureStart = zoomGlide.target;
+      gestureStart = {
+        zoom: zoomGlide.target,
+        bearing: map.getBearing()
+      };
     });
     box.addEventListener('gesturechange', event => {
       event.preventDefault();
-      if (zoomAtGestureStart !== null) {
-        zoomGlide.to(zoomAtGestureStart + Math.log2(event.scale), pointInMap(event));
+      if (!gestureStart) {
+        return;
       }
+      map.moveCamera({
+        zoom: gestureStart.zoom + Math.log2(event.scale),
+        bearing: gestureStart.bearing - event.rotation,
+        around: pointInMap(event)
+      });
     });
     box.addEventListener('gestureend', event => {
       event.preventDefault();
-      zoomAtGestureStart = null;
+      gestureStart = null;
       zoomGlide.end(false);
     });
   })();
