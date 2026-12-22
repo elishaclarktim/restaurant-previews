@@ -1,9 +1,10 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v16';
+const CACHE = 'pins-v17';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+  'map3d.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
+  'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -18,7 +19,10 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.pathname.includes('/img/videos/')) return; // videos stream with range requests: leave them to the browser
   const photo = url.origin === location.origin && url.pathname.includes('/img/');
-  const tile = /tiles|basemaps|cartocdn|arcgisonline/.test(url.href);
+  // map tile files only (a zoom/x/y path ending in .pbf or .png). The map style and its
+  // index are left out, so the map always follows OpenFreeMap's latest version.
+  const isMapTile = /\/\d+\/\d+\/\d+\.(pbf|png)$/.test(url.pathname);
+  const tile = isMapTile || url.hostname === 'server.arcgisonline.com';
   if (photo || tile) { // pictures and map tiles: cache first, keep what we've seen
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
       if (res.ok || res.type === 'opaque') {

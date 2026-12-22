@@ -2047,20 +2047,20 @@ img.av {
   transform: translate(-50%, 0)
 }
 
-/* ---------- leaflet ---------- */
-.leaflet-container {
+/* ---------- map (MapLibre, see map3d.js) ---------- */
+.pins-map {
   font-family: var(--font);
   background: #0a0a0b
 }
 
-.leaflet-control-attribution {
+.maplibregl-ctrl-attrib {
   background: rgba(0, 0, 0, .5) !important;
   color: #7d8288 !important;
   font-size: 10px !important;
   border-radius: 8px 0 0 0
 }
 
-.leaflet-control-attribution a {
+.maplibregl-ctrl-attrib a {
   color: #a6abb0 !important
 }
 
@@ -2290,7 +2290,7 @@ img.av {
   }
 }
 
-.leaflet-bottom.leaflet-right {
+.maplibregl-ctrl-bottom-right {
   margin-bottom: 0
 }
 
@@ -2481,7 +2481,7 @@ textarea,
 
 button,
 .tile,
-.leaflet-marker-icon {
+.pins-marker {
   touch-action: manipulation
 }
 
@@ -5849,4 +5849,24 @@ button.set-row:hover {
 .pinwrap.away {
   visibility: hidden;
   pointer-events: none
+}
+
+/* ---------- 3D map extras ---------- */
+/* markers that come to the front when you hover over them */
+.pins-marker.rise-on-hover:hover {
+  z-index: 5000 !important;
+}
+
+/* the 3D on/off button sits just above the "My location" button */
+.locate.tilt {
+  bottom: calc(86px + var(--sab, 0px));
+  font: 700 13px/1 var(--font);
+  letter-spacing: .02em;
+  color: var(--ink);
+  opacity: .7;
+}
+
+.locate.tilt.on {
+  color: #ff3347;
+  opacity: 1;
 }

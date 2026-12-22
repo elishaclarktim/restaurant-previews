@@ -1,0 +1,606 @@
+/* map3d.js — the 3D map for Pins.
+
+   The app was first written for Leaflet, a flat 2D map library. This file gives the app
+   the same small set of map commands it already uses (L.map, L.marker, map.flyTo and so on),
+   but runs them on MapLibre GL, which can tilt, turn and show 3D buildings.
+
+   Zoom levels: the app uses Leaflet zoom numbers. MapLibre's numbers are one lower for the
+   same view, because its map tiles are twice as big. Every function here converts between them,
+   so the rest of the app never has to think about it.
+
+   The map style comes from OpenFreeMap (free, no key needed). */
+(function () {
+  'use strict';
+
+  const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+  const ZOOM_OFFSET = 1;          // Leaflet zoom = MapLibre zoom + 1
+  const TILTED_PITCH = 55;        // camera tilt in degrees when 3D is on (0 = straight down)
+  const EARTH_RADIUS_METERS = 6371000;
+
+  /* ---------- screen points (pixels) ---------- */
+
+  class Point {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+    }
+
+    add(other) {
+      const p = toPoint(other);
+      return new Point(this.x + p.x, this.y + p.y);
+    }
+
+    subtract(other) {
+      const p = toPoint(other);
+      return new Point(this.x - p.x, this.y - p.y);
+    }
+
+    multiplyBy(amount) {
+      return new Point(this.x * amount, this.y * amount);
+    }
+
+    divideBy(amount) {
+      return new Point(this.x / amount, this.y / amount);
+    }
+
+    distanceTo(other) {
+      const p = toPoint(other);
+      return Math.hypot(this.x - p.x, this.y - p.y);
+    }
+  }
+
+  // accepts a Point, an [x, y] array or an {x, y} object
+  function toPoint(value) {
+    if (value instanceof Point) {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return new Point(value[0], value[1]);
+    }
+    return new Point(value.x, value.y);
+  }
+
+  /* ---------- places on Earth (latitude and longitude) ---------- */
+
+  class LatLng {
+    constructor(lat, lng) {
+      this.lat = lat;
+      this.lng = lng;
+    }
+
+    distanceTo(other) {
+      return metersBetween(this, toLatLng(other));
+    }
+  }
+
+  // accepts a LatLng, a [lat, lng] array or any object with lat and lng
+  function toLatLng(value) {
+    if (value instanceof LatLng) {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return new LatLng(value[0], value[1]);
+    }
+    return new LatLng(value.lat, value.lng);
+  }
+
+  // MapLibre wants [longitude, latitude], the other way round from the app
+  function toLngLatArray(value) {
+    const position = toLatLng(value);
+    return [position.lng, position.lat];
+  }
+
+  // straight-line distance over the Earth's surface (the haversine formula)
+  function metersBetween(a, b) {
+    const toRadians = degrees => degrees * Math.PI / 180;
+    const latChange = toRadians(b.lat - a.lat);
+    const lngChange = toRadians(b.lng - a.lng);
+    const h = Math.sin(latChange / 2) ** 2 +
+      Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(lngChange / 2) ** 2;
+    return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
+  }
+
+  class LatLngBounds {
+    constructor(positions) {
+      const list = positions.map(toLatLng);
+      this.south = Math.min(...list.map(p => p.lat));
+      this.north = Math.max(...list.map(p => p.lat));
+      this.west = Math.min(...list.map(p => p.lng));
+      this.east = Math.max(...list.map(p => p.lng));
+    }
+
+    // grows the box by a share of its size on every side (0.25 = a quarter bigger each way)
+    pad(share) {
+      const latExtra = (this.north - this.south) * share;
+      const lngExtra = (this.east - this.west) * share;
+      return new LatLngBounds([
+        [this.south - latExtra, this.west - lngExtra],
+        [this.north + latExtra, this.east + lngExtra]
+      ]);
+    }
+
+    toMapLibre() {
+      return [[this.west, this.south], [this.east, this.north]];
+    }
+  }
+
+  /* ---------- simple event lists, used by the map and by markers ---------- */
+
+  class Evented {
+    constructor() {
+      this.handlers = new Map(); // event name -> list of functions
+    }
+
+    // names can be one event or several separated by spaces, like 'zoom zoomend'
+    on(names, handler) {
+      for (const name of names.split(' ')) {
+        if (!this.handlers.has(name)) {
+          this.handlers.set(name, []);
+          this.startListening(name);
+        }
+        this.handlers.get(name).push(handler);
+      }
+      return this;
+    }
+
+    off(names, handler) {
+      for (const name of names.split(' ')) {
+        const list = this.handlers.get(name) || [];
+        const index = list.indexOf(handler);
+        if (index >= 0) {
+          list.splice(index, 1);
+        }
+      }
+      return this;
+    }
+
+    once(names, handler) {
+      const runOnce = event => {
+        this.off(names, runOnce);
+        handler(event);
+      };
+      return this.on(names, runOnce);
+    }
+
+    fire(name, event = {}) {
+      const list = (this.handlers.get(name) || []).slice();
+      for (const handler of list) {
+        handler(event);
+      }
+      return this;
+    }
+
+    // the map overrides this to hear MapLibre's own events
+    startListening() {}
+  }
+
+  /* ---------- the map ---------- */
+
+  class PinsMap extends Evented {
+    constructor(containerId) {
+      super();
+      const container = document.getElementById(containerId);
+      container.classList.add('pins-map');
+      container.pinsMap = this; // handy for checking the map from the browser console
+
+      this.gl = new maplibregl.Map({
+        container,
+        style: STYLE_URL,
+        center: [0, 0],
+        zoom: 2,
+        pitch: TILTED_PITCH,
+        maxPitch: 70,
+        attributionControl: { compact: true }
+      });
+
+      // the app switches mouse wheel zooming off and handles the trackpad itself
+      this.scrollWheelZoom = {
+        enable: () => this.gl.scrollZoom.enable(),
+        disable: () => this.gl.scrollZoom.disable()
+      };
+
+      this.gl.on('style.load', () => addBuildings(this.gl));
+    }
+
+    // hear a MapLibre event once, the first time the app asks for it
+    startListening(name) {
+      this.gl.on(name, glEvent => this.fire(name, this.convertEvent(glEvent)));
+    }
+
+    // turn a MapLibre event into the shape the app expects (latlng instead of lngLat)
+    convertEvent(glEvent) {
+      const event = { originalEvent: glEvent.originalEvent, target: this };
+      if (glEvent.lngLat) {
+        event.latlng = new LatLng(glEvent.lngLat.lat, glEvent.lngLat.lng);
+      }
+      if (glEvent.point) {
+        event.containerPoint = new Point(glEvent.point.x, glEvent.point.y);
+      }
+      return event;
+    }
+
+    /* moving the camera */
+
+    setView(position, zoom, options = {}) {
+      const camera = { center: toLngLatArray(position) };
+      if (zoom !== undefined) {
+        camera.zoom = zoom - ZOOM_OFFSET;
+      }
+      if (options.animate) {
+        this.gl.easeTo({ ...camera, duration: 300 });
+      } else {
+        this.gl.jumpTo(camera);
+      }
+      return this;
+    }
+
+    flyTo(position, zoom, options = {}) {
+      const camera = { center: toLngLatArray(position), essential: true };
+      if (zoom !== undefined) {
+        camera.zoom = zoom - ZOOM_OFFSET;
+      }
+      if (options.duration !== undefined) {
+        camera.duration = options.duration * 1000;
+      }
+      this.gl.flyTo(camera);
+      return this;
+    }
+
+    flyToBounds(bounds, options = {}) {
+      const topLeft = options.paddingTopLeft || [0, 0];
+      const bottomRight = options.paddingBottomRight || [0, 0];
+      const fitOptions = {
+        padding: { top: topLeft[1], left: topLeft[0], bottom: bottomRight[1], right: bottomRight[0] },
+        duration: (options.duration ?? 1) * 1000,
+        essential: true
+      };
+      if (options.maxZoom !== undefined) {
+        fitOptions.maxZoom = options.maxZoom - ZOOM_OFFSET;
+      }
+      this.gl.fitBounds(bounds.toMapLibre(), fitOptions);
+      return this;
+    }
+
+    panBy(offset, options = {}) {
+      const p = toPoint(offset);
+      const duration = options.animate === false ? 0 : (options.duration ?? 0.25) * 1000;
+      this.gl.panBy([p.x, p.y], { duration });
+      return this;
+    }
+
+    panTo(position, options = {}) {
+      const duration = options.animate === false ? 0 : 300;
+      this.gl.easeTo({ center: toLngLatArray(position), duration });
+      return this;
+    }
+
+    // moves the map right away, with no easing (used for two-finger trackpad swipes)
+    panInstantly(dx, dy) {
+      this.gl.panBy([dx, dy], { duration: 0 });
+    }
+
+    setZoom(zoom, options = {}) {
+      if (options.animate === false) {
+        this.gl.jumpTo({ zoom: zoom - ZOOM_OFFSET });
+      } else {
+        this.gl.easeTo({ zoom: zoom - ZOOM_OFFSET, duration: 250 });
+      }
+      return this;
+    }
+
+    // eases to a zoom level, keeping the given screen point (if any) still under the fingers
+    zoomAround(zoom, screenPoint, durationMs) {
+      const camera = { zoom: zoom - ZOOM_OFFSET, duration: durationMs, easing: t => 1 - (1 - t) ** 3 };
+      if (screenPoint) {
+        const p = toPoint(screenPoint);
+        camera.around = this.gl.unproject([p.x, p.y]);
+      }
+      this.gl.easeTo(camera);
+    }
+
+    stop() {
+      this.gl.stop();
+      return this;
+    }
+
+    /* 3D: tilt the camera, or look straight down */
+
+    is3D() {
+      return this.gl.getPitch() > 1;
+    }
+
+    set3D(turnOn) {
+      this.gl.easeTo({
+        pitch: turnOn ? TILTED_PITCH : 0,
+        bearing: turnOn ? this.gl.getBearing() : 0,
+        duration: 600
+      });
+    }
+
+    /* reading the camera */
+
+    getZoom() {
+      return this.gl.getZoom() + ZOOM_OFFSET;
+    }
+
+    getMinZoom() {
+      return this.gl.getMinZoom() + ZOOM_OFFSET;
+    }
+
+    getMaxZoom() {
+      return this.gl.getMaxZoom() + ZOOM_OFFSET;
+    }
+
+    getCenter() {
+      const center = this.gl.getCenter();
+      return new LatLng(center.lat, center.lng);
+    }
+
+    getSize() {
+      const box = this.gl.getContainer();
+      return new Point(box.clientWidth, box.clientHeight);
+    }
+
+    getContainer() {
+      return this.gl.getContainer();
+    }
+
+    distance(a, b) {
+      return metersBetween(toLatLng(a), toLatLng(b));
+    }
+
+    /* converting between places and screen pixels */
+
+    latLngToContainerPoint(position) {
+      const p = this.gl.project(toLngLatArray(position));
+      return new Point(p.x, p.y);
+    }
+
+    containerPointToLatLng(screenPoint) {
+      const p = toPoint(screenPoint);
+      const position = this.gl.unproject([p.x, p.y]);
+      return new LatLng(position.lat, position.lng);
+    }
+
+    // Leaflet had a separate "layer" pixel grid; here it is the same as the screen grid
+    latLngToLayerPoint(position) {
+      return this.latLngToContainerPoint(position);
+    }
+
+    containerPointToLayerPoint(screenPoint) {
+      return toPoint(screenPoint);
+    }
+
+    removeLayer(layer) {
+      layer.remove();
+      return this;
+    }
+  }
+
+  // raises the buildings in the map style into 3D shapes, under the street names
+  function addBuildings(gl) {
+    if (gl.getLayer('pins-3d-buildings')) {
+      return;
+    }
+    const firstLabelLayer = gl.getStyle().layers.find(layer => layer.type === 'symbol');
+    const buildingHeight = ['coalesce', ['get', 'render_height'], 6];
+    gl.addLayer({
+      id: 'pins-3d-buildings',
+      type: 'fill-extrusion',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 13,
+      paint: {
+        // taller buildings are a little lighter, so the skyline reads at night
+        'fill-extrusion-color': ['interpolate', ['linear'], buildingHeight,
+          0, '#18191e',
+          50, '#23252c',
+          200, '#30333d'
+        ],
+        // buildings rise up as you zoom in, instead of popping in all at once
+        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'],
+          13, 0,
+          14.5, buildingHeight
+        ],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.92
+      }
+    }, firstLabelLayer && firstLabelLayer.id);
+  }
+
+  /* ---------- markers: HTML pins that sit on a place ---------- */
+
+  // the look of a marker: its class name, its HTML and its size
+  function divIcon(options = {}) {
+    return {
+      className: options.className || '',
+      html: options.html || '',
+      iconSize: options.iconSize || [12, 12],
+      iconAnchor: options.iconAnchor
+    };
+  }
+
+  class Marker extends Evented {
+    constructor(position, options = {}) {
+      super();
+      this.position = toLatLng(position);
+      this.options = options;
+      this.group = null;
+      this.map = null;
+
+      this.element = document.createElement('div');
+      this.setIcon(options.icon || divIcon());
+
+      if (options.title) {
+        this.element.title = options.title;
+      }
+      if (options.riseOnHover) {
+        this.element.classList.add('rise-on-hover');
+      }
+      if (options.interactive === false) {
+        this.element.style.pointerEvents = 'none';
+      }
+      this.element.style.zIndex = String(1000 + (options.zIndexOffset || 0));
+
+      // a tap on the marker belongs to the marker, not to the map underneath
+      this.element.addEventListener('click', domEvent => {
+        domEvent.stopPropagation();
+        this.fire('click', { target: this, latlng: this.position, originalEvent: domEvent });
+      });
+
+      this.glMarker = new maplibregl.Marker({ element: this.element, anchor: 'top-left' })
+        .setLngLat(toLngLatArray(this.position));
+    }
+
+    setIcon(icon) {
+      const [width, height] = icon.iconSize;
+      const [anchorX, anchorY] = icon.iconAnchor || [width / 2, height / 2];
+      this.element.className = ('pins-marker ' + icon.className).trim();
+      this.element.innerHTML = icon.html;
+      this.element.style.width = width + 'px';
+      this.element.style.height = height + 'px';
+      this.element.style.marginLeft = -anchorX + 'px';
+      this.element.style.marginTop = -anchorY + 'px';
+      return this;
+    }
+
+    // add to the map directly, or to a group of markers
+    addTo(target) {
+      if (target instanceof LayerGroup) {
+        target.addLayer(this);
+      } else {
+        this.attach(target);
+      }
+      return this;
+    }
+
+    attach(pinsMap) {
+      this.map = pinsMap;
+      this.glMarker.addTo(pinsMap.gl);
+    }
+
+    detach() {
+      this.glMarker.remove();
+      this.map = null;
+    }
+
+    remove() {
+      if (this.group) {
+        this.group.removeLayer(this);
+      } else {
+        this.detach();
+      }
+      return this;
+    }
+
+    getLatLng() {
+      return this.position;
+    }
+
+    setLatLng(position) {
+      this.position = toLatLng(position);
+      this.glMarker.setLngLat(toLngLatArray(this.position));
+      return this;
+    }
+
+    getElement() {
+      return this.element;
+    }
+  }
+
+  // a soft round glow, like Leaflet's circleMarker (used for busy places)
+  function circleMarker(position, options = {}) {
+    const radius = options.radius || 10;
+    const icon = divIcon({ className: options.className || '', iconSize: [radius * 2, radius * 2] });
+    const marker = new Marker(position, { icon, zIndexOffset: -500 });
+    const circle = marker.getElement();
+    circle.style.borderRadius = '50%';
+    // the see-through amount goes into the colour itself, because MapLibre
+    // sets each marker's own opacity (to fade markers hidden behind the globe)
+    circle.style.background = hexToRgba(options.fillColor || '#ff3347', options.fillOpacity ?? 0.2);
+    return marker;
+  }
+
+  // '#ff3347' and 0.1 -> 'rgba(255, 51, 71, 0.1)'
+  function hexToRgba(hex, alpha) {
+    const digits = hex.replace('#', '');
+    const red = parseInt(digits.slice(0, 2), 16);
+    const green = parseInt(digits.slice(2, 4), 16);
+    const blue = parseInt(digits.slice(4, 6), 16);
+    return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+  }
+
+  /* ---------- groups of markers that are added and cleared together ---------- */
+
+  class LayerGroup {
+    constructor() {
+      this.layers = new Set();
+      this.map = null;
+    }
+
+    addTo(pinsMap) {
+      this.map = pinsMap;
+      this.layers.forEach(layer => layer.attach(pinsMap));
+      return this;
+    }
+
+    addLayer(layer) {
+      this.layers.add(layer);
+      layer.group = this;
+      if (this.map) {
+        layer.attach(this.map);
+      }
+      return this;
+    }
+
+    removeLayer(layer) {
+      if (this.layers.delete(layer)) {
+        layer.detach();
+        layer.group = null;
+      }
+      return this;
+    }
+
+    clearLayers() {
+      this.eachLayer(layer => this.removeLayer(layer));
+      return this;
+    }
+
+    eachLayer(callback) {
+      [...this.layers].forEach(callback);
+      return this;
+    }
+  }
+
+  /* ---------- small helpers ---------- */
+
+  const DomEvent = {
+    // clicks and drags on this element stay on it and don't move the map
+    disableClickPropagation(element) {
+      for (const name of ['click', 'dblclick', 'mousedown', 'touchstart', 'pointerdown']) {
+        element.addEventListener(name, event => event.stopPropagation());
+      }
+    }
+  };
+
+  // The map style already includes its own map images, so tile layers are not needed.
+  // This stays only so older code that asks for one doesn't break.
+  function tileLayer() {
+    return { addTo() { return this; } };
+  }
+
+  /* ---------- what the app sees as "L" ---------- */
+
+  window.L = {
+    map: containerId => new PinsMap(containerId),
+    marker: (position, options) => new Marker(position, options),
+    divIcon,
+    circleMarker,
+    layerGroup: () => new LayerGroup(),
+    latLngBounds: positions => new LatLngBounds(positions),
+    latLng: (lat, lng) => new LatLng(lat, lng),
+    point: (x, y) => (y === undefined ? toPoint(x) : new Point(x, y)),
+    DomEvent,
+    tileLayer
+  };
+})();

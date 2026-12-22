@@ -29,10 +29,6 @@
 (() => {
     'use strict';
 
-    /* ===== MAP API KEY =====
-       Paste your Mapbox public token (starts with "pk.") between the quotes, save, then refresh the page.
-       Leave it empty to use the free Esri dark map instead (no key needed). */
-    const MAPBOX_TOKEN = '';
 
     const KEY = 'pins.v1'; // where the app saves your data in this browser (not the map key)
     const HOUR = 36e5,
@@ -229,16 +225,15 @@
       };
     }
 
+    // loads your saved data from this browser, or starts fresh with the sample data
     function load() {
-      // also check the old save slot that was briefly named after the map token
-      for (const k of [MAPBOX_TOKEN, KEY].filter(Boolean)) {
-        try {
-          const s = JSON.parse(localStorage.getItem(k));
-          if (s && s.v === 1) {
-            if (k !== KEY) localStorage.removeItem(k);
-            return s;
-          }
-        } catch (e) {}
+      try {
+        const saved = JSON.parse(localStorage.getItem(KEY));
+        if (saved && saved.v === 1) {
+          return saved;
+        }
+      } catch (error) {
+        // saved data was unreadable: fall through and start fresh
       }
       return seed();
     }
@@ -777,42 +772,8 @@
     }
 
     /* ---------- map ---------- */
-    const map = L.map('map', {
-      zoomControl: false
-    }).setView(CENTER, 14);
-    if (MAPBOX_TOKEN) {
-      L.tileLayer(
-        `https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`, {
-          maxZoom: 20,
-          tileSize: 512,
-          zoomOffset: -1,
-          updateWhenIdle: false,
-          updateWhenZooming: true,
-          updateInterval: 100,
-          keepBuffer: 4,
-          attribution: '&copy; Mapbox &copy; OpenStreetMap contributors'
-        }).addTo(map);
-    } else {
-      // free dark map from Esri, no key needed (CARTO now requires a key)
-      const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
-      L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 20,
-        maxNativeZoom: 16,
-        updateWhenIdle: false,
-        updateWhenZooming: true,
-        updateInterval: 100,
-        keepBuffer: 4,
-        attribution: 'Tiles &copy; Esri'
-      }).addTo(map);
-      L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 20,
-        maxNativeZoom: 16,
-        updateWhenIdle: false,
-        updateWhenZooming: true,
-        updateInterval: 100,
-        keepBuffer: 4
-      }).addTo(map);
-    }
+    // the 3D map (see map3d.js): tilted, with 3D buildings, using OpenFreeMap's free dark style
+    const map = L.map('map').setView(CENTER, 14);
     const heatLayer = L.layerGroup().addTo(map);
     const pinLayer = L.layerGroup().addTo(map);
     const placeLayer = L.layerGroup().addTo(map); // a person's places, while their card is open
@@ -4019,7 +3980,7 @@
   function sideSwipe(el, move, go, back, when) {
     let st = null;
     el.addEventListener('pointerdown', e => {
-      if ((when && !when()) || e.target.closest('input, textarea, .leaflet-container')) {
+      if ((when && !when()) || e.target.closest('input, textarea, .pins-map')) {
         st = null;
         return;
       }
@@ -5802,131 +5763,130 @@
   })();
 
   /* ---------- smooth zooming, shared by the zoom bar and trackpad pinches ---------- */
-  // the map eases toward a target zoom frame by frame, the way a pinch does, so it glides instead of stepping;
-  // with a point given, that spot stays under your fingers while the map zooms around it
+  // MapLibre eases the zoom for us. This keeps track of the zoom we're heading to, so quick
+  // scrolls and slider drags add up into one smooth glide instead of fighting each other.
   const zoomGlide = (() => {
-    let live = null; // { cur, target, pt, raf, done, snap }
-    const lim = z => Math.min(map.getMaxZoom(), Math.max(Math.max(2, map.getMinZoom()), z));
+    let targetZoom = null; // where the zoom is heading, or null when nothing is going on
 
-    function to(target, pt) {
-      if (!live) {
-        map.stop();
-        live = {
-          cur: map.getZoom(),
-          target: map.getZoom()
-        };
-        map._moveStart(true, false);
-      }
-      live.target = lim(target);
-      live.pt = pt || null;
-      live.done = false;
-      if (!live.raf) live.raf = requestAnimationFrame(step);
+    function clampZoom(zoom) {
+      const lowest = Math.max(2, map.getMinZoom());
+      return Math.min(map.getMaxZoom(), Math.max(lowest, zoom));
     }
 
-    function step() {
-      live.raf = 0;
-      const d = live.target - live.cur;
-      const next = Math.abs(d) < 0.002 || calm() ? live.target : live.cur + d * 0.24;
-      let center = map.getCenter();
-      if (live.pt) { // zoom around the fingers, not the middle of the screen
-        const half = map.getSize().divideBy(2),
-          scale = Math.pow(2, next - live.cur);
-        center = map.containerPointToLatLng(half.add(L.point(live.pt).subtract(half).multiplyBy(1 - 1 / scale)));
-      }
-      live.cur = next;
-      map._move(center, next, {
-        round: false
-      });
-      if (live.cur !== live.target) live.raf = requestAnimationFrame(step);
-      else if (live.done) settle();
+    // glide toward a zoom level; with a screen point given, that spot stays under your fingers
+    function to(zoom, screenPoint) {
+      targetZoom = clampZoom(zoom);
+      const duration = calm() ? 0 : 220;
+      map.zoomAround(targetZoom, screenPoint, duration);
     }
 
-    function settle() {
-      const {
-        cur,
-        snap
-      } = live;
-      live = null;
-      map._moveEnd(true);
-      if (snap) {
-        const z = Math.round(cur);
-        if (Math.abs(z - cur) > 0.001) map.setZoom(z, {
+    // the gesture is over; optionally settle on a whole zoom level
+    function end(snapToWhole) {
+      if (targetZoom === null) {
+        return;
+      }
+      const finalZoom = Math.round(targetZoom);
+      targetZoom = null;
+      if (snapToWhole) {
+        map.setZoom(finalZoom, {
           animate: !calm()
         });
       }
     }
-    const end = snap => {
-      if (!live) return;
-      live.done = true;
-      live.snap = snap;
-      if (!live.raf) settle();
-    };
+
     return {
       to,
       end,
       get target() {
-        return live ? live.target : map.getZoom();
+        return targetZoom === null ? map.getZoom() : targetZoom;
       },
       get active() {
-        return !!live;
+        return targetZoom !== null;
       }
     };
   })();
 
   /* ---------- trackpad: two fingers drag the map, pinching zooms ---------- */
+  // MapLibre's own wheel zoom is turned off so a two-finger swipe moves the map (like Google Maps)
+  // instead of zooming it. Turning and tilting: right-click drag, or two fingers on a phone.
   map.scrollWheelZoom.disable();
   (() => {
     const box = map.getContainer();
-    let panning = 0,
-      zoomIdle = 0;
-    const local = e => {
-      const r = box.getBoundingClientRect();
-      return [e.clientX - r.left, e.clientY - r.top];
+    let zoomIdleTimer = 0;
+
+    // where the pointer is, measured from the map's top-left corner
+    const pointInMap = event => {
+      const rect = box.getBoundingClientRect();
+      return [event.clientX - rect.left, event.clientY - rect.top];
     };
+
     // a real mouse wheel clicks in steps of 120; a trackpad sends small, smooth amounts
-    const isMouseWheel = e => e.deltaMode === 1 || (e.deltaX === 0 && e.wheelDeltaY && e.wheelDeltaY % 120 === 0 &&
-      Math.abs(e.deltaY) >= 50);
-    const zoomBy = (dz, e, snap) => {
-      zoomGlide.to(zoomGlide.target + dz, local(e));
-      clearTimeout(zoomIdle);
-      zoomIdle = setTimeout(() => zoomGlide.end(snap), 160);
+    const isMouseWheel = event => event.deltaMode === 1 ||
+      (event.deltaX === 0 && event.wheelDeltaY && event.wheelDeltaY % 120 === 0 && Math.abs(event.deltaY) >= 50);
+
+    const zoomBy = (zoomChange, event, snapToWhole) => {
+      zoomGlide.to(zoomGlide.target + zoomChange, pointInMap(event));
+      clearTimeout(zoomIdleTimer);
+      zoomIdleTimer = setTimeout(() => zoomGlide.end(snapToWhole), 160);
     };
-    box.addEventListener('wheel', e => {
-      e.preventDefault();
-      if (e.ctrlKey) return zoomBy(-e.deltaY * 0.012, e,
-      false); // pinch: spread zooms in, pinch together zooms out
-      if (isMouseWheel(e)) return zoomBy((e.deltaY < 0 ? 1 : -1) * 0.5, e, false);
-      // two finger swipe: the map moves the same way your fingers do
-      const k = e.deltaMode === 1 ? 16 : 1;
-      if (!panning) {
-        map.stop();
-        map.fire('movestart');
+
+    box.addEventListener('wheel', event => {
+      event.preventDefault();
+
+      // pinch: spread zooms in, pinch together zooms out
+      if (event.ctrlKey) {
+        return zoomBy(-event.deltaY * 0.012, event, false);
       }
-      map._rawPanBy(L.point(e.deltaX * k, e.deltaY * k));
-      map.fire('move');
-      clearTimeout(panning);
-      panning = setTimeout(() => {
-        panning = 0;
-        map.fire('moveend');
-      }, 140);
+
+      if (isMouseWheel(event)) {
+        const direction = event.deltaY < 0 ? 1 : -1;
+        return zoomBy(direction * 0.5, event, false);
+      }
+
+      // two finger swipe: the map moves the same way your fingers do
+      const pixelsPerStep = event.deltaMode === 1 ? 16 : 1;
+      map.panInstantly(event.deltaX * pixelsPerStep, event.deltaY * pixelsPerStep);
     }, {
       passive: false
     });
+
     // Safari reports trackpad pinches as gestures instead of wheel events
-    let g0 = null;
-    box.addEventListener('gesturestart', e => {
-      e.preventDefault();
-      g0 = zoomGlide.target;
+    let zoomAtGestureStart = null;
+    box.addEventListener('gesturestart', event => {
+      event.preventDefault();
+      zoomAtGestureStart = zoomGlide.target;
     });
-    box.addEventListener('gesturechange', e => {
-      e.preventDefault();
-      if (g0 != null) zoomGlide.to(g0 + Math.log2(e.scale), local(e));
+    box.addEventListener('gesturechange', event => {
+      event.preventDefault();
+      if (zoomAtGestureStart !== null) {
+        zoomGlide.to(zoomAtGestureStart + Math.log2(event.scale), pointInMap(event));
+      }
     });
-    box.addEventListener('gestureend', e => {
-      e.preventDefault();
-      g0 = null;
+    box.addEventListener('gestureend', event => {
+      event.preventDefault();
+      zoomAtGestureStart = null;
       zoomGlide.end(false);
     });
+  })();
+
+  /* ---------- 3D button: tilt the map to see buildings, or look straight down ---------- */
+  (() => {
+    const button = $('#btn3d');
+    if (!button) {
+      return;
+    }
+    const showState = isOn => {
+      button.classList.toggle('on', isOn);
+      button.setAttribute('aria-pressed', String(isOn));
+      button.setAttribute('aria-label', isOn ? 'Turn 3D off' : 'Turn 3D on');
+    };
+    button.addEventListener('click', () => {
+      const turnOn = !map.is3D();
+      map.set3D(turnOn);
+      showState(turnOn);
+    });
+    // tilting the map by hand updates the button too
+    map.on('pitchend', () => showState(map.is3D()));
   })();
 
   /* ---------- desktop zoom bar: a slim slider along the bottom of the screen ---------- */
