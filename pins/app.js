@@ -6189,7 +6189,6 @@
     const layer = document.createElement('div');
     layer.className = 'horizon-layer';
     container.appendChild(layer);
-    const bubbles = [];               // the bubble elements, reused from frame to frame
 
     // who goes first when choosing the face for a bubble: the person whose card is open,
     // then friends (nearest first), then everyone else (nearest first)
@@ -6258,18 +6257,31 @@
           Math.hypot(group.x - person.x, group.y - person.y) < BUBBLE_JOIN_DISTANCE);
         if (nearbyGroup) {
           nearbyGroup.people.push(person);
+          // the bubble sits in the middle of everyone in it
+          const count = nearbyGroup.people.length;
+          nearbyGroup.x += (person.x - nearbyGroup.x) / count;
+          nearbyGroup.y += (person.y - nearbyGroup.y) / count;
         } else {
           groups.push({ x: person.x, y: person.y, people: [person] });
         }
       }
       for (const group of groups) {
-        group.people.sort((a, b) => faceRank(a) - faceRank(b) || a.distance - b.distance);
+        group.people.sort((a, b) =>
+          faceRank(a) - faceRank(b) ||
+          // keep the same face as before if we can, so the bubble doesn't swap faces back and forth
+          hasBubbleAlready(b) - hasBubbleAlready(a) ||
+          a.distance - b.distance);
         group.face = group.people[0];
       }
       return groups;
     }
 
-    // the inside of a bubble: a face, "+N", and how far away
+    function hasBubbleAlready(person) {
+      const bubble = bubblesByPerson.get(person.id);
+      return bubble && !bubble.isLeaving ? 1 : 0;
+    }
+
+    // the inside of a bubble: a face and "+N"
     function bubbleHtml(group) {
       const person = group.face;
       const user = U(person.id);
@@ -6287,52 +6299,154 @@
       return `<span class="hz-face" style="--c:${esc(user.color)}">${face}</span>${more}`;
     }
 
-    function drawHorizon() {
+    /* Smooth movement.
+       Each bubble belongs to the person whose face is on it, so it's the same bubble from frame to frame.
+       It glides toward where it should be (instead of jumping), fades in when it appears,
+       and fades out when the person comes back into view or the horizon leaves the screen. */
+    const GLIDE = 0.3;               // how much of the way to its spot a bubble moves each frame (0 to 1)
+    const FADE_MS = 250;             // how long fading in or out takes (matches .hz-bubble in style.css)
+    const bubblesByPerson = new Map(); // person id → their bubble element
+
+    function makeBubble(personId, x, y) {
+      const bubble = document.createElement('button');
+      bubble.className = 'hz-bubble';
+      bubble.dataset.id = personId;
+      bubble.currentX = x;           // where it is drawn now
+      bubble.currentY = y;
+      bubble.targetX = x;            // where it's gliding to
+      bubble.targetY = y;
+      bubble.isLeaving = false;
+      placeBubble(bubble);
+      layer.appendChild(bubble);
+      // fade in on the next frame (starting see-through and small, see style.css)
+      requestAnimationFrame(() => bubble.classList.add('shown'));
+      bubblesByPerson.set(personId, bubble);
+      return bubble;
+    }
+
+    function placeBubble(bubble) {
+      bubble.style.transform = `translate(${bubble.currentX}px, ${bubble.currentY}px) translate(-50%, -50%)`;
+    }
+
+    // fade a bubble out, then take it off the screen
+    function removeBubble(personId, bubble) {
+      if (bubble.isLeaving) {
+        return;
+      }
+      bubble.isLeaving = true;
+      bubble.classList.remove('shown');
+      setTimeout(() => {
+        // it may have come back while fading out
+        if (!bubble.isLeaving) {
+          return;
+        }
+        bubble.remove();
+        // only forget it if it still belongs to this person (it may have been handed to someone else)
+        if (bubblesByPerson.get(personId) === bubble) {
+          bubblesByPerson.delete(personId);
+        }
+      }, FADE_MS);
+    }
+
+    function updateBubbles() {
       const people = findPeopleOutOfSight();
       const groups = groupIntoBubbles(people);
+      const stillShowing = new Set();
 
-      groups.forEach((group, index) => {
-        let bubble = bubbles[index];
+      for (const group of groups) {
+        const personId = group.face.id;
+        stillShowing.add(personId);
+        let bubble = bubblesByPerson.get(personId);
         if (!bubble) {
-          bubble = document.createElement('button');
-          bubble.className = 'hz-bubble';
-          layer.appendChild(bubble);
-          bubbles.push(bubble);
+          // someone else in this group may already have a bubble on screen:
+          // hand it over to this group, so it glides here instead of one fading out and another fading in
+          const memberWithBubble = group.people.find(person =>
+            bubblesByPerson.has(person.id) && !stillShowing.has(person.id));
+          if (memberWithBubble) {
+            bubble = bubblesByPerson.get(memberWithBubble.id);
+            bubblesByPerson.delete(memberWithBubble.id);
+            bubblesByPerson.set(personId, bubble);
+            bubble.dataset.id = personId;
+          }
         }
+        if (!bubble) {
+          bubble = makeBubble(personId, group.x, group.y);
+        }
+        if (bubble.isLeaving) {
+          // they went out of sight again before the bubble finished fading: bring it back
+          bubble.isLeaving = false;
+          bubble.classList.add('shown');
+        }
+        bubble.targetX = group.x;
+        bubble.targetY = group.y;
+
         // only rebuild the inside when it changes, so pictures don't flicker
         const content = bubbleHtml(group);
         if (bubble.dataset.content !== content) {
           bubble.innerHTML = content;
           bubble.dataset.content = content;
         }
-        bubble.dataset.id = group.face.id;
         // hover (or a screen reader) tells who and how far
-        let label = `@${U(group.face.id).handle}, ${km(group.face.distance)} away`;
+        let label = `@${U(personId).handle}, ${km(group.face.distance)} away`;
         if (group.people.length > 1) {
           label += ` (and ${group.people.length - 1} more that way)`;
         }
         bubble.title = label;
         bubble.setAttribute('aria-label', label);
-        bubble.style.transform = `translate(${group.x}px, ${group.y}px) translate(-50%, -50%)`;
-        bubble.hidden = false;
-      });
+      }
 
-      // hide bubbles left over from before
-      for (let index = groups.length; index < bubbles.length; index++) {
-        bubbles[index].hidden = true;
+      // bubbles nobody needs anymore fade away
+      for (const [personId, bubble] of bubblesByPerson) {
+        if (!stillShowing.has(personId)) {
+          removeBubble(personId, bubble);
+        }
+      }
+      startGliding();
+    }
+
+    // moves every bubble a little closer to its spot, once per screen refresh, until they've all arrived
+    let gliding = false;
+    function startGliding() {
+      if (gliding) {
+        return;
+      }
+      gliding = true;
+      requestAnimationFrame(glideStep);
+    }
+
+    function glideStep() {
+      let anyStillMoving = false;
+      for (const bubble of bubblesByPerson.values()) {
+        const gapX = bubble.targetX - bubble.currentX;
+        const gapY = bubble.targetY - bubble.currentY;
+        const closeEnough = Math.abs(gapX) < 0.5 && Math.abs(gapY) < 0.5;
+        if (closeEnough) {
+          bubble.currentX = bubble.targetX;
+          bubble.currentY = bubble.targetY;
+        } else {
+          bubble.currentX += gapX * GLIDE;
+          bubble.currentY += gapY * GLIDE;
+          anyStillMoving = true;
+        }
+        placeBubble(bubble);
+      }
+      if (anyStillMoving) {
+        requestAnimationFrame(glideStep);
+      } else {
+        gliding = false;
       }
     }
 
-    // draw at most once per screen refresh while the map moves
-    let drawWaiting = false;
+    // work out the bubbles at most once per screen refresh while the map moves
+    let updateWaiting = false;
     function requestDraw() {
-      if (drawWaiting) {
+      if (updateWaiting) {
         return;
       }
-      drawWaiting = true;
+      updateWaiting = true;
       requestAnimationFrame(() => {
-        drawWaiting = false;
-        drawHorizon();
+        updateWaiting = false;
+        updateBubbles();
       });
     }
 

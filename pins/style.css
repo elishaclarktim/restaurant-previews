@@ -5941,6 +5941,18 @@ button.set-row:hover {
   pointer-events: auto;
 }
 
+/* bubbles fade and grow in when they appear, and fade and shrink away when they go (see app.js) */
+.hz-bubble {
+  opacity: 0;
+  scale: .6;
+  transition: opacity .25s ease, scale .25s ease, background .15s;
+}
+
+.hz-bubble.shown {
+  opacity: 1;
+  scale: 1;
+}
+
 .hz-bubble:hover {
   background: rgba(30, 31, 36, .92);
 }
