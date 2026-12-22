@@ -24,7 +24,11 @@
     mapboxgl.accessToken = window.PINS_MAPBOX_KEY;
   }
   const ZOOM_OFFSET = 1;          // Leaflet zoom = MapLibre zoom + 1
-  const TILTED_PITCH = 55;        // camera tilt in degrees when 3D is on (0 = straight down)
+  const TILTED_PITCH = 45;        // camera tilt in degrees when 3D is on (0 = straight down).
+                                  // Less tilt = less ground out toward the horizon to load, so it's faster.
+  // Very sharp screens (phones, Retina Macs) have 2-3 times the pixels. Drawing the map at up to
+  // 1.5 times is still crisp, and makes each frame much less work, so moving the map stays smooth.
+  const MAX_MAP_SHARPNESS = 1.5;
   const EARTH_RADIUS_METERS = 6371000;
 
   /* ---------- screen points (pixels) ---------- */
@@ -260,6 +264,7 @@
         zoom: 2,
         pitch: TILTED_PITCH,
         maxPitch: 75,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_MAP_SHARPNESS),
         attributionControl: { compact: true },
 
         // keep the map filled in while zooming, instead of showing black gaps:
@@ -274,7 +279,12 @@
             lightPreset: 'night',                           // changed to the real time of day below
             show3dObjects: true,                            // 3D buildings and landmarks
             show3dTrees: false,                             // thousands of tree models: slow to load, so off
-            show3dFacades: false                            // detailed windows on every building: also slow
+            show3dFacades: false,                           // detailed windows on every building: also slow
+            // fewer labels and icons to load and place = a smoother map.
+            // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
+            showPointOfInterestLabels: false,               // shop, restaurant and park icons
+            showTransitLabels: false,                       // train and bus stop labels
+            showPedestrianRoads: false                      // footpaths and walkways
           }
         }
       });
