@@ -334,8 +334,10 @@ if (MAPBOX_TOKEN) {
   L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`,
     { maxZoom: 20, tileSize: 512, zoomOffset: -1, updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4, attribution: '&copy; Mapbox &copy; OpenStreetMap contributors' }).addTo(map);
 } else {
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    { maxZoom: 20, subdomains: 'abcd', updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4, attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map);
+  // free dark map from Esri, no key needed (CARTO now requires a key)
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+  L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 16, updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4, attribution: 'Tiles &copy; Esri' }).addTo(map);
+  L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 16, updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4 }).addTo(map);
 }
 const heatLayer = L.layerGroup().addTo(map);
 const pinLayer = L.layerGroup().addTo(map);
