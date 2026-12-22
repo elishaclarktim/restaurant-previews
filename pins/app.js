@@ -1,0 +1,2982 @@
+/* Pins — prototype. All data lives in this browser (localStorage).
+   Sample people, places and posts are seeded in Miami so every feature can be tried. */
+(() => {
+'use strict';
+
+/* ===== MAP API KEY =====
+   Paste your Mapbox public token (starts with "pk.") between the quotes, save, then refresh the page.
+   Leave it empty to keep using the free CARTO map. */
+const MAPBOX_TOKEN = '';
+
+const KEY = 'pins.v1'; // where the app saves your data in this browser (not the map key)
+const HOUR = 36e5, WEEK = 7 * 24 * HOUR;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const initials = n => (n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const ago = ts => {
+  const m = Math.round((Date.now() - ts) / 6e4);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + 'm ago';
+  const h = Math.round(m / 60);
+  if (h < 24) return h + 'h ago';
+  const d = Math.round(h / 24);
+  return d < 7 ? d + 'd ago' : new Date(ts).toLocaleDateString();
+};
+
+/* ---------- sample data ---------- */
+const CENTER = [36.8475, -75.984]; // Virginia Beach oceanfront
+const PLACES = [
+  { name: 'South Pointe Park', lat: 25.7663, lng: -80.1339 },
+  { name: 'Lummus Park Beach', lat: 25.7816, lng: -80.1292 },
+  { name: 'Wynwood Walls', lat: 25.8010, lng: -80.1994 },
+  { name: 'Bayside Marketplace', lat: 25.7785, lng: -80.1868 },
+  { name: 'Brickell City Centre', lat: 25.7671, lng: -80.1932 },
+  { name: 'Calle Ocho', lat: 25.7656, lng: -80.2190 },
+  { name: 'Sunset Taco Bar', lat: 25.7905, lng: -80.1395 },
+  { name: 'The Lantern Rooftop', lat: 25.7712, lng: -80.1887 },
+];
+const GRADS = [['#ffb347', '#ff5e62'], ['#4facfe', '#00f2fe'], ['#f6d365', '#fda085'], ['#fa709a', '#fee140'],
+  ['#30cfd0', '#330867'], ['#a18cd1', '#fbc2eb'], ['#43e97b', '#38f9d7'], ['#ff9a9e', '#fecfef'], ['#c79081', '#dfa579']];
+const USERS = [
+  { id: 'maya', name: 'Maya Lopez', handle: 'mayalo', bio: 'Beach first, questions later.', color: '#ff5a5f' },
+  { id: 'jordan', name: 'Jordan Reed', handle: 'jreed', bio: 'Taco tourist. Rooftop regular.', color: '#3d7cff' },
+  { id: 'tasha', name: 'Tasha Green', handle: 'tashag', bio: 'Murals, coffee, repeat.', color: '#0a9a62' },
+  { id: 'luis', name: 'Luis Ortega', handle: 'luis.o', bio: 'Calle Ocho born and raised.', color: '#ff9f1c' },
+  { id: 'priya', name: 'Priya Shah', handle: 'priyas', bio: 'Sunset chaser.', color: '#9b5de5' },
+  { id: 'dre', name: 'Dre Williams', handle: 'dre.w', bio: 'Always outside.', color: '#5865f2' },
+  { id: 'kenji', name: 'Kenji Mori', handle: 'kenjim', bio: 'Film photos only.', color: '#f15bb5' },
+  { id: 'sofia', name: 'Sofia Russo', handle: 'sofiar', bio: 'Here for the brunch.', color: '#0096c7' },
+];
+// [user, place index, caption, hours ago, photo placeholders]
+const SEED = [
+  ['maya', 1, 'Beach day, zero regrets', 3, [0, 1]], ['maya', 6, 'Best al pastor on the island', 26, [2]], ['maya', 0, 'Pier at golden hour', 70, [3]],
+  ['jordan', 6, 'Taco Tuesday became taco Thursday', 5, [2]], ['jordan', 7, 'View for days up here', 30, [4, 5]], ['jordan', 4, 'Shopping damage done', 120, []],
+  ['tasha', 2, 'New mural just went up on the north wall', 8, [6, 7]], ['tasha', 2, 'Back again, brought friends this time', 60, [6]], ['tasha', 3, 'Boat show by the bay', 150, [0]],
+  ['luis', 5, 'Domino park regulars', 4, [8]], ['luis', 5, 'Cafecito break', 50, [3]], ['luis', 1, 'Volleyball pickup game', 90, [1]],
+  ['priya', 1, 'Sunset swim', 2, [3, 0]], ['priya', 7, 'Birthday drinks', 20, [4]], ['priya', 6, 'Late night tacos', 21, [2]],
+  ['dre', 1, 'Morning run then straight into the water', 6, [1]], ['dre', 7, 'Friday night', 28, [5]], ['dre', 6, '', 29, []],
+  ['kenji', 2, 'Shot a full roll here', 12, [7]], ['kenji', 0, 'Fog over the channel', 100, [3]], ['kenji', 5, 'Street portraits', 140, [8]],
+  ['sofia', 4, 'Brunch with the girls', 9, []], ['sofia', 6, 'They know my order now', 33, [2]], ['sofia', 1, 'Beach recovery day', 34, [0, 1]], ['sofia', 7, 'Rooftop sunset', 80, [4]],
+];
+// sample people who have their live pin turned on: they walk these routes
+const ROUTES = {
+  maya: [[25.7845, -80.1298], [25.7805, -80.1306], [25.7765, -80.1318], [25.7725, -80.1328], [25.7685, -80.1338]],
+  dre: [[25.7671, -80.1932], [25.7720, -80.1905], [25.7760, -80.1882], [25.7785, -80.1868]],
+  vb3: [[36.8365, -75.9752], [36.8430, -75.9760], [36.8500, -75.9766], [36.8570, -75.9770], [36.8625, -75.9773]],
+};
+
+function seed() {
+  const t = Date.now();
+  return {
+    v: 1, me: null,
+    users: USERS.map(u => ({ ...u, live: !!ROUTES[u.id] })),
+    posts: SEED.map(([u, p, c, h, ph]) => ({ id: uid(), userId: u, place: PLACES[p].name, lat: PLACES[p].lat, lng: PLACES[p].lng, caption: c, photos: ph.map(i => 'grad:' + i), ts: t - h * HOUR })),
+    friends: ['maya', 'luis'], outgoing: [], incoming: ['tasha'],
+  };
+}
+function load() {
+  // also check the old save slot that was briefly named after the map token
+  for (const k of [MAPBOX_TOKEN, KEY].filter(Boolean)) {
+    try { const s = JSON.parse(localStorage.getItem(k)); if (s && s.v === 1) { if (k !== KEY) localStorage.removeItem(k); return s; } } catch (e) {}
+  }
+  return seed();
+}
+
+/* ---------- more demo data: a Virginia Beach crowd and extra Miami posts ---------- */
+const VB_PLACES = [ // [name, lat, lng, how popular]
+  ['Oceanfront Boardwalk', 36.8510, -75.9768, 6], ['31st Street Park', 36.8590, -75.9774, 3], ['Virginia Beach Fishing Pier', 36.8443, -75.9718, 2],
+  ['Rudee Inlet', 36.8308, -75.9748, 3], ['ViBe Creative District', 36.8445, -75.9805, 3], ['Virginia Aquarium', 36.8213, -75.9850, 1],
+  ['Town Center', 36.8438, -76.1345, 4], ['Mount Trashmore Park', 36.8330, -76.1490, 2], ['First Landing State Park', 36.9172, -76.0530, 2],
+  ['Chicks Beach', 36.9188, -76.0895, 2], ['Lynnhaven Inlet', 36.9052, -76.0855, 1], ['Hilltop', 36.8640, -76.0180, 2],
+  ['Sandbridge Beach', 36.7300, -75.9395, 1], ['Croatan Beach', 36.8150, -75.9718, 1],
+  ['Saltwater Taco Shack', 36.8478, -75.9766, 4], ['Dune Rooftop Bar', 36.8532, -75.9770, 4], ['Tidewater Coffee Co.', 36.8452, -75.9795, 2], ['Inlet Oyster House', 36.8320, -75.9765, 2],
+];
+const FIRSTS = ['Ava', 'Liam', 'Mia', 'Noah', 'Zoe', 'Eli', 'Nia', 'Kai', 'Lena', 'Omar', 'Ruby', 'Theo', 'Jada', 'Milo', 'Isla', 'Andre', 'Tessa', 'Malik', 'Chloe', 'Diego',
+  'Hana', 'Jalen', 'Skye', 'Owen', 'Imani', 'Cole', 'Lucia', 'Ezra', 'Brooke', 'Marcus', 'Aria', 'Devon', 'Nora', 'Tyrell', 'Gia', 'Reed'];
+const LASTS = ['Carter', 'Nguyen', 'Brooks', 'Rivera', 'Hayes', 'Patel', 'Coleman', 'Kim', 'Foster', 'Diaz', 'Bennett', 'Ward', 'Price', 'Morales', 'Hughes', 'Sullivan',
+  'Jenkins', 'Ortiz', 'Graham', 'Shaw', 'Dawson', 'Reyes', 'Fleming', 'Bishop', 'Lane', 'Monroe'];
+const BIOS = ['757 born and raised.', 'Sunrise surf, sunset tacos.', 'Always at the oceanfront.', 'Coffee first.', 'Weekend boardwalk regular.', 'Chasing good food and better views.',
+  'Navy life.', 'Beach volleyball every Sunday.', 'Live music finder.', 'Dog mom. Beach walks.', 'Skate, surf, repeat.', 'Here for the sunsets.', 'Brunch enthusiast.', ''];
+const CAPTIONS = ['Perfect beach day', 'Sunrise was unreal this morning', 'Tacos with the crew', 'Rooftop views hit different', 'Finally tried this place', 'Back again, no regrets',
+  'Golden hour', 'Live music tonight', 'Morning run done', 'Best coffee in the 757', 'Waves were firing', 'Date night', 'Birthday dinner', 'Lazy Sunday',
+  'Bike ride down the boardwalk', 'Found a new favorite spot', 'Fishing with dad', 'Sandcastle champions', 'Oysters and good company', 'Late night eats',
+  'Concert on the beach', 'Shopping day', 'Sunset walk', 'Girls night', 'Squad pulled up', ''];
+const COLORS = ['#ff5a5f', '#3d7cff', '#0a9a62', '#ff9f1c', '#9b5de5', '#5865f2', '#f15bb5', '#0096c7', '#e76f51', '#2a9d8f', '#d4a017', '#c2185b', '#00897b', '#7e57c2', '#ef6c00', '#1e88e5'];
+function rng(seed) { // small repeatable random generator, so the demo looks the same after a reset
+  return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function addDemo2(st) {
+  const r = rng(757), pick = a => a[Math.floor(r() * a.length)], t = Date.now();
+  const total = VB_PLACES.reduce((n, p) => n + p[3], 0);
+  const place = () => { let x = r() * total; for (const p of VB_PLACES) { x -= p[3]; if (x <= 0) return p; } return VB_PLACES[0]; };
+  const photos = () => r() < 0.8 ? Array.from({ length: 1 + Math.floor(r() * 3) }, () => 'grad:' + Math.floor(r() * GRADS.length)) : [];
+  const post = (userId, pl, hours, list) => ({
+    id: uid(), userId, place: pl[0], lat: pl[1] + (r() - 0.5) * 0.0026, lng: pl[2] + (r() - 0.75) * 0.0024, // nudged west, away from the water
+    caption: pick(list), photos: photos(), ts: t - hours * HOUR,
+  });
+  const handles = new Set(st.users.map(u => u.handle).concat(st.me ? [st.me.handle] : []));
+  for (let i = 0; i < 64; i++) {
+    const id = 'vb' + i; if (st.users.some(u => u.id === id)) continue;
+    const fn = pick(FIRSTS), ln = pick(LASTS);
+    let handle = (r() < 0.5 ? fn + '.' + ln : fn + ln[0] + Math.floor(r() * 90 + 10)).toLowerCase();
+    while (handles.has(handle)) handle += Math.floor(r() * 10);
+    handles.add(handle);
+    st.users.push({ id, name: fn + ' ' + ln, handle, bio: pick(BIOS), color: pick(COLORS), live: id === 'vb3' });
+    const home = place(), n = 1 + Math.floor(r() * 5);
+    for (let k = 0; k < n; k++) st.posts.push(post(id, k === 0 || r() < 0.4 ? home : place(), k === 0 ? r() * 30 : 2 + r() * 400, CAPTIONS));
+  }
+  // a few Virginia Beach friends (one with a live pin on the boardwalk) and requests
+  for (const id of ['vb0', 'vb1', 'vb2', 'vb3']) if (!st.friends.includes(id)) st.friends.push(id);
+  for (const id of ['vb4', 'vb5']) if (!st.incoming.includes(id) && !st.friends.includes(id)) st.incoming.push(id);
+  // extra older posts for the Miami people
+  for (const u of USERS) for (let k = 0; k < 3; k++) {
+    const pl = pick(PLACES);
+    st.posts.push(post(u.id, [pl.name, pl.lat, pl.lng], 30 + r() * 500, CAPTIONS));
+  }
+  st.demo = 2;
+}
+let S = load();
+if ((S.demo || 0) < 2) addDemo2(S);
+// real photos of each place (Wikimedia Commons, see place-photos.js) replace the colour placeholders on demo posts
+const PLACE_PHOTOS = window.PLACE_PHOTOS || {};
+const PHOTO_CREDIT = {};
+for (const list of Object.values(PLACE_PHOTOS)) for (const ph of list) PHOTO_CREDIT[ph.src] = ph;
+function usePlacePhotos(st) {
+  for (const p of st.posts) {
+    const list = PLACE_PHOTOS[p.place.trim().toLowerCase()];
+    if (p.userId === 'me' || !list || !list.length || p.photos.some(x => x.startsWith('data:image/'))) continue;
+    let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) | 0;
+    const n = Math.min(Math.max(p.photos.length, 1), list.length), start = Math.abs(h) % list.length;
+    p.photos = Array.from({ length: n }, (_, i) => list[(start + i) % list.length].src);
+  }
+  st.demo = 3;
+}
+if (S.demo < 3 && Object.keys(PLACE_PHOTOS).length) usePlacePhotos(S);
+// people pinning in around the world, for Explore
+const WORLD = [ // [place, lat, lng]
+  ['Eiffel Tower', 48.8584, 2.2945], ['Shibuya Crossing', 35.6595, 139.7005], ['Times Square', 40.7580, -73.9855], ['Oia, Santorini', 36.4618, 25.3753],
+  ['Copacabana Beach', -22.9711, -43.1822], ['Tower Bridge', 51.5055, -0.0754], ['Colosseum', 41.8902, 12.4922], ['Sydney Opera House', -33.8568, 151.2153],
+  ['Burj Khalifa', 25.1972, 55.2744], ['Tanah Lot', -8.6212, 115.0868], ['Machu Picchu', -13.1631, -72.5450], ['Table Mountain', -33.9628, 18.4098],
+];
+const W_FIRST = ['Camille', 'Hiro', 'Jordan', 'Eleni', 'Lucas', 'Amara', 'Marco', 'Chloe', 'Yusuf', 'Putu', 'Sofia', 'Thabo', 'Léa', 'Yuki', 'Maya', 'Nikos', 'Bruna', 'Oliver', 'Giulia', 'Isla', 'Omar', 'Wayan', 'Valentina', 'Sipho'];
+const W_LAST = ['Martin', 'Tanaka', 'Brooks', 'Papadopoulos', 'Silva', 'Okafor', 'Rossi', 'Taylor', 'Haddad', 'Wijaya', 'Quispe', 'Ndlovu', 'Dubois', 'Sato', 'Cohen', 'Georgiou', 'Costa', 'Hughes', 'Bianchi', 'Walker', 'Saleh', 'Sudarma', 'Torres', 'Mokoena'];
+const W_CAPS = ['Bucket list: checked', 'Could stay here forever', 'Golden hour hits different here', 'Worth every mile', 'Pinch me', 'First time here, not the last',
+  'The view from up here', 'Wish you were here', 'Sunrise club', 'Lost in the best way', 'Postcard mode', 'Trip of a lifetime'];
+function addWorld(st) {
+  const r = rng(2026), pick = a => a[Math.floor(r() * a.length)], t = Date.now();
+  WORLD.forEach(([place, lat, lng], i) => {
+    for (const k of [0, 1]) {
+      const n = i * 2 + k, id = 'w' + n; if (st.users.some(u => u.id === id)) continue;
+      const fn = W_FIRST[n % W_FIRST.length], ln = W_LAST[(n * 7) % W_LAST.length];
+      st.users.push({ id, name: fn + ' ' + ln, handle: (fn + '.' + ln).toLowerCase().normalize('NFD').replace(/[^a-z.]/g, ''), bio: pick(['Travel is my therapy.', 'Passport full, heart fuller.', 'Local guide.', 'Chasing views.', 'Photos and food.']), color: pick(COLORS), live: false });
+      const spots = [[place, lat, lng], ...(r() < 0.6 ? [WORLD[Math.floor(r() * WORLD.length)]] : [])];
+      spots.forEach(([pl, la, lo], j) => {
+        const list = PLACE_PHOTOS[pl.toLowerCase()] || [];
+        st.posts.push({ id: uid(), userId: id, place: pl, lat: la + (r() - 0.5) * 0.003, lng: lo + (r() - 0.5) * 0.003, caption: pick(W_CAPS),
+          photos: list.length ? [list[0].src] : [], ts: t - (j ? 40 + r() * 600 : r() * 48) * HOUR });
+      });
+    }
+  });
+  st.demo = 4;
+}
+if (S.demo < 4) addWorld(S);
+// big cities with a crowd of pins: the sign-up screen opens over one of them at random
+const SHOWCASE = [ // { city, view: [lat, lng, zoom], spots: [place, lat, lng] }
+  { city: 'Paris', view: [48.864, 2.322, 13], spots: [['Eiffel Tower', 48.8584, 2.2945], ['Louvre Museum', 48.8606, 2.3376], ['Notre-Dame', 48.8530, 2.3499], ['Arc de Triomphe', 48.8738, 2.2950], ['Sacré-Cœur', 48.8867, 2.3431], ['Le Marais', 48.8590, 2.3620]] },
+  { city: 'New York', view: [40.745, -73.988, 13], spots: [['Times Square', 40.7580, -73.9855], ['Central Park', 40.7740, -73.9708], ['Brooklyn Bridge', 40.7061, -73.9969], ['Empire State Building', 40.7484, -73.9857], ['Washington Square Park', 40.7308, -73.9973], ['The High Line', 40.7480, -74.0048]] },
+  { city: 'Dubai', view: [25.165, 55.215, 12], spots: [['Burj Khalifa', 25.1972, 55.2744], ['Dubai Mall', 25.1985, 55.2796], ['Dubai Marina', 25.0805, 55.1403], ['Palm Jumeirah', 25.1304, 55.1171], ['Burj Al Arab', 25.1412, 55.1853], ['Al Fahidi', 25.2637, 55.2995]] },
+  { city: 'London', view: [51.512, -0.11, 13], spots: [['Tower Bridge', 51.5055, -0.0754], ['Big Ben', 51.5007, -0.1246], ['Buckingham Palace', 51.5014, -0.1419], ['Covent Garden', 51.5117, -0.1240], ['Borough Market', 51.5055, -0.0910], ['Camden Market', 51.5413, -0.1460]] },
+  { city: 'Tokyo', view: [35.685, 139.75, 12], spots: [['Shibuya Crossing', 35.6595, 139.7005], ['Senso-ji', 35.7148, 139.7967], ['Tokyo Tower', 35.6586, 139.7454], ['Shinjuku Gyoen', 35.6852, 139.7101], ['Takeshita Street', 35.6716, 139.7031], ['Tokyo Skytree', 35.7101, 139.8107]] },
+];
+function addShowcase(st) {
+  const r = rng(777), pick = a => a[Math.floor(r() * a.length)], t = Date.now(), names = [...W_FIRST, ...FIRSTS];
+  SHOWCASE.forEach((c, ci) => {
+    for (let k = 0; k < 9; k++) {
+      const id = `sc${ci}_${k}`; if (st.users.some(u => u.id === id)) continue;
+      const fn = names[(ci * 9 + k * 5) % names.length], ln = W_LAST[(ci * 9 + k * 7) % W_LAST.length];
+      const handle = (fn + '.' + ln).toLowerCase().normalize('NFD').replace(/[^a-z.]/g, '') + (ci + 1);
+      st.users.push({ id, name: fn + ' ' + ln, handle, bio: pick([`${c.city} local.`, 'Always out exploring.', 'Coffee, walks, photos.', `New to ${c.city}.`, 'Here for the views.']), color: pick(COLORS), live: false });
+      for (let j = 0; j < 1 + Math.floor(r() * 3); j++) {
+        const [place, lat, lng] = j ? pick(c.spots) : c.spots[k % c.spots.length], list = PLACE_PHOTOS[place.toLowerCase()] || [];
+        st.posts.push({ id: uid(), userId: id, place, lat: lat + (r() - 0.5) * 0.003, lng: lng + (r() - 0.5) * 0.003, caption: pick(W_CAPS),
+          photos: list.length ? [list[Math.floor(r() * list.length)].src] : [], ts: t - (j ? 30 + r() * 400 : r() * 60) * HOUR });
+      }
+    }
+  });
+  st.showcase = 1;
+}
+if (!S.showcase) addShowcase(S);
+// short real clips (see place-videos.js): some posts at those places become videos
+const PLACE_VIDEOS = window.PLACE_VIDEOS || {};
+for (const list of Object.values(PLACE_VIDEOS)) for (const v of list) PHOTO_CREDIT[v.src] = v;
+function addVideos(st) {
+  const seen = {}, have = new Set(Object.keys(PHOTO_CREDIT));
+  for (const p of st.posts) p.photos = p.photos.filter(x => !x.startsWith('img/videos/') || have.has(x)); // drop clips no longer shipped
+  for (const p of [...st.posts].sort((a, b) => b.ts - a.ts)) {
+    const k = p.place.trim().toLowerCase(), list = PLACE_VIDEOS[k];
+    if (!list || p.userId === 'me' || p.photos.some(x => x.startsWith('data:'))) continue;
+    const i = seen[k] = (seen[k] || 0) + 1;
+    if (i % 2 === 1 && !p.photos.some(x => x.startsWith('img/videos/'))) { const v = list[(i >> 1) % list.length]; p.photos = [v.src, ...p.photos].slice(0, 3); } // every other post there
+  }
+  st.demo = 5;
+}
+if (S.demo < 5 && Object.keys(PLACE_VIDEOS).length) addVideos(S);
+// direct messages: a few conversations with friends so the inbox isn't empty
+function addChats(st) {
+  st.dms = st.dms || {}; st.dmRead = st.dmRead || {};
+  const t = Date.now(), m = 60000, fr = st.friends.filter(id => id !== 'me');
+  const SCRIPTS = [
+    [['them', 'yo you see the waves at the pier today??', 95], ['me', 'nah was stuck at work. good?', 90], ['them', 'chest high and glassy. going back out tmrw morning', 88], ['them', 'pin in when you get there 📍', 12]],
+    [['me', 'where was that taco spot you pinned', 600], ['them', 'Saltwater Taco Shack!! get the fish tacos', 590], ['me', 'bet', 585]],
+    [['them', 'rooftop tonight?', 240], ['me', 'whos going', 230], ['them', 'everyone lol. 9ish', 228], ['them', 'saw your pin btw, that sunset was crazy', 25]],
+    [['them', 'happy friday 🌊', 2900], ['me', 'happy friday!!', 2880]],
+  ];
+  fr.slice(0, SCRIPTS.length).forEach((id, i) => {
+    if (st.dms[id]) return;
+    st.dms[id] = SCRIPTS[i].map(([who, text, minsAgo]) => ({ from: who === 'me' ? 'me' : id, text, ts: t - minsAgo * m }));
+    if (i === 1 || i === 3) st.dmRead[id] = t; // two already read, two waiting
+  });
+  st.demo = 6;
+}
+if (S.demo < 6) addChats(S);
+const DAY = 24 * HOUR;
+S.stories = (S.stories || []).filter(x => Date.now() - x.ts < DAY);
+S.storySeen = S.storySeen || {};
+const ST_CAPS = ['', '', 'golden hour', 'no thoughts just waves', 'vibes', 'rn', 'come thru', 'this view tho', 'day off ☀️', 'again tmrw?', ''];
+const demoStories = (() => {
+  const out = [], day = Math.floor(Date.now() / DAY), t = Date.now();
+  for (const u of S.users) {
+    let h = day; for (const c of u.id) h = (h * 31 + c.charCodeAt(0)) | 0;
+    const r = () => (h = (Math.imul(h ^ (h >>> 15), 2246822507) + 1) | 0, ((h >>> 0) % 1000) / 1000);
+    if (!S.friends.includes(u.id) && r() > 0.45) continue; // every friend has one; about half of everyone else
+    const places = [...new Set(S.posts.filter(p => p.userId === u.id).map(p => p.place.trim().toLowerCase()))];
+    const media = places.flatMap(k => [...(window.PLACE_VIDEOS?.[k] || []), ...(window.PLACE_PHOTOS?.[k] || [])].map(x => x.src));
+    if (!media.length) continue;
+    const n = 1 + Math.floor(r() * 3);
+    for (let k = 0; k < n; k++) out.push({ id: `ds-${u.id}-${day}-${k}`, userId: u.id, media: media[Math.floor(r() * media.length)], caption: ST_CAPS[Math.floor(r() * ST_CAPS.length)], ts: t - (1 + r() * 20) * HOUR + k * 600000 });
+  }
+  return out;
+})();
+S.dms = S.dms || {}; S.dmRead = S.dmRead || {};
+S.prefs = { pinStyle: 'push', top: 'red', ...(S.prefs || {}) };
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  catch (e) { toast('Storage is full. Try fewer or smaller photos.'); return false; }
+}
+
+/* ---------- model helpers ---------- */
+const U = id => id === 'me' ? S.me : S.users.find(u => u.id === id);
+// people you aren't friends with stay anonymous: no picture, and "Private user" instead of their name
+const nameOf = u => !u || u.id === 'me' || isFriend(u.id) ? (u ? u.name : '') : 'Private user';
+const first = id => isFriend(id) || id === 'me' ? U(id).name.split(' ')[0] : 'Private user';
+const isFriend = id => !!S.me && S.friends.includes(id); // signed out: nobody is your friend yet
+S.blocked = S.blocked || []; S.likes = S.likes || {}; S.comments = S.comments || {}; S.shares = S.shares || [];
+S.follows = S.follows || []; S.notifSeen = S.notifSeen || 0; // people you follow (one way), and when you last opened notifications
+const isBlocked = id => S.blocked.includes(id);
+const shown = p => !p.archived && !isBlocked(p.userId);
+const postsOf = id => S.posts.filter(p => p.userId === id && shown(p)).sort((a, b) => b.ts - a.ts);
+let myGeo = null, watchId = null, following = null;
+
+function routePos(r, t) {
+  const n = r.length - 1;
+  let x = t % (2 * n); if (x > n) x = 2 * n - x;
+  const i = Math.min(Math.floor(x), n - 1), f = x - i;
+  return [r[i][0] + (r[i + 1][0] - r[i][0]) * f, r[i][1] + (r[i + 1][1] - r[i][1]) * f];
+}
+function livePos(id) {
+  if (id === 'me') return myGeo;
+  const r = ROUTES[id];
+  return r ? routePos(r, Date.now() / 20000) : null;
+}
+// live location is only ever shown to friends
+const showsLive = id => { const u = U(id); return !!(u && u.live && (id === 'me' || isFriend(id)) && livePos(id)); };
+function posOf(id) {
+  if (showsLive(id)) return livePos(id);
+  const last = postsOf(id)[0];
+  if (last) return [last.lat, last.lng];
+  return id === 'me' && S.me && S.me.home ? S.me.home : null; // where you were when you made your account
+}
+// someone you're not friends with: their pin lands a few hundred metres off, so it shows the area and not where they are
+function roughly(id, [a, b]) {
+  let h = 7; for (const c of id) h = (h * 131 + c.charCodeAt(0)) | 0;
+  const ang = (Math.abs(h) % 360) * Math.PI / 180, r = 0.0018 + (Math.abs(h >> 9) % 100) / 100 * 0.0022; // about 200 to 450 m
+  return [a + Math.sin(ang) * r, b + Math.cos(ang) * r / Math.cos(a * Math.PI / 180)];
+}
+function jit(id, [a, b]) { // nudge people at the same place apart so every pin can be tapped
+  let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
+  const ang = (Math.abs(h) % 360) * Math.PI / 180, r = 0.00028;
+  return [a + Math.sin(ang) * r, b + Math.cos(ang) * r];
+}
+function places() {
+  const g = new Map(), t = Date.now();
+  for (const p of S.posts) {
+    if (!shown(p)) continue;
+    const k = p.place.trim().toLowerCase(); if (!k) continue;
+    let c = g.get(k);
+    if (!c) g.set(k, c = { key: k, name: p.place.trim(), lat: 0, lng: 0, n: 0, posts: [], week: new Set(), weekPins: 0, all: new Set() });
+    c.lat += p.lat; c.lng += p.lng; c.n++; c.posts.push(p); c.all.add(p.userId);
+    if (t - p.ts < WEEK) { c.week.add(p.userId); c.weekPins++; }
+  }
+  return [...g.values()].map(c => ({ ...c, lat: c.lat / c.n, lng: c.lng / c.n }))
+    .sort((a, b) => b.week.size - a.week.size || b.weekPins - a.weekPins);
+}
+
+/* ---------- toast ---------- */
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+/* ---------- map ---------- */
+const map = L.map('map', { zoomControl: false }).setView(CENTER, 14);
+if (MAPBOX_TOKEN) {
+  L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`,
+    { maxZoom: 20, tileSize: 512, zoomOffset: -1, updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4, attribution: '&copy; Mapbox &copy; OpenStreetMap contributors' }).addTo(map);
+} else {
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    { maxZoom: 20, subdomains: 'abcd', updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4, attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map);
+}
+const heatLayer = L.layerGroup().addTo(map);
+const pinLayer = L.layerGroup().addTo(map);
+const placeLayer = L.layerGroup().addTo(map); // a person's places, while their card is open
+const markers = new Map();
+let youDot = null;
+let pop = null; // the profile card open next to a pin: { id, big }
+let placeMode = null; // whose places are on the map right now (tap a person's pin)
+let placeHold = null, placeBack = null, placeFit = null, placeTok = 0; // keeps everyone off the map until they drop back in; the view to return to
+
+// the Pins logo: a push pin (round head on a needle)
+const LOGO_SVG = '<svg class="logo" viewBox="0 0 24 40" aria-hidden="true"><path class="lg-needle" d="M12 19v19.5" fill="none" stroke="#cfd3d8" stroke-width="2.2" stroke-linecap="round"/><circle class="lg-head" cx="12" cy="11" r="10" fill="#ff3347"/><circle class="lg-shine" cx="8.4" cy="7.4" r="3.2" fill="#fff" opacity=".55"/></svg>';
+const PIN_SVG = '<svg viewBox="0 0 34 46" aria-hidden="true"><path d="M17 44.5S32 27.4 32 16.5a15 15 0 0 0-30 0C2 27.4 17 44.5 17 44.5Z"/><circle cx="17" cy="16.5" r="5.5"/></svg>';
+// Two pin looks (switch in your profile): a sleek push pin, or the black teardrop.
+// Push pins: tiny with a solid top when zoomed out; zoom in and the top becomes the
+// person's picture and grows. Zoom far out and they shrink away.
+const TOPS = { red: '#e5383b', darkred: '#7d1222', black: '#0e0e10' };
+const PIN_SIZES = { 10: [5, 10], 11: [6, 12], 12: [8, 14], 13: [9, 16], 14: [10, 18], 15: [11, 20], 16: [12, 22] }; // zoom: [top size, needle length]
+let pinGeo = { hs: 22, nl: 18, ps: 1, fdots: false };
+// your friends and you are full pins; people you aren't friends with (private) are small black dots
+const isDot = id => id !== 'me' && !isFriend(id);
+const FRIEND_DOT_ZOOM = 11; // zoomed out past this, friends are dots too
+const dotNow = id => isDot(id) || (pinGeo.fdots && id !== 'me');
+let clusterBack = null; // where you were before tapping into a cluster of dots
+function pinScale() {
+  const z = Math.round(map.getZoom()), el = map.getContainer();
+  const [hs, nl] = z < 10 ? [0, 0] : z >= 17 ? [13, 24] : PIN_SIZES[z];
+  // pins grow smoothly as you zoom in and shrink as you zoom out (follows the zoom frame by frame, even mid-pinch)
+  const zf = map.getZoom(), ps = Math.max(0.45, Math.min(1.2, 0.8 + (zf - 13) * 0.1));
+  const fdots = zf < FRIEND_DOT_ZOOM, ds = Math.max(0.4, Math.min(1, 0.4 + (zf - 3) * 0.075)); // dots: smaller the further out, never gone
+  pinGeo = { hs, nl, ps, fdots };
+  el.style.setProperty('--ps', ps.toFixed(3));
+  el.style.setProperty('--ds', ds.toFixed(3));
+  if (el.classList.contains('friends-dots') !== fdots) { el.classList.toggle('friends-dots', fdots); if (!zooming) spreadPins(); }
+  el.classList.toggle('pins-small', ps < 0.62); // small: names fade away
+  el.style.setProperty('--hs', hs + 'px'); el.style.setProperty('--nl', nl + 'px');
+  el.style.setProperty('--top', TOPS[S.prefs.top] || TOPS.red);
+  el.classList.toggle('pins-far', hs === 0);
+  el.classList.toggle('pins-faces', hs >= 18);
+  el.classList.toggle('top-black', S.prefs.top === 'black');
+}
+// where the middle of a pin's head sits above its point, and how big the head is
+// people are teardrops; the places they've pinned are push pins (see placeIcon)
+const pinHead = id => id && dotNow(id) ? { y: 0, top: 8, size: 10 } : { y: 28 * pinGeo.ps, top: 54 * pinGeo.ps, size: 40 * pinGeo.ps }; // middle of the head above the point, top of it, its size
+// a person on the map: a black circle (their picture inside, friends and you only) with a small point
+// underneath, pointing down at their username in a little black bubble
+const PIN_TIP = '<svg class="cp-tip" viewBox="0 0 14 10" aria-hidden="true"><path d="M1 0.5 L7 9 L13 0.5" /></svg>';
+function pinIcon(id) {
+  const u = U(id), me = id === 'me', sel = !!(pop && pop.id === id);
+  const who = me ? 'me' : isFriend(id) ? 'pin-friend' : 'st';
+  const src = picOf(u), face = src ? `<img src="${esc(src)}" alt="">` : (me || isFriend(id)) ? SIL : '<i class="cp-dot"></i>';
+  const cls = ['cpin', who, isDot(id) && 'dot', showsLive(id) && 'live', sel && 'sel'].filter(Boolean).join(' ');
+  return L.divIcon({ className: 'pinwrap', iconSize: [0, 0], iconAnchor: [0, 0],
+    html: `<div class="${cls}" style="--c:${esc(u.color)}"><i class="cp-mini"></i><span class="cp-face">${face}</span>${PIN_TIP}<span class="cp-nm">@${esc(u.handle)}</span></div>` });
+}
+function drawPins() {
+  pinLayer.clearLayers(); markers.clear();
+  const ids = S.users.map(u => u.id).concat(S.me ? ['me'] : []);
+  for (const id of ids) {
+    if (isBlocked(id)) continue;
+    const off = (placeMode && id !== placeMode) || (placeHold && id !== placeHold); // showing someone's places: everyone else waits, hidden
+    const p = posOf(id); if (!p) continue;
+    const m = L.marker(showsLive(id) ? p : canSee(id) ? jit(id, p) : roughly(id, p), {
+      icon: pinIcon(id), title: nameOf(U(id)), riseOnHover: true,
+      zIndexOffset: pop && pop.id === id ? 2000 : id === 'me' ? 1000 : isFriend(id) ? 500 : 0,
+    }).on('click', e => {
+      if (dotNow(id)) {
+        const ll = e.target.getLatLng(), pt = map.latLngToContainerPoint(ll);
+        const near = [...markers].some(([o, om]) => o !== id && dotNow(o) && map.latLngToContainerPoint(om.getLatLng()).distanceTo(pt) < 26);
+        if (near) {
+          if (!clusterBack) clusterBack = { center: map.getCenter(), zoom: map.getZoom() }; // remember where you were (only the first time)
+          return map.flyTo(ll, Math.min(18, map.getZoom() + 3), { duration: 0.7 });
+        }
+      }
+      openPop(id);
+    }).addTo(pinLayer);
+    if (off && m.getElement()) m.getElement().classList.add('away');
+    markers.set(id, m);
+  }
+  spreadPins();
+}
+// pins never overlap. Each pin's whole footprint (circle, point and name bubble) is a box. Pins are placed
+// one at a time, most important first (the one you tapped, you, their places, friends, everyone else), each
+// in the nearest free spot around where it really is. If there's no room nearby it waits, hidden, until you
+// zoom in further. Zoomed out, people are just dots and don't need room.
+const pinShift = new Map();
+const SPOTS = (() => { // nearby spots to try, nearest first
+  const o = [[0, 0]];
+  for (let r = 6; r <= 96; r += 6) { const n = Math.max(6, Math.round(2 * Math.PI * r / 9)); for (let k = 0; k < n; k++) { const a = -Math.PI / 2 + k / n * 2 * Math.PI; o.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]); } }
+  return o;
+})();
+const SPOTS_UPTO = r => SPOTS.findIndex(([x, y]) => Math.hypot(x, y) > r + 1);
+SPOTS_UPTO[30] = SPOTS_UPTO(30); SPOTS_UPTO[60] = SPOTS_UPTO(60);
+function spreadPins() {
+  pinShift.clear();
+  const ps = pinGeo.ps, gap = 3, items = [];
+  for (const [id, m] of markers) {
+    if ((placeMode && id !== placeMode) || (placeHold && id !== placeHold)) continue; // off the map for now
+    const el = m.getElement() && m.getElement().querySelector('.cpin'); if (!el) continue;
+    if (dotNow(id)) { el.style.translate = ''; el.classList.remove('crowded'); continue; } // dots are tiny: they don't need room
+    const p = map.latLngToLayerPoint(m.getLatLng()), nm = ps >= 0.62 ? Math.min(110, 16 + ('@' + U(id).handle).length * 6.2) : 0;
+    const rank = pop && pop.id === id ? 0 : id === 'me' ? 1 : isFriend(id) ? 3 : 4;
+    items.push({ id, el, rank, x: p.x, y: p.y, w: Math.max(44, nm) * ps, top: 50 * ps, bot: (nm ? 26 : 4) * ps });
+  }
+  placeLayer.eachLayer(m => {
+    const el = m.getElement() && m.getElement().querySelector('.plpin'); if (!el) return;
+    const p = map.latLngToLayerPoint(m.getLatLng());
+    items.push({ el, rank: 2, x: p.x, y: p.y, w: 46 * ps, top: 64 * ps, bot: 2 * ps });
+  });
+  // only what's on screen (plus a margin) needs room
+  const tl = map.containerPointToLayerPoint([-150, -150]), br = map.containerPointToLayerPoint(map.getSize().add([150, 150]));
+  items.sort((a, b) => a.rank - b.rank);
+  const placed = [], place = q => placed.push(q);
+  const free = (it, x, y) => { for (const q of placed) if (Math.abs(q.x - x) < (q.w + it.w) / 2 + gap && y - it.top < q.y + q.bot + gap && q.y - q.top < y + it.bot + gap) return false; return true; };
+  for (const it of items) {
+    if (it.x < tl.x || it.x > br.x || it.y < tl.y || it.y > br.y) { it.el.style.translate = ''; it.el.classList.remove('crowded'); continue; }
+    // how far a pin may move to find room: strangers a little, friends more, you and the one you tapped the most
+    const lim = it.rank >= 4 ? SPOTS_UPTO[30] : SPOTS.length; // friends get as much room as they need, so they show
+    let spot = null;
+    for (let k = 0; k < lim; k++) { const [dx, dy] = SPOTS[k]; if (free(it, it.x + dx, it.y + dy)) { spot = SPOTS[k]; break; } }
+    it.el.classList.toggle('crowded', !spot);
+    if (!spot) { it.el.style.translate = ''; continue; }
+    place({ x: it.x + spot[0], y: it.y + spot[1], w: it.w, top: it.top, bot: it.bot });
+    if (it.id) pinShift.set(it.id, spot);
+    it.el.style.translate = spot[0] || spot[1] ? `${spot[0]}px ${spot[1]}px` : '';
+  }
+}
+const PL_EASE = 'cubic-bezier(.2,.8,.2,1)';
+function placeIcon(c) {
+  const src = c.last.photos[0];
+  return L.divIcon({ className: 'pinwrap', iconSize: [0, 0], iconAnchor: [0, 0],
+    html: `<div class="plpin"><span class="needle"></span><span class="phead">${mini(src)}</span>${c.n > 1 ? `<b class="pl-n">${c.n}</b>` : ''}<span class="pl-nm">${esc(c.name)}</span></div>` });
+}
+// floats up and fades away
+const leapAway = (el, delay = 0) => el && el.animate([
+  { transform: 'translateY(0) scale(1)', opacity: 1 },
+  { transform: 'translateY(-36px) scale(.88)', opacity: 0 }
+], { duration: 520, delay, easing: 'cubic-bezier(.45,0,.6,1)', fill: 'forwards' });
+// falls in on a soft spring: fades in quickly, overshoots a touch, settles
+function dropIn(el, delay = 0) {
+  if (!el) return;
+  el.animate([{ transform: 'translateY(-44px) scale(.92)' }, { transform: 'translateY(0) scale(1)' }],
+    { duration: 820, delay, easing: 'cubic-bezier(.22,1.28,.36,1)', fill: 'backwards' });
+  return el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay, easing: 'ease-out', fill: 'backwards' });
+}
+// everyone but one person lifts off (kept on the map, just hidden, so nothing has to be rebuilt)
+function sendAway(keep, from) {
+  for (const [pid, m] of markers) {
+    if (pid === keep) continue;
+    const root = m.getElement(); if (!root) continue;
+    const a = leapAway(inner(m), ripple(m, from, 0.4, 260));
+    if (a) a.onfinish = () => { if (placeMode || placeHold) root.classList.add('away'); };
+  }
+}
+function bringBack(skip, from) {
+  const els = [];
+  for (const [pid, m] of markers) {
+    const root = m.getElement(); if (!root) continue;
+    root.classList.remove('away');
+    const el = inner(m); if (!el) continue;
+    el.getAnimations().forEach(a => a.cancel());
+    if (pid !== skip) els.push([m, el]);
+  }
+  spreadPins();
+  requestAnimationFrame(() => els.forEach(([m, el]) => dropIn(el, ripple(m, from, 0.5, 460))));
+}
+const inner = m => m.getElement() && m.getElement().querySelector('.cpin, .plpin');
+// a ripple: whatever is nearest the spot moves first, and the rest follow outward
+const ripple = (m, from, per, max) => Math.min(max, map.latLngToContainerPoint(m.getLatLng()).distanceTo(from) * per);
+const pinPoint = id => { const m = markers.get(id); return m ? map.latLngToContainerPoint(m.getLatLng()) : map.getSize().divideBy(2); };
+// after the map glides, run once it stops (or soon anyway, if it never moves)
+function afterMove(fn, wait) {
+  let done = false; const go = () => { if (!done) { done = true; fn(); } };
+  map.once('moveend', go); setTimeout(go, wait);
+}
+function showPlaces(id) {
+  if (placeMode === id) return;
+  if (placeMode) hidePlaces(false);
+  const rows = placeRows(postsOf(id).filter(shown));
+  if (!rows.length) return;
+  const anim = !calm(), tok = ++placeTok;
+  placeHold = null;
+  placeMode = id;
+  placeBack = { center: map.getCenter(), zoom: map.getZoom() };
+  if (anim) sendAway(id, pinPoint(id)); else drawPins();
+  const drop = () => {
+    if (placeMode !== id || tok !== placeTok) return;
+    const from = pinPoint(id), made = [];
+    rows.forEach(c => {
+      const m = L.marker([c.lat, c.lng], { icon: placeIcon(c), zIndexOffset: 1500, riseOnHover: true, title: c.name })
+        .on('click', e => { centerAt(e.target.getLatLng(), 30); openViewer(c.last.id, null, 'explore'); }).addTo(placeLayer);
+      made.push(m);
+    });
+    spreadPins();
+    if (anim) requestAnimationFrame(() => made.forEach(m => dropIn(inner(m), ripple(m, from, 0.8, 480))));
+    placeFit = { center: map.getCenter(), zoom: map.getZoom() };
+  };
+  // glide to fit everywhere they've pinned, then the pins fall in
+  const pts = rows.map(c => [c.lat, c.lng]); const own = markers.get(id); if (own) pts.push(own.getLatLng());
+  if (pts.length > 1) {
+    // the map glides while everyone else floats away, and their places fall in as it arrives
+    requestAnimationFrame(() => {
+      if (placeMode !== id || tok !== placeTok) return;
+      map.flyToBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 15, duration: anim ? 0.8 : 0, easeLinearity: 0.25, paddingTopLeft: [20, 80], paddingBottomRight: [100, 40] });
+      afterMove(drop, anim ? 1000 : 0);
+    });
+  } else setTimeout(drop, anim ? 420 : 0);
+}
+function hidePlaces(animate = true) {
+  if (!placeMode) return;
+  const id = placeMode, tok = ++placeTok;
+  placeMode = null;
+  const old = []; placeLayer.eachLayer(m => old.push(m));
+  const back = placeBack, fit = placeFit; placeBack = placeFit = null;
+  if (!animate || calm()) { placeLayer.clearLayers(); placeHold = null; markers.forEach(m => { const r = m.getElement(); if (r) r.classList.remove('away'); }); drawPins(); return; }
+  placeHold = id; // everyone else stays off until they drop back in together
+  const from = pinPoint(id);
+  old.forEach(m => leapAway(inner(m), ripple(m, from, 0.3, 200)));
+  setTimeout(() => old.forEach(m => placeLayer.removeLayer(m)), 760);
+  const land = () => {
+    if (tok !== placeTok || placeMode) return;
+    placeHold = null;
+    bringBack(id, map.getSize().divideBy(2));
+  };
+  // if you haven't moved the map since their places landed, glide back to where you were
+  const still = back && fit && Math.abs(map.getZoom() - fit.zoom) < 0.01 && map.latLngToContainerPoint(fit.center).distanceTo(map.getSize().divideBy(2)) < 40;
+  // the map glides back while their places float away; everyone lands as it arrives
+  if (still) { map.flyTo(back.center, back.zoom, { duration: 0.75, easeLinearity: 0.25 }); afterMove(land, 950); }
+  else setTimeout(land, 380);
+}
+function drawHeat() {
+  heatLayer.clearLayers();
+  for (const c of places()) {
+    const w = c.week.size; if (w < 2) continue;
+    const go = () => { map.flyTo([c.lat, c.lng], 15); openSheet('place', c.key); };
+    L.circleMarker([c.lat, c.lng], { radius: 10 + w * 2, stroke: false, className: 'heat', fillColor: '#ff3347', fillOpacity: Math.min(0.04 + w * 0.015, 0.15) })
+      .on('click', go).addTo(heatLayer);
+    if (w >= 3) L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0], html: `<div class="hot"><i></i>${w}</div>` }), zIndexOffset: -200 })
+      .on('click', go).addTo(heatLayer);
+  }
+}
+function setYou(p) {
+  myGeo = p;
+  if (!youDot) youDot = L.marker(p, { icon: L.divIcon({ className: 'pinwrap', iconSize: [16, 16], html: '<div class="you"></div>' }), interactive: false, zIndexOffset: -100 }).addTo(map);
+  else youDot.setLatLng(p);
+}
+
+// move live pins every second
+setInterval(() => {
+  for (const [id, m] of markers) if (showsLive(id)) m.setLatLng(livePos(id));
+  if (following && showsLive(following)) map.panTo(livePos(following), { animate: true });
+  spreadPins();
+  if (pop && !pop.big) placePop();
+}, 1000);
+
+/* ---------- location ---------- */
+function locateOnce(ok) {
+  if (!navigator.geolocation) return toast("Location isn't available in this browser.");
+  navigator.geolocation.getCurrentPosition(
+    p => { setYou([p.coords.latitude, p.coords.longitude]); ok && ok(myGeo); },
+    err => toast(geoWhy(err)),
+    { enableHighAccuracy: true, timeout: 10000 });
+}
+// say which of the three ways location failed, so it's clear what to fix
+function geoWhy(err) {
+  if (err && err.code === 1) return "Location is blocked for this site. Allow it in your browser's site settings, then try again.";
+  if (err && err.code === 3) return "Finding your location took too long. Try again, ideally near a window or on Wi-Fi.";
+  return "Your device couldn't find your location. Check that Location Services is on for this browser in your system settings.";
+}
+function startWatch() {
+  if (!navigator.geolocation) { toast("Location isn't available in this browser."); S.me.live = false; return refresh(); }
+  stopWatch();
+  watchId = navigator.geolocation.watchPosition(
+    p => { const firstFix = !markers.has('me') || !myGeo; setYou([p.coords.latitude, p.coords.longitude]); if (firstFix) drawPins(); },
+    err => { toast(geoWhy(err) + ' Your live pin is off for now.'); S.me.live = false; stopWatch(); refresh(); },
+    { enableHighAccuracy: true, maximumAge: 5000 });
+}
+function stopWatch() { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; }
+
+/* ---------- shared bits ---------- */
+let view = null, draft = null, draftPhotos = [], placeTyped = false;
+const hasPhoto = u => !!(u && typeof u.photo === 'string' && u.photo.startsWith('data:image/'));
+// demo people have AI-generated profile photos (made-up people, thispersondoesnotexist.com); a few, and anyone new, get the plain default silhouette
+const NO_PIC = new Set(['tasha', 'vb7', 'vb19', 'vb30', 'vb44', 'vb58', 'w5', 'w17']);
+const picOf = u => !u || (u.id && u.id !== 'me' && !isFriend(u.id)) ? null : hasPhoto(u) ? u.photo : u.id && /^(maya|jordan|tasha|luis|priya|dre|kenji|sofia|vb\d+|w\d+)$/.test(u.id) && !NO_PIC.has(u.id) ? `img/avatars/${u.id}.jpg` : null;
+const SIL = '<svg class="sil" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#3a3d43"/><circle cx="20" cy="15.6" r="7.1" fill="#8e939a"/><path d="M5.6 40c1.1-8.7 7.1-13.7 14.4-13.7S33.3 31.3 34.4 40z" fill="#8e939a"/></svg>';
+// stories: only you and your friends; a red ring means one you haven't watched yet
+const storiesOf = id => (id === 'me' || isFriend(id)) && U(id) && !isBlocked(id) ? [...S.stories, ...demoStories].filter(x => x.userId === id && Date.now() - x.ts < DAY).sort((a, b) => a.ts - b.ts) : [];
+const ringOf = id => { const st = storiesOf(id); return !st.length ? '' : st.some(x => !S.storySeen[x.id]) ? ' new' : ' seen'; };
+const storyAv = (id, s, label) => `<button class="ring${ringOf(id)}" data-act="story" data-id="${esc(id)}" aria-label="${storiesOf(id).length ? `Watch @${esc(U(id).handle)}'s story` : `See @${esc(U(id).handle)}'s profile picture`}">${avatar(U(id), s)}</button>`;
+const ringAv = (id, s) => `<span class="ring${ringOf(id)}">${avatar(U(id), s)}</span>`;
+const avatar = (u, s) => { const src = picOf(u); return src ? `<img class="av" src="${esc(src)}" alt="" style="width:${s}px;height:${s}px">` : `<span class="av sil-av" style="width:${s}px;height:${s}px">${SIL}</span>`; };
+const isVid = src => /^img\/videos\/[a-z0-9-]+\.webm$/.test(src);
+const isPic = src => src.startsWith('data:image/') || /^img\/places\/[a-z0-9-]+\.jpg$/.test(src) || isVid(src);
+const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>';
+const vidBadge = p => p.photos.some(isVid) ? `<span class="vid-ic">${PLAY_ICON}</span>` : '';
+const gradOf = src => { const g = GRADS[+src.slice(5) % GRADS.length]; return `linear-gradient(135deg,${g[0]},${g[1]})`; };
+function photo(src) {
+  if (src.startsWith('grad:')) return `<div class="ph" style="background:${gradOf(src)}"></div>`;
+  if (isVid(src)) return `<video class="ph" src="${esc(src)}" muted autoplay loop playsinline preload="metadata" aria-label="Video"></video>`;
+  return isPic(src) ? `<img class="ph" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '';
+}
+function mini(src) {
+  if (src && src.startsWith('grad:')) return `<div class="mini" style="background:${gradOf(src)}"></div>`;
+  if (src && isVid(src)) return `<video class="mini" src="${esc(src)}" muted autoplay loop playsinline preload="metadata"></video>`;
+  if (src && isPic(src)) return `<img class="mini" src="${esc(src)}" alt="">`;
+  return '<div class="mini none" aria-hidden="true">📍</div>';
+}
+function postCard(p, who) {
+  const u = U(p.userId);
+  return `<article class="post">${p.photos.length ? `<div class="photos">${p.photos.map(photo).join('')}</div>` : ''}
+    <div class="post-tx"><header>${who ? `<button class="who" data-act="open" data-id="${esc(p.userId)}">${avatar(u, 26)}<b>${esc(nameOf(u))}</b></button>` : ''}
+    <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button><time>${ago(p.ts)}</time></header>
+    ${p.caption ? `<p>${esc(p.caption)}</p>` : ''}</div></article>`;
+}
+// square tile in the profile grid; tapping it opens the post viewer
+const STACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M17 4H6a2 2 0 0 0-2 2v11"/></svg>';
+function postTile(p) {
+  const n = p.photos.length;
+  const media = n ? photo(p.photos[0]) : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`;
+  return `<button class="tile" data-act="post" data-pid="${esc(p.id)}" aria-label="Open post at ${esc(p.place)}, ${ago(p.ts)}">${media}
+    ${vidBadge(p) || (n > 1 ? `<span class="multi">${STACK_ICON}${n}</span>` : '')}
+    <span class="tile-tx"><b>📍 ${esc(p.place)}</b><small>${ago(p.ts)}</small></span></button>`;
+}
+const canSee = id => id === 'me' || isFriend(id);
+function stats(id) {
+  const ps = postsOf(id);
+  return { n: ps.length, places: new Set(ps.map(p => p.place.trim().toLowerCase())).size, last: ps[0] };
+}
+function actionFor(id) {
+  if (!S.me) return '<p class="muted pc-signup">Create an account to add friends.</p>';
+  const f = isFriend(id), live = U(id).live && f;
+  if (f) return `<span class="fr-menu"><button class="chip ok" data-act="frmenu" data-id="${id}" aria-haspopup="menu" aria-expanded="false">✓ Friends <span aria-hidden="true">▾</span></button><span class="fr-drop" role="menu" hidden><button role="menuitem" data-act="unfriend" data-id="${id}">Unfriend</button></span></span><button class="btn" data-act="dm" data-id="${id}">Message</button>${live ? `<button class="btn primary" data-act="follow" data-id="${id}">${following === id ? 'Stop following' : 'Follow live pin'}</button>` : ''}`;
+  const fol = S.follows.includes(id) ? `<button class="btn" data-act="fol" data-id="${id}">Following</button>` : `<button class="btn${S.incoming.includes(id) || S.outgoing.includes(id) ? ' primary' : ''}" data-act="fol" data-id="${id}">${followsMe(id) ? 'Follow back' : 'Follow'}</button>`;
+  if (S.incoming.includes(id)) return `<button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button>${fol}`;
+  if (S.outgoing.includes(id)) return `${fol}<button class="btn" disabled>Requested</button>`;
+  return `${fol}<button class="btn primary" data-act="request" data-id="${id}">Add friend</button>`;
+}
+const lockedText = id => S.incoming.includes(id)
+  ? `${esc(first(id))} wants to be friends. Accept to see each other's pins.`
+  : `Add ${esc(first(id))} as a friend to see everywhere they've pinned in.`;
+
+/* ---------- profile: small card next to the pin ---------- */
+function profileCard(id) {
+  const u = U(id), me = id === 'me', see = canSee(id), st = stats(id), last = st.last;
+  if (!see) return `<div class="pc-priv">${storyAv(id, 84)}<b>@${esc(u.handle)}</b><span class="muted">${esc(nameOf(u))}</span>${postsOf(id)[0] ? `<span class="pc-last">📍 Last pinned near here · ${ago(postsOf(id)[0].ts)}</span>` : ''}
+      <p class="pc-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Private account</p>
+      <p class="pc-why">${S.incoming.includes(id) ? `${esc(first(id))} wants to be friends. Accept to see each other's pins and where you are.` : `Their pins, posts and location stay hidden until you're friends.`}</p></div>
+    <div class="actions pc-act">${actionFor(id)}</div>
+    ${S.me ? `<button class="link pc-block" data-act="block" data-id="${esc(id)}">Block</button>` : ''}`;
+  return `<div class="pc-head">${storyAv(id, 46)}<div class="pc-id"><b>@${esc(u.handle)}</b>
+      <span class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · <span class="livetag">● Live</span>' : ''}</span></div></div>
+    ${see ? `<div class="pc-stats"><button class="stat" data-act="stat" data-k="pins" data-id="${esc(id)}"><b>${st.n}</b> pins</button><button class="stat" data-act="stat" data-k="places" data-id="${esc(id)}"><b>${st.places}</b> places</button>${last ? `<span>${ago(last.ts)}</span>` : ''}</div>
+      ${last ? `<div class="peek">${mini(last.photos[0])}<div class="peek-tx"><b>📍 ${esc(last.place)}</b>${last.caption ? `<p>${esc(last.caption)}</p>` : ''}</div></div>` : ''}`
+    : `<div class="peek lock"><div class="mini none" aria-hidden="true">🔒</div><div class="peek-tx"><b>Private profile</b><p>${lockedText(id)}</p></div></div>`}
+    ${me ? '' : `<div class="actions">${actionFor(id)}</div>`}
+    <button class="more" data-act="grow">${me ? 'Open my profile' : 'View profile'} <span aria-hidden="true">↗</span></button>`;
+}
+
+/* ---------- profile: widened view ---------- */
+function profileFull(id) {
+  const u = U(id), me = id === 'me', see = canSee(id), st = stats(id), posts = postsOf(id);
+  return `<div class="cover" style="--c:${esc(u.color)}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
+    <div class="prof">
+      <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
+      <h2>@${esc(u.handle)}</h2>
+      <div class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · <span class="livetag">● Live now</span>' : ''}</div>
+      ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
+      ${see ? linkChips(u) : ''}
+      ${see ? `<div class="stats">${statBtn('pins', id, st.n, 'Pins')}${socialStats(id)}</div>` : ''}
+      ${me ? `<label class="switch"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''}>
+          <span><b>Live pin</b><small>${u.live ? 'On. Your friends can see your pin move with you.' : 'Off. Turn on to let friends see where you are right now.'}</small></span></label>
+        ${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
+        <div class="reqs">${S.incoming.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button>
+          <button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button></div>`).join('')}
+          ${S.outgoing.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button><span class="muted">Requested</span></div>`).join('')}</div>` : ''}
+        <h3>Friends</h3>
+        ${S.friends.length ? `<button class="fstack" data-act="friends" aria-expanded="${!!pop.friends}">
+          <span class="fs-avs">${S.friends.slice(0, 3).map(f => avatar(U(f), 34)).join('')}</span>
+          <span class="fs-tx"><b>${S.friends.length} ${S.friends.length === 1 ? 'friend' : 'friends'}</b><small>${S.friends.slice(0, 2).map(f => esc(first(f))).join(', ')}${S.friends.length > 2 ? ` and ${S.friends.length - 2} more` : ''}</small></span>
+          <svg class="fs-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        ${pop.friends ? `<div class="fs-list">${S.friends.map(f => `<button class="ex-row" data-act="open" data-id="${esc(f)}">${avatar(U(f), 40)}<span><b>@${esc(U(f).handle)}</b><small>${esc(nameOf(U(f)))}${showsLive(f) ? ' · <span class="livetag">● Live</span>' : ''}</small></span></button>`).join('')}</div>` : ''}`
+        : '<p class="muted">No friends yet. Tap a pin on the map to send a request.</p>'}` : ''}
+      ${see ? `<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
+    </div>
+    ${see ? `<div class="grid">${posts.map(postTile).join('') || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
+    ${me ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : (S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : '')}`;
+}
+const lastStat = (st, id) => st.last ? `<button class="stat" data-act="stat" data-k="last" data-id="${esc(id)}"><b>${ago(st.last.ts).replace(' ago', '')}</b>Last pin</button>` : '';
+const socialStats = id => {
+  const c = socialCounts(id), b = (k, n, label) => id === 'me' ? statBtn(k, id, fmt(n), label) : `<span class="stat"><b>${fmt(n)}</b>${label}</span>`;
+  return b('followers', c.followers, c.followers === 1 ? 'Follower' : 'Followers') + b('following', c.following, 'Following') + b('friends', c.friends, c.friends === 1 ? 'Friend' : 'Friends');
+};
+const statBtn = (k, id, n, label) => `<button class="stat" data-act="stat" data-k="${k}" data-id="${esc(id)}"><b>${n}</b>${label}</button>`;
+const LINKS = [['instagram', 'Instagram', 'https://instagram.com/'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@'], ['x', 'X', 'https://x.com/'],
+  ['snapchat', 'Snapchat', 'https://www.snapchat.com/add/'], ['youtube', 'YouTube', 'https://www.youtube.com/@'], ['website', 'Website', '']];
+const linkUrl = (k, v) => { const L = LINKS.find(x => x[0] === k); return L ? (k === 'website' ? v : L[2] + encodeURIComponent(v)) : '#'; };
+const linkChips = u => { const l = u.links || {}, ks = LINKS.filter(([k]) => l[k]);
+  return ks.length ? `<div class="plinks">${ks.map(([k, label]) => `<a class="plink" href="${esc(linkUrl(k, l[k]))}" target="_blank" rel="noopener noreferrer"><b>${label}</b><span>${esc(k === 'website' ? l[k].replace(/^https?:\/\//, '').replace(/\/$/, '') : '@' + l[k])}</span></a>`).join('')}</div>` : ''; };
+const MENU_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+
+/* ---------- the pop-up card: open, place next to the pin, widen ---------- */
+/* ---------- Explore: glides out of the trending button ---------- */
+const exEl = $('#explore'), exBody = $('#exBody'), exHead = $('#exHead');
+let exMode = null, exList = []; // which panel is open, and the posts its tiles open in the viewer
+function explorePosts() { // newest first, with a pin from somewhere else in the world every third tile
+  const all = S.posts.filter(p => p.userId !== 'me' && p.photos.length && shown(p)).sort((a, b) => b.ts - a.ts);
+  const world = all.filter(p => p.userId.startsWith('w')), near = all.filter(p => !p.userId.startsWith('w')), out = [];
+  while ((world.length || near.length) && out.length < 90) out.push(...(out.length % 3 === 1 && world.length ? world.splice(0, 1) : near.length ? near.splice(0, 1) : world.splice(0, 1)));
+  return out;
+}
+const anon = p => !canSee(p.userId);
+const when = p => anon(p) ? (Date.now() - p.ts < WEEK ? 'This week' : 'Earlier') : ago(p.ts);
+function exTile(p, i) {
+  const u = U(p.userId), by = anon(p) ? '' : `@${esc(u.handle)} · `;
+  return `<button class="tile${i % 7 === 0 || i % 11 === 5 ? ' tall' : ''}" data-act="expost" data-pid="${esc(p.id)}" aria-label="${esc(p.place)}${anon(p) ? '' : ` by @${esc(u.handle)}`}">${photo(p.photos[0])}${vidBadge(p)}
+    <span class="tile-tx"><b>📍 ${esc(p.place)}</b><small>${by}${when(p)}</small></span></button>`;
+}
+const grid = (posts, plain) => `<div class="ex-grid${plain ? ' plain' : ''}">${posts.map((p, i) => exTile(p, plain ? 1 : i)).join('')}</div>`;
+const km = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : m < 10000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000).toLocaleString()} km`;
+function here() { const c = map.getCenter(), mine = posOf('me'); return { ll: myGeo || mine || [c.lat, c.lng], you: !!(myGeo || mine) }; }
+const coverOf = c => { const p = c.posts.filter(x => x.photos.length).sort((a, b) => b.ts - a.ts)[0]; return p ? p.photos[0] : ''; };
+const SEARCH_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+
+// Search: an Explore grid until you type, then people, places and posts that match
+function searchHead() {
+  return `<label class="ex-search">${SEARCH_IC}<input id="exQ" type="search" placeholder="Search people, places, posts" autocomplete="off" enterkeyhint="search" aria-label="Search"></label>`;
+}
+function searchBody(q) {
+  q = q.trim().toLowerCase().replace(/^@/, '');
+  if (!q) {
+    exList = explorePosts();
+    const hot = places().filter(c => c.week.size > 0).slice(0, 12);
+    return `<div class="ex-chips">${hot.map((c, i) => `<button class="chip-btn" data-act="explace" data-key="${esc(c.key)}">${i < 3 ? '<i></i>' : ''}${esc(c.name)}<span>${c.week.size}</span></button>`).join('')}</div>${grid(exList)}`;
+  }
+  const has = t => (t || '').toLowerCase().includes(q);
+  const starts = u => u.handle.toLowerCase().startsWith(q) || nameOf(u).toLowerCase().split(' ').some(w => w.startsWith(q));
+  const people = [S.me, ...S.users].filter(u => u && !isBlocked(u.id) && (has(nameOf(u)) || has(u.handle))).sort((a, b) => starts(b) - starts(a)).slice(0, 8);
+  const pls = places().filter(c => has(c.name)).slice(0, 8);
+  exList = S.posts.filter(p => p.photos.length && shown(p) && (has(p.place) || has(p.caption) || (!anon(p) && has(U(p.userId).handle)))).sort((a, b) => b.ts - a.ts).slice(0, 60);
+  const { ll } = here();
+  return `${people.length ? `<h3 class="ex-h">Accounts</h3><div class="ex-list">${people.map(u => `<button class="ex-row" data-act="open" data-id="${esc(u === S.me ? 'me' : u.id)}">${avatar(u, 44)}
+      <span><b>@${esc(u.handle)}</b><small>${esc(nameOf(u))}${u !== S.me && isFriend(u.id) ? ' · Friends' : ''}</small></span></button>`).join('')}</div>` : ''}
+    ${pls.length ? `<h3 class="ex-h">Places</h3><div class="ex-list">${pls.map(c => `<button class="ex-row" data-act="explace" data-key="${esc(c.key)}">${mini(coverOf(c))}
+      <span><b>${esc(c.name)}</b><small>${c.n} pin${c.n > 1 ? 's' : ''} · ${km(map.distance(ll, [c.lat, c.lng]))} away</small></span></button>`).join('')}</div>` : ''}
+    ${exList.length ? `<h3 class="ex-h">Posts</h3>${grid(exList, true)}` : ''}
+    ${people.length || pls.length || exList.length ? '' : `<p class="ex-none">No results for “${esc(q)}”.</p>`}`;
+}
+
+// Trending: hottest places near you this week, then around the world
+function trendBody() {
+  const { ll, you } = here(), all = places().filter(c => c.week.size > 0);
+  const near = all.filter(c => map.distance(ll, [c.lat, c.lng]) < 50000).slice(0, 8);
+  const world = []; // the hottest spot in each part of the world, so it isn't all one city
+  for (const c of all) if (!near.includes(c) && !world.some(w => map.distance([w.lat, w.lng], [c.lat, c.lng]) < 100000) && world.length < 10) world.push(c);
+  const hotPosts = list => list.flatMap(c => c.posts.filter(p => p.photos.length && Date.now() - p.ts < WEEK)).sort((a, b) => b.ts - a.ts);
+  const nearPosts = hotPosts(near).slice(0, 12), worldPosts = hotPosts(world).slice(0, 15);
+  exList = [...nearPosts, ...worldPosts];
+  const rank = (list, far) => `<div class="tr-list">${list.map((c, i) => `<button class="tr-row" data-act="explace" data-key="${esc(c.key)}">
+      <span class="tr-n">${i + 1}</span>${mini(coverOf(c))}
+      <span class="tr-tx"><b>${esc(c.name)}</b><small>${c.week.size} ${c.week.size === 1 ? 'person' : 'people'} pinned in this week${far ? '' : ` · ${km(map.distance(ll, [c.lat, c.lng]))}`}</small></span>
+      ${i < 3 ? '<span class="tr-hot" aria-label="Hot">🔥</span>' : ''}</button>`).join('')}</div>`;
+  return `<section class="tr-sec"><h3 class="ex-h">Trending near you</h3><p class="ex-sub">Within 50 km of ${you ? 'you' : 'the map'}</p>
+      ${near.length ? rank(near) + grid(nearPosts, true) : '<p class="ex-none">Nothing trending nearby this week.</p>'}</section>
+    <section class="tr-sec"><h3 class="ex-h">Trending worldwide</h3><p class="ex-sub">The most pinned-in places this week</p>${rank(world, true)}${grid(worldPosts, true)}</section>`;
+}
+/* ---------- direct messages ---------- */
+let dmPeer = null;
+const dmLast = id => (S.dms[id] || []).at(-1);
+const dmUnread = id => { const l = dmLast(id); return !!l && l.from !== 'me' && l.ts > (S.dmRead[id] || 0); };
+const dmUnreadCount = () => Object.keys(S.dms).filter(dmUnread).length;
+const dmTime = ts => { const d = Date.now() - ts; return d < 60000 ? 'now' : d < HOUR ? Math.floor(d / 60000) + 'm' : d < 24 * HOUR ? Math.floor(d / HOUR) + 'h' : d < WEEK ? Math.floor(d / 24 / HOUR) + 'd' : Math.floor(d / WEEK) + 'w'; };
+function dmListBody() {
+  const ids = Object.keys(S.dms).filter(id => U(id) && !isBlocked(id) && S.dms[id].length).sort((a, b) => dmLast(b).ts - dmLast(a).ts);
+  return `${S.friends.length ? `<div class="dm-friends">${S.friends.map(id => `<button data-act="${storiesOf(id).length ? 'story' : 'dm'}" data-id="${esc(id)}">${ringAv(id, 58)}${showsLive(id) ? '<i class="dm-live"></i>' : ''}<span>${esc(first(id))}</span></button>`).join('')}</div>` : ''}
+    <h3 class="ex-h">Messages</h3>
+    ${ids.length ? `<div class="ex-list">${ids.map(id => { const u = U(id), l = dmLast(id), un = dmUnread(id);
+      return `<button class="ex-row dm-row${un ? ' unread' : ''}" data-act="dm" data-id="${esc(id)}">${ringAv(id, 52)}
+        <span><b>@${esc(u.handle)}</b><small>${l.from === 'me' ? 'You: ' : ''}${esc(l.text)} · ${dmTime(l.ts)}</small></span>${un ? '<i class="dm-dot" aria-label="Unread"></i>' : ''}</button>`; }).join('')}</div>`
+      : `<p class="ex-none">${S.friends.length ? 'No messages yet. Tap a friend above to say hi.' : 'Add friends to message them.'}</p>`}
+`;
+}
+function dmThreadBody(id) {
+  const msgs = S.dms[id] || [];
+  let out = '', prev = null;
+  msgs.forEach((m, i) => {
+    if (!prev || m.ts - prev.ts > 30 * 60000) out += `<p class="dm-when">${new Date(m.ts).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>`;
+    const next = msgs[i + 1], tail = !next || next.from !== m.from || next.ts - m.ts > 30 * 60000;
+    out += `<div class="dm-msg ${m.from === 'me' ? 'me' : 'them'}${tail ? ' tail' : ''}">${m.from !== 'me' && tail ? avatar(U(id), 26) : ''}<p>${esc(m.text)}</p></div>`;
+    prev = m;
+  });
+  return `<div class="dm-thread">${out || `<div class="dm-empty">${avatar(U(id), 80)}<b>@${esc(U(id).handle)}</b><span class="muted">${esc(nameOf(U(id)))}</span></div>`}
+    ${dmTyping === id ? `<div class="dm-msg them tail typing">${avatar(U(id), 26)}<p><i></i><i></i><i></i></p></div>` : ''}</div>`;
+}
+let dmTyping = null;
+function renderDM(keepScroll) {
+  if (exMode !== 'dm') return;
+  const foot = $('#exFoot');
+  if (dmPeer) {
+    const u = U(dmPeer);
+    exHead.innerHTML = `<div class="dm-head"><button class="ic" data-act="dmback" aria-label="Back to messages">${CHEV('M15 18l-6-6 6-6')}</button>
+      <button class="who" data-act="open" data-id="${esc(dmPeer)}">${avatar(u, 36)}<span><b>@${esc(u.handle)}</b><small>${showsLive(dmPeer) ? '<span class="livetag">● Live</span>' : esc(nameOf(u))}</small></span></button></div>`;
+    exBody.innerHTML = dmThreadBody(dmPeer);
+    exBody.scrollTop = exBody.scrollHeight;
+    S.dmRead[dmPeer] = Date.now(); save(); dmBadge();
+  } else {
+    exHead.innerHTML = `<h2>Messages</h2><p>@${esc(S.me ? S.me.handle : '')}</p>`;
+    const top = exBody.scrollTop; exBody.innerHTML = dmListBody(); exBody.scrollTop = keepScroll ? top : 0;
+  }
+  foot.hidden = !dmPeer;
+}
+function dmBadge() {
+  const n = dmUnreadCount(), b = $('#btnDM');
+  b.querySelector('.badge')?.remove();
+  if (n) b.insertAdjacentHTML('beforeend', `<span class="badge">${n}</span>`);
+  b.setAttribute('aria-label', n ? `Messages, ${n} unread` : 'Messages');
+}
+const REPLIES = ['haha facts', 'omw 📍', 'bet, see you there', 'lmaooo', 'yesss', 'send me the pin', 'wait where is that??', 'I\'m down', 'say less', 'ok ok 🔥', 'pin in when you get there', 'that spot goes crazy'];
+function sendDM(text, to) {
+  const id = to || dmPeer; if (!id || !text.trim()) return;
+  (S.dms[id] = S.dms[id] || []).push({ from: 'me', text: text.trim(), ts: Date.now() });
+  save(); renderDM();
+  // demo friends write back after a moment
+  clearTimeout(sendDM.t1); clearTimeout(sendDM.t2);
+  sendDM.t1 = setTimeout(() => { dmTyping = id; if (dmPeer === id) renderDM(); }, 900);
+  sendDM.t2 = setTimeout(() => {
+    dmTyping = null;
+    S.dms[id].push({ from: id, text: REPLIES[Math.floor(Math.random() * REPLIES.length)], ts: Date.now() });
+    save();
+    if (dmPeer === id && exMode === 'dm') renderDM(); else { dmBadge(); toast(`@${U(id).handle}: ${dmLast(id).text}`); if (exMode === 'dm') renderDM(true); }
+  }, 2600 + Math.random() * 1800);
+}
+$('#exFoot').addEventListener('submit', e => { e.preventDefault(); const i = $('#dmIn'); sendDM(i.value); i.value = ''; i.focus(); });
+exHead.addEventListener('click', onAct);
+
+/* ---------- stories: full screen, tap through, hold to pause ---------- */
+const stEl = $('#story'), stMedia = $('#stMedia');
+let story = null; // { ids, ui, i, t0, left, paused, raf }
+// the story grows out of the round picture you tapped, and shrinks back into it when you close it
+const stFrame = () => stEl.querySelector('.st-frame');
+function stGlide(el, out, drag) {
+  const fr = stFrame(), av = el && (el.querySelector('.av') || el);
+  const r = av && av.getBoundingClientRect();
+  if (calm() || !r || !r.width || r.bottom < 0 || r.top > innerHeight) return null;
+  const f = fr.getBoundingClientRect(), s = r.width / f.width;
+  const dx = r.left + r.width / 2 - (f.left + f.width / 2), dy = r.top + r.height / 2 - (f.top + f.height / 2);
+  const rad = getComputedStyle(fr).borderTopLeftRadius || '0px';
+  const small = { transform: `translate(${dx}px,${dy}px) scale(${s})`, clipPath: `inset(${(f.height - f.width) / 2}px 0px round ${f.width / 2}px)` };
+  const big = { transform: 'translate(0,0) scale(1)', clipPath: `inset(0px 0px round ${rad})` };
+  const opt = { duration: out ? (drag ? 260 : 300) : 380, easing: 'cubic-bezier(.2,.8,.2,1)' };
+  const start = drag ? { transform: drag.transform, clipPath: `inset(0px 0px round ${drag.radius})` } : big; // a swipe carries on from where the finger let go
+  if (out) stEl.animate([{ backgroundColor: drag ? drag.bg : 'rgba(0,0,0,.92)' }, { backgroundColor: 'rgba(0,0,0,0)' }], { ...opt, fill: 'forwards' });
+  else stEl.animate([{ backgroundColor: 'rgba(0,0,0,0)' }, { backgroundColor: 'rgba(0,0,0,.92)' }], opt);
+  return fr.animate(out ? [start, small] : [small, big], { ...opt, fill: out ? 'forwards' : 'none' });
+}
+const stSource = id => [...document.querySelectorAll(`[data-act="story"][data-id="${CSS.escape(id)}"]`)].find(e => e.getBoundingClientRect().width && !e.closest('.story'));
+function openStory(id, from) {
+  const withStories = id => storiesOf(id).length;
+  // after this person, carry on through friends with stories you haven't finished
+  const next = [...S.friends, ...(id !== 'me' && S.stories.length ? ['me'] : [])].filter(x => x !== id && withStories(x) && storiesOf(x).some(s => !S.storySeen[s.id]));
+  const list = storiesOf(id), first = Math.max(0, list.findIndex(s => !S.storySeen[s.id]));
+  story = { ids: [id, ...(withStories(id) ? next : [])], ui: 0, i: first };
+  stEl.hidden = false; stEl.classList.remove('st-out', 'st-in');
+  stShow();
+  if (!stGlide(from || stSource(id))) { void stEl.offsetWidth; stEl.classList.add('st-in'); }
+}
+function stShow() {
+  cancelAnimationFrame(story.raf); clearTimeout(story.upT); story.wait = false; $('#stUp').hidden = true;
+  const id = story.ids[story.ui], u = U(id), list = storiesOf(id), s = list[story.i];
+  $('#stWho').innerHTML = `${avatar(u, 34)}<span><b>@${esc(u.handle)}</b>${s ? `<small>${ago(s.ts).replace(' ago', '')}</small>` : ''}</span>`;
+  $('#stBars').innerHTML = list.map((x, k) => `<i><b style="width:${k < story.i ? 100 : 0}%"></b></i>`).join('');
+  $('#stReply').hidden = !s || id === 'me';
+  $('#stIn').placeholder = `Reply to @${u.handle}…`;
+  if (!s) { // no story: their profile picture, big
+    const src = picOf(u);
+    stMedia.innerHTML = `<div class="st-pp">${src ? `<img src="${esc(src)}" alt="">` : SIL}</div>`;
+    return;
+  }
+  S.storySeen[s.id] = 1; save();
+  const vid = isVid(s.media);
+  stMedia.innerHTML = (vid ? `<video src="${esc(s.media)}" autoplay muted playsinline></video>` : `<img src="${esc(s.media)}" alt="">`)
+    + (s.caption ? `<p class="st-cap">${esc(s.caption)}</p>` : '')
+    + (story.i === list.length - 1 && story.ids[story.ui + 1] ? `<span class="st-nextchip">Next ${avatar(U(story.ids[story.ui + 1]), 20)}@${esc(U(story.ids[story.ui + 1]).handle)}</span>` : '') + (PHOTO_CREDIT[s.media] ? `<span class="st-credit">${esc(PHOTO_CREDIT[s.media].credit)} · Wikimedia Commons</span>` : '');
+  story.t0 = performance.now(); story.left = vid ? null : 5000; story.paused = false;
+  const bar = $('#stBars').children[story.i].firstChild, v = stMedia.querySelector('video');
+  const tick = now => {
+    if (!story) return;
+    let f;
+    if (v) f = v.duration ? v.currentTime / v.duration : 0;
+    else { if (story.paused) story.t0 = now - (5000 - story.left); else story.left = 5000 - (now - story.t0); f = 1 - story.left / 5000; }
+    bar.style.width = Math.min(100, f * 100) + '%';
+    if ((v && v.ended) || (!v && story.left <= 0)) return stStep(1);
+    story.raf = requestAnimationFrame(tick);
+  };
+  story.raf = requestAnimationFrame(tick);
+}
+function stStep(d) {
+  if (!story) return;
+  const list = storiesOf(story.ids[story.ui]);
+  if (d > 0) {
+    if (story.i < list.length - 1) story.i++;
+    else if (story.ui < story.ids.length - 1) return story.wait ? stGo() : stUpNext();
+    else return closeStory();
+  } else {
+    if (story.wait) return stShow(); // back out of "up next" to the story you just watched
+    if (story.i > 0) story.i--;
+    else if (story.ui > 0) { story.ui--; story.i = 0; }
+  }
+  stShow();
+}
+// between people: who's next, with a ring that fills for 3 seconds before their story starts
+const UP_MS = 3000;
+function stUpNext() {
+  cancelAnimationFrame(story.raf); stMedia.querySelector('video')?.pause();
+  const nid = story.ids[story.ui + 1], u = U(nid), list = storiesOf(nid), fresh = list.filter(x => !S.storySeen[x.id]).length, C = 2 * Math.PI * 47;
+  const el = $('#stUp'), more = story.ids.length - story.ui > 2;
+  story.wait = true;
+  el.innerHTML = `<p class="up-k">Up next</p>
+    <button class="up-av" data-go="watch" aria-label="Watch @${esc(u.handle)}'s story now"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" class="up-track"/><circle cx="50" cy="50" r="47" class="up-prog" style="stroke-dasharray:${C};stroke-dashoffset:${C}"/></svg>${avatar(u, 96)}</button>
+    <b>@${esc(u.handle)}</b><span class="up-sub">${fresh ? `${fresh} new ${fresh === 1 ? 'story' : 'stories'}` : `${list.length} ${list.length === 1 ? 'story' : 'stories'}`} · ${ago(list.at(-1).ts)}</span>
+    <div class="up-btns"><button class="btn" data-go="close">Close</button>${more ? '<button class="btn" data-go="skip">Skip</button>' : ''}<button class="btn primary" data-go="watch">Watch</button></div>`;
+  el.hidden = false;
+  const ring = el.querySelector('.up-prog'); void ring.getBoundingClientRect();
+  ring.style.transition = `stroke-dashoffset ${UP_MS}ms linear`; ring.style.strokeDashoffset = 0;
+  clearTimeout(story.upT); story.upT = setTimeout(stGo, UP_MS);
+}
+function stGo() {
+  if (!story) return;
+  story.ui++; const l = storiesOf(story.ids[story.ui]); story.i = Math.max(0, l.findIndex(s => !S.storySeen[s.id]));
+  stShow();
+}
+$('#stUp').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]'); if (!go || !story) return;
+  clearTimeout(story.upT);
+  if (go.dataset.go === 'watch') stGo();
+  else if (go.dataset.go === 'close') closeStory();
+  else { story.ui++; story.ids.length - story.ui > 1 ? stUpNext() : closeStory(); } // skip this person
+});
+function stPause(on) {
+  if (!story) return;
+  story.paused = on; const v = stMedia.querySelector('video');
+  if (v) on ? v.pause() : v.play().catch(() => {});
+}
+function closeStory(swiped) {
+  if (!story) return;
+  const who = story.ids[story.ui], first = story.ids[0];
+  cancelAnimationFrame(story.raf); clearTimeout(story.upT); $('#stUp').hidden = true; story = null; stMedia.querySelector('video')?.pause();
+  const done = () => { if (story) return; stEl.hidden = true; stMedia.innerHTML = ''; stFrame().getAnimations().forEach(a => a.cancel()); stEl.getAnimations().forEach(a => a.cancel()); stEl.classList.remove('st-out'); refresh(); if (exMode === 'dm') renderDM(true); };
+  let drag = null;
+  if (swiped) { // a swipe: shrink from wherever the finger let go back into the picture it came from
+    const f = stFrame();
+    drag = { transform: f.style.transform || 'none', radius: f.style.borderRadius || '0px', bg: stEl.style.backgroundColor || 'rgba(0,0,0,.5)' };
+    f.style.transform = ''; f.style.borderRadius = ''; stEl.style.backgroundColor = '';
+    const a = stGlide(stSource(who) || stSource(first), true, drag);
+    if (a) return void a.finished.then(done, done);
+    // nothing on screen to go back into: drop away and fade
+    const b = f.animate([{ transform: drag.transform, opacity: 1 }, { transform: `translateY(${innerHeight * 0.5}px) scale(.6)`, opacity: 0 }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    stEl.animate([{ backgroundColor: drag.bg }, { backgroundColor: 'rgba(0,0,0,0)' }], { duration: 220, fill: 'forwards' });
+    return void b.finished.then(done, done);
+  }
+  const a = stGlide(stSource(who) || stSource(first), true);
+  if (a) return void a.finished.then(done, done);
+  stEl.classList.remove('st-in'); stEl.classList.add('st-out');
+  setTimeout(done, calm() ? 0 : 220);
+}
+// tap the left third to go back, anywhere else to go on; press and hold to pause
+let stHold = null;
+stMedia.addEventListener('pointerdown', () => { stHold = setTimeout(() => { stHold = 'held'; stPause(true); }, 220); });
+// swipe down anywhere on a story (the Up next screen too) to leave: it follows your finger, then shrinks back into where it came from
+let stDrag = null;
+stFrame().addEventListener('pointerdown', e => {
+  if (e.target.closest('.st-reply, .st-top')) return;
+  stDrag = { x: e.clientX, y: e.clientY, dy: 0, on: false, t: performance.now() };
+});
+addEventListener('pointerup', () => { if (stDrag && stDrag.on) stDragEnd(); stDrag = null; });
+addEventListener('pointermove', e => {
+  if (!stDrag || !story) return;
+  const dx = e.clientX - stDrag.x, dy = e.clientY - stDrag.y;
+  if (!stDrag.on) {
+    if (dy < 12 || dy < Math.abs(dx) * 1.2) return;
+    stDrag.on = true; clearTimeout(stHold); stHold = null; stPause(true);
+  }
+  stDrag.dy = Math.max(0, dy);
+  const k = Math.min(1, stDrag.dy / (innerHeight * 0.6)), f = stFrame();
+  f.style.transform = `translate(${dx * 0.5}px, ${stDrag.dy * 0.85}px) scale(${(1 - k * 0.4).toFixed(3)})`;
+  f.style.borderRadius = `${Math.round(Math.min(28, stDrag.dy / 3))}px`;
+  stEl.style.backgroundColor = `rgba(0,0,0,${(0.92 * (1 - k)).toFixed(3)})`;
+});
+function stDragEnd() {
+  const d = stDrag; stDrag = null;
+  const fast = d.dy / Math.max(1, performance.now() - d.t) > 0.5;
+  if (d.dy > 90 || (fast && d.dy > 30)) return closeStory(true);
+  const f = stFrame(), from = f.style.transform; // not far enough: spring back
+  f.style.transform = ''; f.style.borderRadius = ''; stEl.style.backgroundColor = '';
+  f.animate([{ transform: from }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  stPause(false);
+}
+addEventListener('pointercancel', () => { if (stDrag && stDrag.on) stDragEnd(); stDrag = null; });
+stMedia.addEventListener('pointerup', e => {
+  if (stDrag && stDrag.on) return stDragEnd(e);
+  stDrag = null;
+  if (stHold === 'held') { stHold = null; return stPause(false); }
+  clearTimeout(stHold); stHold = null;
+  const r = stMedia.getBoundingClientRect(); stStep(e.clientX - r.left < r.width / 3 ? -1 : 1);
+});
+stMedia.addEventListener('pointerleave', () => { if (stHold === 'held') stPause(false); clearTimeout(stHold); stHold = null; });
+$('#stClose').onclick = () => closeStory();
+$('#stIn').addEventListener('focus', () => stPause(true));
+$('#stIn').addEventListener('blur', () => stPause(false));
+function stKeyboard() {
+  const vv = window.visualViewport, bar = $('#stReply');
+  const kb = vv ? innerHeight - vv.height : 0, typing = !!story && document.activeElement === $('#stIn') && kb > 80;
+  stEl.style.transform = typing && vv.offsetTop ? `translateY(${vv.offsetTop}px)` : ''; // undo the browser pushing the page up
+  bar.classList.toggle('kb', typing);
+  bar.style.transform = typing ? `translateY(${-kb}px)` : '';
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', stKeyboard); visualViewport.addEventListener('scroll', stKeyboard); }
+$('#stIn').addEventListener('focus', () => setTimeout(stKeyboard, 50));
+$('#stIn').addEventListener('blur', () => setTimeout(stKeyboard, 50));
+$('#stReply').addEventListener('submit', e => {
+  e.preventDefault(); const i = $('#stIn'), id = story && story.ids[story.ui];
+  if (!id || !i.value.trim()) return;
+  sendDM(`Replied to your story: ${i.value.trim()}`, id); i.value = ''; i.blur(); toast(`Reply sent to @${U(id).handle}`);
+});
+// your own story: a photo from your phone, kept for 24 hours
+function addStoryFile(file) {
+  if (!file || !file.type.startsWith('image/')) return toast('Pick a photo for your story.');
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const k = Math.min(1, 1080 / img.width, 1920 / img.height), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    S.stories.push({ id: uid(), userId: 'me', media: c.toDataURL('image/jpeg', 0.8), caption: '', ts: Date.now() });
+    if (!save()) { S.stories.pop(); return; }
+    refresh(); toast('Added to your story');
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("That photo couldn't be opened."); };
+  img.src = url;
+}
+
+/* ---------- followers, following and friends ---------- */
+// friends follow each other; anyone can also follow you (or you them) one way
+const uniq = a => [...new Set(a)];
+function ensureFans() { // a few sample people who follow you, some arriving over the next while
+  if (!S.me || S.fans) return;
+  const now = Date.now(), pool = S.users.filter(u => !S.friends.includes(u.id) && !S.incoming.includes(u.id))
+    .sort((a, b) => hsh(S.me.handle + a.id) - hsh(S.me.handle + b.id));
+  S.fans = pool.slice(0, 8).map((u, k) => ({ id: u.id, ts: k < 2 ? now + (k + 1) * 25 * 60000 : now - (k - 1) * (5 + hsh(u.id, 61) % 30) * HOUR }));
+}
+const followersOf = id => id === 'me' ? uniq([...S.friends, ...(S.fans || []).filter(f => f.ts <= Date.now()).map(f => f.id)]).filter(x => !isBlocked(x)) : null;
+const followingOf = id => id === 'me' ? uniq([...S.friends, ...S.follows]).filter(x => !isBlocked(x)) : null;
+const iFollow = id => S.friends.includes(id) || S.follows.includes(id);
+const followsMe = id => (followersOf('me') || []).includes(id);
+function socialCounts(id) {
+  if (id === 'me') return { followers: followersOf('me').length, following: followingOf('me').length, friends: S.friends.length };
+  const f = 12 + hsh(id, 51) % 900;
+  return { followers: f + (iFollow(id) ? 1 : 0), following: 30 + hsh(id, 52) % 600, friends: 3 + hsh(id, 53) % Math.max(4, Math.min(f, 80)) };
+}
+
+/* ---------- notifications: likes, comments, new followers and friend requests ---------- */
+function demoLikers(p) { // who liked one of your pins, and when (they trickle in after you post)
+  const n = hsh(p.id) % 9, pool = S.users.filter(u => !isBlocked(u.id)), out = [];
+  for (let k = 0; k < n && pool.length; k++) {
+    const u = pool[hsh(p.id, 70 + k) % pool.length];
+    if (out.some(x => x.id === u.id)) continue;
+    out.push({ id: u.id, ts: p.ts + (k + 1) * (2 + hsh(p.id, 80 + k) % 90) * 60000 });
+  }
+  return out.filter(x => x.ts < Date.now());
+}
+function notifications() {
+  if (!S.me) return [];
+  ensureFans();
+  const out = [], now = Date.now();
+  for (const p of postsOf('me')) {
+    const likers = demoLikers(p).sort((a, b) => b.ts - a.ts);
+    if (likers.length) out.push({ kind: 'like', p, who: likers.map(x => x.id), ts: likers[0].ts });
+    for (const c of commentsOf(p)) if (c.userId !== 'me') out.push({ kind: 'cmt', p, who: [c.userId], text: c.text, ts: c.ts });
+  }
+  for (const f of S.fans || []) if (f.ts <= now && !isBlocked(f.id)) out.push({ kind: 'follow', who: [f.id], ts: f.ts });
+  for (const id of S.incoming) out.push({ kind: 'req', who: [id], ts: S.reqTs && S.reqTs[id] || now - (1 + hsh(id, 64) % 40) * HOUR });
+  return out.sort((a, b) => b.ts - a.ts);
+}
+const unseenCount = () => notifications().filter(n => n.ts > S.notifSeen).length;
+function notifBadge() {
+  const b = $('#btnAlerts'); if (!b) return;
+  const n = S.me && exMode !== 'alerts' ? unseenCount() : 0;
+  b.querySelector('.badge')?.remove();
+  if (n) b.insertAdjacentHTML('beforeend', `<span class="badge">${n > 99 ? '99+' : n}</span>`);
+  b.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+}
+setInterval(notifBadge, 60000); // new likes and followers trickle in
+const handleOf = id => `<b>@${esc(U(id).handle)}</b>`;
+function notifRow(n) {
+  const who = n.who[0], fresh = n.ts > (notifBody.seen || 0) ? ' fresh' : '';
+  const avs = n.kind === 'like' && n.who.length > 1
+    ? `<span class="nt-avs">${n.who.slice(0, 2).map(id => avatar(U(id), 34)).join('')}</span>`
+    : `<button class="nt-av" data-act="open" data-id="${esc(who)}" aria-label="Open @${esc(U(who).handle)}">${ringAv(who, 44)}</button>`;
+  const thumb = n.p ? `<button class="nt-th" data-act="lpost1" data-pid="${esc(n.p.id)}" aria-label="Open your pin at ${esc(n.p.place)}">${mini(n.p.photos[0])}</button>` : '';
+  let text, act = '';
+  if (n.kind === 'like') {
+    const more = n.who.length - 1;
+    text = `${handleOf(who)}${more ? ` and ${more === 1 ? handleOf(n.who[1]) : `${more} others`}` : ''} liked your pin at ${esc(n.p.place)}`;
+  } else if (n.kind === 'cmt') text = `${handleOf(who)} commented: <span class="nt-q">${esc(n.text)}</span>`;
+  else if (n.kind === 'follow') {
+    text = `${handleOf(who)} started following you`;
+    act = iFollow(who) ? `<button class="btn sm" data-act="fol" data-id="${esc(who)}">Following</button>` : `<button class="btn sm primary" data-act="fol" data-id="${esc(who)}">Follow back</button>`;
+  } else {
+    text = `${handleOf(who)} wants to be friends`;
+    act = `<button class="btn sm primary" data-act="accept" data-id="${esc(who)}">Accept</button>`;
+  }
+  const open = n.p ? `data-act="lpost1" data-pid="${esc(n.p.id)}"` : `data-act="open" data-id="${esc(who)}"`;
+  return `<div class="nt-row${fresh}">${avs}<button class="nt-tx" ${open}>${text} <small>${ago(n.ts)}</small></button>${act}${thumb}</div>`;
+}
+function notifBody() {
+  const all = notifications();
+  if (!all.length) return emptyP('Nothing yet. When people like or comment on your pins, or follow you, it shows up here.');
+  const now = Date.now(), groups = [['New', n => n.ts > (notifBody.seen || 0)], ['Today', n => now - n.ts < DAY], ['This week', n => now - n.ts < WEEK], ['Earlier', () => true]];
+  const used = new Set();
+  return groups.map(([title, test]) => {
+    const rows = all.filter(n => !used.has(n) && test(n)); rows.forEach(n => used.add(n));
+    return rows.length ? `<h3 class="nt-sec">${title}</h3><div class="nt-list">${rows.map(notifRow).join('')}</div>` : '';
+  }).join('');
+}
+function renderAlerts() {
+  exHead.innerHTML = '<h2>Notifications</h2><p>Likes, comments and new followers</p>';
+  exBody.innerHTML = notifBody();
+}
+
+const EX_BTN = { search: '#btnSearch', trending: '#btnTrending', dm: '#btnDM', alerts: '#btnAlerts' };
+// conversations open out of the row you tapped, and shrink back into it
+function exSnapshot(z) { // a still copy of the panel as it looks now
+  const r = exEl.getBoundingClientRect(), g = exEl.cloneNode(true), top = exBody.scrollTop;
+  g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  g.classList.remove('ex-in', 'ex-out'); g.classList.add('ex-ghost'); g.setAttribute('aria-hidden', 'true');
+  Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto', zIndex: z });
+  document.body.append(g);
+  const gb = g.querySelector('.ex-body'); if (gb) gb.scrollTop = top;
+  return g;
+}
+function insetOf(el) { // clip-path inset that shows only el's box inside the panel
+  const e = exEl.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return `inset(${Math.max(0, r.top - e.top)}px ${Math.max(0, e.right - r.right)}px ${Math.max(0, e.bottom - r.bottom)}px ${Math.max(0, r.left - e.left)}px round 12px)`;
+}
+const EX_EASE = 'cubic-bezier(.2,.8,.2,1)', FULL = 'inset(0px 0px 0px 0px round 24px)';
+function openThreadFrom(row, id) {
+  if (calm() || exEl.hidden || !row || !Element.prototype.animate) return openExplore('dm', id);
+  const from = insetOf(row), under = exSnapshot(1119); // the list stays underneath while the chat opens over it
+  openExplore('dm', id);
+  under.animate([{ opacity: 1 }, { opacity: 0.4 }], { duration: 380, fill: 'forwards' });
+  exEl.animate([{ clipPath: from }, { clipPath: FULL }], { duration: 420, easing: EX_EASE }).onfinish = () => under.remove();
+  exBody.animate([{ transform: 'translateY(12px)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: EX_EASE });
+}
+function closeThreadToRow() {
+  const id = dmPeer;
+  if (calm() || exEl.hidden || !id || !Element.prototype.animate) return openExplore('dm');
+  const over = exSnapshot(1121); // the chat, shrinking back into its row
+  openExplore('dm');
+  const row = exBody.querySelector(`[data-act="dm"][data-id="${CSS.escape(id)}"]`);
+  const to = row ? insetOf(row) : 'inset(40% 10% 40% 10% round 12px)';
+  exBody.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 360 });
+  over.animate([{ clipPath: FULL, opacity: 1 }, { clipPath: to, opacity: 1, offset: 0.8 }, { clipPath: to, opacity: 0 }], { duration: 400, easing: EX_EASE, fill: 'forwards' }).onfinish = () => over.remove();
+}
+function openExplore(mode = 'search', peer = null) {
+  closePop(); closeSheet();
+  const was = exMode; exMode = mode;
+  for (const [m, sel] of Object.entries(EX_BTN)) $(sel).classList.toggle('on', m === mode);
+  $('#exFoot').hidden = true;
+  if (mode === 'search') { exHead.innerHTML = searchHead(); exBody.innerHTML = searchBody(''); }
+  else if (mode === 'dm') { dmPeer = peer; renderDM(); if (peer && matchMedia('(hover:hover)').matches) setTimeout(() => $('#dmIn').focus({ preventScroll: true }), was ? 0 : 250); }
+  else if (mode === 'alerts') {
+    notifBody.seen = S.notifSeen; renderAlerts();
+    S.notifSeen = Date.now(); save(); notifBadge();
+  }
+  else { exHead.innerHTML = '<h2>Trending</h2><p>What people are pinning in to right now</p>'; exBody.innerHTML = trendBody(); }
+  if (mode !== 'dm') exBody.scrollTop = 0;
+  if (!exEl.hidden && was && !exEl.classList.contains('ex-out')) return mode === 'search' && $('#exQ').focus();
+  exEl.hidden = false; exEl.classList.remove('ex-out');
+  // grow out of the button that opened it
+  const br = $(EX_BTN[mode]).getBoundingClientRect(), er = exEl.getBoundingClientRect();
+  exEl.style.transformOrigin = `${br.left + br.width / 2 - er.left}px ${br.top + br.height / 2 - er.top}px`;
+  exEl.classList.remove('ex-in'); void exEl.offsetWidth; exEl.classList.add('ex-in');
+  if (mode === 'search' && matchMedia('(hover:hover)').matches) setTimeout(() => $('#exQ') && $('#exQ').focus({ preventScroll: true }), 200);
+}
+function closeExplore(animate) {
+  if (exEl.hidden) return;
+  for (const sel of Object.values(EX_BTN)) $(sel).classList.remove('on');
+  exMode = null; dmPeer = null;
+  if (!animate || calm()) { exEl.hidden = true; return; }
+  exEl.classList.remove('ex-in'); exEl.classList.add('ex-out');
+  setTimeout(() => { if (exEl.classList.contains('ex-out')) { exEl.hidden = true; exEl.classList.remove('ex-out'); } }, 260);
+}
+exHead.addEventListener('input', e => { if (e.target.id === 'exQ') { exBody.innerHTML = searchBody(e.target.value); exBody.scrollTop = 0; } });
+exHead.addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); e.target.value = ''; exBody.innerHTML = searchBody(''); } });
+
+/* ---------- likes, comments and shares on every post ---------- */
+const hsh = (str, k = 0) => { let h = k * 7919 + 17; for (const c of str) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+const fmt = n => n >= 10000 ? Math.round(n / 1000) + 'K' : n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n);
+const likeCount = p => (p.userId === 'me' ? hsh(p.id) % 9 : 4 + hsh(p.id) % 240) + (S.likes[p.id] ? 1 : 0);
+const shareCount = p => (p.userId === 'me' ? 0 : hsh(p.id, 7) % 30) + S.shares.filter(x => x.pid === p.id).length;
+const CMT_TX = ['this is so fire 🔥', 'omg I need to go here', 'wait when was this??', 'take me with you', 'the view 😍', 'lowkey my favorite spot', 'ok this goes crazy', 'saving this', 'we need to go back', 'who took this 📸', 'obsessed', "next time I'm coming", 'stoppp this is beautiful', 'jealous fr'];
+function demoComments(p) {
+  const n = p.userId === 'me' ? hsh(p.id, 3) % 3 : hsh(p.id, 5) % 6, out = [];
+  const pool = S.users.filter(u => u.id !== p.userId && !isBlocked(u.id)), fr = S.friends.filter(f => f !== p.userId && !isBlocked(f));
+  if (!pool.length) return out;
+  for (let k = 0; k < n; k++) {
+    const u = fr.length && hsh(p.id, 9 + k) % 5 < 2 ? U(fr[hsh(p.id, 13 + k) % fr.length]) : pool[hsh(p.id, 11 + k) % pool.length];
+    let text = CMT_TX[hsh(p.id, 21 + k) % CMT_TX.length];
+    if (S.me && k === 0 && (isFriend(p.userId) || p.userId === 'me') && hsh(p.id, 31) % 3 === 0) text = `@${S.me.handle} ${['we have to go here', 'look 👀', 'this is so you', 'next weekend??'][hsh(p.id, 33) % 4]}`;
+    out.push({ id: `dc-${p.id}-${k}`, userId: u.id, text, ts: p.ts + (k + 1) * (8 + hsh(p.id, 41 + k) % 140) * 60000 });
+  }
+  return out.filter(c => c.ts < Date.now());
+}
+const commentsOf = p => [...demoComments(p), ...(S.comments[p.id] || [])].filter(c => !isBlocked(c.userId)).sort((a, b) => a.ts - b.ts);
+const IC = {
+  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7l-1.3-1.2C5.8 15 2.6 12.1 2.6 8.5 2.6 5.6 4.9 3.3 7.8 3.3c1.6 0 3.2.8 4.2 2 1-1.2 2.6-2 4.2-2 2.9 0 5.2 2.3 5.2 5.2 0 3.6-3.2 6.5-8.1 11l-1.3 1.2z"/></svg>',
+  cmt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 11.6a8.3 8.3 0 0 1-12.2 7.3L3.3 20.7l1.8-5.2A8.3 8.3 0 1 1 20.7 11.6z"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3L9.2 10.9M22 3l-7.2 18.4-3.4-8.2L3 9.8 22 3z"/></svg>',
+  archive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h17v4h-17zM5 8.5v11h14v-11M10 12.5h4"/></svg>',
+};
+function socialBar(p, cls = '') {
+  const liked = !!S.likes[p.id];
+  return `<div class="soc ${cls}" data-pid="${esc(p.id)}">
+    <button class="sb-like${liked ? ' on' : ''}" data-act="like" data-pid="${esc(p.id)}" aria-pressed="${liked}" aria-label="Like">${IC.heart}<span>${fmt(likeCount(p))}</span></button>
+    <button data-act="cmts" data-pid="${esc(p.id)}" aria-label="Comments">${IC.cmt}<span>${fmt(commentsOf(p).length)}</span></button>
+    <button data-act="share" data-pid="${esc(p.id)}" aria-label="Share">${IC.share}<span>${fmt(shareCount(p))}</span></button>
+    ${p.userId === 'me' && !cls ? `<button class="sb-arch" data-act="archive" data-pid="${esc(p.id)}" aria-label="Archive this post">${IC.archive}<span>Archive</span></button>` : ''}</div>`;
+}
+const postById = pid => S.posts.find(x => x.id === pid);
+function updateSocial(pid) {
+  const p = postById(pid); if (!p) return;
+  document.querySelectorAll(`.soc[data-pid="${CSS.escape(pid)}"]`).forEach(el => { el.outerHTML = socialBar(p, el.classList.contains('vert') ? 'vert' : ''); });
+  document.querySelectorAll(`.vp-more[data-pid="${CSS.escape(pid)}"]`).forEach(el => { el.textContent = `View all ${commentsOf(p).length} comments`; });
+}
+function toggleLike(pid, only) {
+  if (only && S.likes[pid]) return;
+  if (S.likes[pid]) delete S.likes[pid]; else S.likes[pid] = Date.now();
+  save(); updateSocial(pid);
+}
+const baseUrl = () => location.href.split('#')[0];
+async function shareUrl(url, title) {
+  if (navigator.share) { try { await navigator.share({ title, url }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); return true; } catch (e) { toast(url); return false; }
+}
+async function sharePost(pid) {
+  const p = postById(pid); if (!p) return;
+  if (await shareUrl(`${baseUrl()}#p-${p.id}`, `${p.place} on Pins`)) { S.shares.push({ pid, ts: Date.now() }); save(); updateSocial(pid); }
+}
+function heartBurst(el) {
+  const h = document.createElement('span'); h.className = 'burst'; h.innerHTML = IC.heart; el.appendChild(h);
+  setTimeout(() => h.remove(), 800);
+}
+// comments open in a sheet over whatever you're looking at
+const cmEl = $('#cmts'), cmBody = $('#cmBody');
+let cmPid = null;
+const whoIs = id => id === 'me' || isFriend(id);
+function renderComments() {
+  const p = postById(cmPid); if (!p) return;
+  const list = commentsOf(p);
+  cmBody.innerHTML = list.length ? list.map(c => { const u = U(c.userId), vis = whoIs(c.userId);
+    return `<div class="cm"><span class="cm-av">${avatar(vis ? u : null, 34)}</span><p><b>${vis ? '@' + esc(u.handle) : 'Private account'}</b> ${esc(c.text).replace(/(^|\s)(@[A-Za-z0-9._]+)/g, '$1<span class="cm-at">$2</span>')}<small>${dmTime(c.ts)}${vis && c.userId !== 'me' ? ` · <button class="link" data-act="creply" data-h="${esc(u.handle)}">Reply</button>` : ''}</small></p></div>`; }).join('')
+    : '<p class="ex-none">No comments yet. Start the conversation.</p>';
+  $('#cmAv').innerHTML = avatar(S.me, 32);
+  cmBody.scrollTop = cmBody.scrollHeight;
+}
+function openComments(pid) {
+  cmPid = pid; renderComments(); cmEl.hidden = false;
+  cmEl.classList.remove('cm-out'); void cmEl.offsetWidth; cmEl.classList.add('cm-in');
+  if (matchMedia('(hover:hover)').matches) setTimeout(() => $('#cmIn').focus({ preventScroll: true }), 220);
+}
+function closeComments() {
+  if (cmEl.hidden) return;
+  cmEl.classList.remove('cm-in'); cmEl.classList.add('cm-out'); const pid = cmPid; cmPid = null;
+  setTimeout(() => { if (!cmPid) cmEl.hidden = true; }, calm() ? 0 : 200);
+  updateSocial(pid);
+}
+$('#cmForm').addEventListener('submit', e => {
+  e.preventDefault(); const i = $('#cmIn'), t = i.value.trim(); if (!t || !cmPid || !S.me) return;
+  (S.comments[cmPid] = S.comments[cmPid] || []).push({ id: uid(), userId: 'me', text: t.slice(0, 400), ts: Date.now() });
+  if (!save()) return; i.value = ''; renderComments(); updateSocial(cmPid);
+});
+cmBody.addEventListener('click', e => { const b = e.target.closest('[data-act="creply"]'); if (b) { const i = $('#cmIn'); i.value = `@${b.dataset.h} `; i.focus(); } });
+$('#cmClose').onclick = closeComments;
+cmEl.addEventListener('click', e => { if (e.target === cmEl) closeComments(); });
+
+/* ---------- post viewer: one post full size, then the rest of that person's posts below ---------- */
+const viewer = $('#viewer'), viewerBody = $('#viewerBody');
+let viewList = [], viewTitle = '';
+let viewing = null; // { uid, pid }
+const CHEV = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+function bigPost(p) {
+  const u = U(p.userId), n = p.photos.length, hide = anon(p);
+  const when = hide ? (Date.now() - p.ts < WEEK ? 'this week' : 'a while ago') : new Date(p.ts).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const head = hide
+    ? `<span class="vp-who">${avatar(null, 36)}</span><span class="vp-id"><span class="vp-name anon">Private account</span>
+      <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span><time>${when === 'this week' ? 'This week' : 'Earlier'}</time>`
+    : `<button class="vp-who" data-act="vback" aria-label="Back to ${esc(nameOf(u))}'s profile">${avatar(u, 36)}</button><span class="vp-id"><button class="vp-name" data-act="vback">${esc(nameOf(u))}</button>
+      <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span><time>${ago(p.ts)}</time>`;
+  return `<article class="vpost" id="vp-${esc(p.id)}">
+    <header>${head}</header>
+    <div class="vp-media">${n
+      ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? `<span class="vp-count">1 / ${n}</span>
+        <button class="vp-nav prev" data-act="pprev" aria-label="Previous photo">${CHEV('M15 18l-6-6 6-6')}</button>
+        <button class="vp-nav next" data-act="pnext" aria-label="Next photo">${CHEV('M9 18l6-6-6-6')}</button>` : ''}`
+      : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}</div>
+    ${socialBar(p)}
+    ${p.caption ? `<p class="vp-cap">${hide ? '' : `<b>${esc(u.handle)}</b> `}${esc(p.caption)}</p>` : ''}
+    ${commentsOf(p).length ? `<button class="vp-more" data-act="cmts" data-pid="${esc(p.id)}">View all ${commentsOf(p).length} comments</button>` : ''}
+    <p class="vp-date">Pinned ${when}</p>
+    ${credits(p.photos)}
+  </article>`;
+}
+function credits(photos) {
+  const seen = [...new Set(photos)].map(x => PHOTO_CREDIT[x]).filter(Boolean);
+  return seen.length ? `<p class="vp-credit">${photos.some(isVid) ? 'Media' : 'Photo' + (seen.length > 1 ? 's' : '')}: ${seen.map(c => `<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.credit)}</a>${c.license ? ` · ${esc(c.license)}` : ''}`).join(', ')} · Wikimedia Commons</p>` : '';
+}
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// a copy of a photo that flies between the grid and the post window
+function flyPhoto(el, from, to, rFrom, rTo, ms) {
+  const g = document.createElement('div'); g.className = 'flyph';
+  const c = el.cloneNode(true); g.appendChild(c);
+  if (c.tagName === 'VIDEO') { c.currentTime = el.currentTime; c.play().catch(() => {}); }
+  const put = (r, rad) => Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: rad });
+  put(from, rFrom); document.body.appendChild(g); void g.offsetWidth;
+  g.style.transition = `left ${ms}ms var(--ease),top ${ms}ms var(--ease),width ${ms}ms var(--ease),height ${ms}ms var(--ease),border-radius ${ms}ms var(--ease)`;
+  put(to, rTo);
+  return new Promise(res => setTimeout(() => { res(); requestAnimationFrame(() => g.remove()); }, ms + 20));
+}
+function openViewer(pid, tile, mode) {
+  const p = S.posts.find(x => x.id === pid);
+  if (!p || (mode !== 'explore' && mode !== 'list' && !canSee(p.userId)) || viewer.dataset.busy) return;
+  viewing = { uid: p.userId, pid, mode };
+  const posts = mode === 'list' ? viewList : mode === 'explore' ? (exList.some(x => x.id === pid) ? exList : explorePosts()) : postsOf(p.userId);
+  $('#viewerTitle').innerHTML = mode === 'list' ? `<b>${esc(viewTitle)}</b><small>${posts.length} ${posts.length === 1 ? 'post' : 'posts'}</small>` : mode === 'explore' ? `<b>${exMode === 'trending' ? 'Trending' : 'Explore'}</b><small>${exMode === 'trending' ? 'Hot pins near you and worldwide' : 'Pins from around the world'}</small>` : `<b>${p.userId === 'me' ? 'Your pins' : `${esc(first(p.userId))}'s pins`}</b><small>${posts.length} ${posts.length === 1 ? 'post' : 'posts'}</small>`;
+  viewerBody.innerHTML = posts.map(bigPost).join('');
+  viewer.classList.remove('closing');
+  viewer.hidden = false;
+  const el = document.getElementById('vp-' + pid);
+  viewerBody.scrollTop = el ? el.offsetTop : 0;
+  $('#viewerBack').focus({ preventScroll: true });
+  viewer.dataset.at = '';
+  followPost(pid);
+  // the tapped photo widens out of its tile into the post
+  const src = tile && tile.querySelector('.ph'), dst = el && el.querySelector('.vp-media .ph');
+  if (!src || !dst || calm()) return;
+  viewer.dataset.busy = '1';
+  dst.style.visibility = 'hidden'; tile.style.visibility = 'hidden';
+  viewer.classList.add('opening');
+  flyPhoto(src, src.getBoundingClientRect(), dst.getBoundingClientRect(), '16px', '0px', 420).then(() => {
+    dst.style.visibility = ''; tile.style.visibility = '';
+    viewer.classList.remove('opening'); delete viewer.dataset.busy;
+  });
+}
+// posts opened from Trending, Search or a list: the map behind glides to where each one was pinned,
+// so closing the windows leaves you right there
+function followPost(pid) {
+  if (!viewing || (viewing.mode !== 'explore' && viewing.mode !== 'list')) return;
+  const p = postById(pid);
+  if (!p || p.lat == null || viewer.dataset.at === pid) return;
+  viewer.dataset.at = pid;
+  glideTo([p.lat, p.lng]);
+}
+viewerBody.addEventListener('scroll', () => {
+  clearTimeout(followPost.t);
+  followPost.t = setTimeout(() => {
+    if (!viewing) return;
+    const mid = viewerBody.getBoundingClientRect().top + viewerBody.clientHeight / 2;
+    const cur = [...viewerBody.querySelectorAll('.vpost')].find(a => a.getBoundingClientRect().bottom > mid);
+    if (cur) followPost(cur.id.slice(3));
+  }, 220);
+}, { passive: true });
+function closeViewer(animate) {
+  if (!viewing || viewer.dataset.busy === 'closing') return;
+  const done = () => { viewing = null; viewer.hidden = true; viewer.classList.remove('closing', 'opening'); viewerBody.innerHTML = ''; delete viewer.dataset.busy; };
+  if (!animate || calm()) return done();
+  viewer.dataset.busy = 'closing';
+  // the post on screen shrinks back down into its tile on the profile
+  const top = viewerBody.getBoundingClientRect().top;
+  const cur = [...viewerBody.querySelectorAll('.vpost')].find(a => a.getBoundingClientRect().bottom > top + 90);
+  const strip = cur && cur.querySelector('.vp-photos');
+  const src = strip ? strip.children[Math.round(strip.scrollLeft / strip.clientWidth)] : cur && cur.querySelector('.vp-media .ph');
+  const scope = viewing.mode === 'explore' ? (exEl.hidden ? null : exBody) : (popEl.hidden ? null : popBody);
+  const tile = cur && scope && scope.querySelector(`.tile[data-pid="${CSS.escape(cur.id.slice(3))}"]`);
+  viewer.classList.add('closing');
+  if (!src || !tile) return void setTimeout(done, 220);
+  tile.scrollIntoView({ block: 'nearest' });
+  const tph = tile.querySelector('.ph');
+  const from = src.getBoundingClientRect();
+  src.style.visibility = 'hidden'; tile.style.visibility = 'hidden';
+  flyPhoto(src, from, tph.getBoundingClientRect(), '0px', '16px', 380).then(() => { tile.style.visibility = ''; done(); });
+}
+function slidePhotos(btn, dir) {
+  const s = btn.closest('.vp-media').querySelector('.vp-photos');
+  s.scrollBy({ left: dir * s.clientWidth, behavior: 'smooth' });
+}
+// keep the "1 / 3" counter in step while swiping through a post's photos
+viewerBody.addEventListener('scroll', e => {
+  const s = e.target;
+  if (!s.classList || !s.classList.contains('vp-photos')) return;
+  const c = s.parentElement.querySelector('.vp-count');
+  if (c) c.textContent = `${Math.round(s.scrollLeft / s.clientWidth) + 1} / ${s.children.length}`;
+}, true);
+
+const popEl = $('#pop'), popBody = $('#popBody'), scrim = $('#scrim'), growBtn = $('#popGrow');
+const ICON_GROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+const ICON_SHRINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+let zooming = false, animating = false;
+
+// glide the map so what you tapped sits right in the middle of the screen
+function centerAt(ll, lift = 0) {
+  const size = map.getSize(), pt = map.latLngToContainerPoint(ll);
+  const dx = pt.x - size.x / 2, dy = pt.y - lift - size.y / 2;
+  if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+  if (calm()) return map.panBy([dx, dy], { animate: false });
+  if (Math.abs(dx) > size.x * 1.5 || Math.abs(dy) > size.y * 1.5) return map.flyTo(ll, map.getZoom(), { duration: 0.8 });
+  map.panBy([dx, dy], { duration: 0.55, easeLinearity: 0.2 });
+}
+function centerOn(id) {
+  const mk = markers.get(id); if (!mk) return;
+  const sh = pinShift.get(id) || [0, 0], ll = mk.getLatLng(), pt = map.latLngToContainerPoint(ll);
+  const head = pinHead(id);
+  centerAt(map.containerPointToLatLng([pt.x + sh[0], pt.y + sh[1]]), head.y);
+}
+function openPop(id, big = false) {
+  if (!U(id)) return;
+  closeExplore(); closePanel(); closeReels();
+  finishClose();
+  if (view && (view.v === 'compose' || innerWidth < 800)) closeSheet();
+  const same = pop && pop.id === id;
+  pop = { id, big: big || !markers.has(id), dirty: true };
+  drawPins(); renderPop();
+  if (!pop.big && S.me && canSee(id)) showPlaces(id); else if (placeMode !== id) hidePlaces();
+  popEl.hidden = false;
+  if (!same) centerOn(id);
+  placePop();
+  popBody.scrollTop = 0;
+  if (!same) { popEl.classList.remove('in'); void popEl.offsetWidth; popEl.classList.add('in'); }
+}
+let closing = null; // timer while the window shrinks back into its pin
+function finishClose() {
+  if (!closing) return;
+  clearTimeout(closing.t);
+  const id = closing.id; closing = null;
+  pop = null; popEl.hidden = true; scrim.hidden = true; scrim.classList.remove('out'); animating = false;
+  popEl.classList.remove('big', 'in', 'anim', 'closing', 'fading');
+  popEl.style.borderRadius = ''; popEl.style.transform = '';
+  drawPins();
+  // the pin gives a little bounce as it "catches" the window
+  const head = markers.get(id) && markers.get(id).getElement() && markers.get(id).getElement().querySelector('.cpin .cp-face');
+  if (head) { head.classList.add('catch'); setTimeout(() => head.classList.remove('catch'), 500); }
+}
+// animate: shrink the window down into the person's pin instead of just vanishing
+function closePop(animate) {
+  if (!pop) return;
+  hidePlaces(animate !== false);
+  closeViewer();
+  if (closing) return finishClose();
+  if (!animate || popEl.hidden) {
+    pop = null; popEl.hidden = true; scrim.hidden = true; popEl.classList.remove('big', 'in');
+    return drawPins();
+  }
+  clearTimeout(placePop.t);
+  closing = { id: pop.id };
+  const mk = markers.get(pop.id), W = innerWidth, H = innerHeight;
+  let target = null;
+  if (mk) {
+    const pt = map.latLngToContainerPoint(mk.getLatLng()), sh = pinShift.get(pop.id) || [0, 0], ph = pinHead(pop.id);
+    const x = pt.x + sh[0], y = pt.y + sh[1] - ph.y, d = Math.max(ph.size, 10);
+    if (x > 0 && x < W && y > 0 && y < H) target = { x: x - d / 2, y: y - d / 2, d };
+  }
+  popEl.classList.remove('in');
+  if (scrim && !scrim.hidden) scrim.classList.add('out');
+  if (target) {
+    // scale the whole window (contents and all) down onto the pin's head
+    animating = true;
+    const r = popEl.getBoundingClientRect(), sc = Math.max(target.d / r.width, 0.02);
+    const cx = target.x + target.d / 2, cy = target.y + target.d / 2;
+    popEl.style.transformOrigin = '0 0';
+    popEl.classList.add('closing'); void popEl.offsetWidth;
+    popEl.style.transform = `translate(${cx - r.x - r.width * sc / 2}px, ${cy - r.y - r.height * sc / 2}px) scale(${sc})`;
+    closing.t = setTimeout(finishClose, 450);
+  } else { // no pin on screen to shrink into: just fade away
+    popEl.classList.add('fading');
+    closing.t = setTimeout(finishClose, 220);
+  }
+}
+function renderPop() {
+  if (!pop) return;
+  if (!U(pop.id)) return closePop();
+  popBody.innerHTML = pop.big ? profileFull(pop.id) : profileCard(pop.id);
+  popEl.classList.toggle('big', pop.big);
+  popEl.setAttribute('aria-label', `${nameOf(U(pop.id))}'s profile`);
+  scrim.hidden = !pop.big;
+  growBtn.innerHTML = pop.big ? ICON_SHRINK : ICON_GROW;
+  growBtn.setAttribute('aria-label', pop.big ? 'Shrink back to the pin' : 'Widen');
+  growBtn.hidden = pop.big ? !markers.has(pop.id) : !canSee(pop.id); // a private account has nothing more to open
+  pop.dirty = true;
+}
+function setPopBig(big) {
+  if (!pop || pop.big === big) return;
+  if (big && !S.me && pop.id !== 'me') return toast('Create an account to see profiles.');
+  if (!big && !markers.has(pop.id)) return closePop();
+  popEl.classList.remove('in');
+  pop.big = big; renderPop();
+  placePop(true);
+  popBody.scrollTop = 0;
+}
+// card height at a given width, measured with no transition running
+function measure(w) {
+  const s = popEl.style, ow = s.width, oh = s.height;
+  s.width = w + 'px'; s.height = 'auto';
+  const h = popEl.offsetHeight;
+  s.width = ow; s.height = oh;
+  return h;
+}
+function popBox() {
+  const W = innerWidth, H = innerHeight, m = W < 600 ? 8 : 16;
+  if (pop.big) { // keep clear of the notch and home bar when running as a phone app
+    const cs = getComputedStyle(document.documentElement), top = parseFloat(cs.getPropertyValue('--sat')) || 0, bot = parseFloat(cs.getPropertyValue('--sab')) || 0;
+    if (W < 600) { // phones: the same window as Messages, Search and Trending, with the side bar showing
+      const right = 80 + (parseFloat(getComputedStyle($('.dock')).getPropertyValue('--sar')) || 0);
+      return { x: 8, y: 8 + top, w: W - 8 - right, h: H - 16 - top - bot, side: '' };
+    }
+    const side = 96; // leave the side bar uncovered
+    const w = Math.min(1240, W - 2 * side), h = H - 2 * m;
+    return { x: (W - w) / 2, y: (H - h) / 2, w, h, side: '' };
+  }
+  const mk = markers.get(pop.id); if (!mk) return null;
+  const pt = map.latLngToContainerPoint(mk.getLatLng()), sh = pinShift.get(pop.id) || [0, 0];
+  pt.x += sh[0]; pt.y += sh[1];
+  const w = Math.min(310, W - 2 * m);
+  if (pop.dirty || pop.mw !== w) { pop.mh = measure(w); pop.mw = w; pop.dirty = false; }
+  const h = Math.min(pop.mh, H - 2 * m);
+  const ph = pinHead(pop.id), hx = pt.x, hy = pt.y - ph.y, gap = Math.max(50, ph.size / 2 + 22); // hx/hy: middle of the pin's head
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  let side, x, y;
+  if (hx + gap + w <= W - m) side = 'right';
+  else if (hx - gap - w >= m) side = 'left';
+  else if (pt.y - ph.top - h >= m) side = 'above';
+  else side = 'below';
+  if (side === 'right' || side === 'left') { x = side === 'right' ? hx + gap : hx - gap - w; y = clamp(hy - h / 2, m, H - m - h); }
+  else { x = clamp(hx - w / 2, m, W - m - w); y = side === 'above' ? pt.y - ph.top - h : pt.y + 14; }
+  return { x, y, w, h, side, ax: clamp(hx - x, 24, w - 24), ay: clamp(hy - y, 24, h - 24), off: pt.x < -10 || pt.x > W + 10 || pt.y < -10 || pt.y > H + 50 };
+}
+function placePop(animate) {
+  if (!pop || popEl.hidden || closing || (animating && !animate)) return;
+  const b = popBox(); if (!b) return;
+  if (animate) {
+    animating = true; popEl.classList.add('anim'); void popEl.offsetWidth;
+    clearTimeout(placePop.t); placePop.t = setTimeout(() => { animating = false; popEl.classList.remove('anim'); placePop(); }, 420);
+  }
+  const s = popEl.style;
+  s.left = b.x + 'px'; s.top = b.y + 'px'; s.width = b.w + 'px'; s.height = b.h + 'px';
+  popEl.dataset.side = b.side;
+  if (b.side) {
+    s.setProperty('--ax', b.ax + 'px'); s.setProperty('--ay', b.ay + 'px');
+    s.transformOrigin = { right: `0 ${b.ay}px`, left: `100% ${b.ay}px`, above: `${b.ax}px 100%`, below: `${b.ax}px 0` }[b.side];
+  } else s.transformOrigin = '50% 50%';
+  popEl.classList.toggle('off', !!(zooming || b.off));
+}
+
+/* ---------- panels that grow out of what you tapped ---------- */
+const pnEl = $('#panel'), pnBody = $('#pnBody');
+let pnStack = [], pnList = [];
+function qrCanvas(text, label) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), px = 10, pad = 3 * px, size = n * px + pad * 2, foot = label ? 54 : 0;
+  const c = document.createElement('canvas'); c.width = size; c.height = size + foot; const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#0c0d0f';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) {
+    x.beginPath(); if (x.roundRect) x.roundRect(pad + k * px + .5, pad + r * px + .5, px - 1, px - 1, 2.5); else x.rect(pad + k * px, pad + r * px, px, px); x.fill();
+  }
+  if (label) { x.fillStyle = '#e5383b'; x.font = '600 26px Manrope, sans-serif'; x.textAlign = 'center'; x.fillText(label, size / 2, size + 30); }
+  return c;
+}
+const placeRows = posts => {
+  const g = new Map();
+  for (const p of posts) { const k = p.place.trim().toLowerCase(); const c = g.get(k) || { key: k, name: p.place.trim(), n: 0, last: p, lat: p.lat, lng: p.lng }; c.n++; if (p.ts > c.last.ts) c.last = p; g.set(k, c); }
+  return [...g.values()].sort((a, b) => b.last.ts - a.last.ts);
+};
+const tileList = (list, title) => { pnList = list; viewTitle = title;
+  return list.length ? `<div class="ex-grid plain pn-grid">${list.map(p => `<button class="tile" data-act="lpost" data-pid="${esc(p.id)}">${photo(p.photos[0]) || `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}${vidBadge(p)}<span class="tile-tx"><b>📍 ${esc(p.place)}</b><small>${when(p)}</small></span></button>`).join('')}</div>` : ''; };
+const emptyP = t => `<p class="ex-none">${t}</p>`;
+const SET_IC = {
+  archive: IC.archive, activity: '<svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>', comments: IC.cmt, shares: IC.share,
+  mentions: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>',
+  replies: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/></svg>',
+  blocked: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  delete: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  signout: '<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>',
+};
+const myComments = () => S.posts.flatMap(p => (S.comments[p.id] || []).map(c => ({ c, p }))).sort((a, b) => b.c.ts - a.c.ts);
+const myMentions = () => !S.me ? [] : S.posts.filter(p => shown(p) && (p.userId === 'me' || isFriend(p.userId))).flatMap(p => commentsOf(p).filter(c => c.userId !== 'me' && c.text.includes('@' + S.me.handle)).map(c => ({ c, p }))).sort((a, b) => b.c.ts - a.c.ts);
+const storyReplies = () => Object.entries(S.dms).flatMap(([id, ms]) => ms.filter(m => m.from === 'me' && m.text.startsWith('Replied to your story')).map(m => ({ id, m }))).filter(o => U(o.id)).sort((a, b) => b.m.ts - a.m.ts);
+const thumbRow = (p, main, sub, act = `data-act="lpost1" data-pid="${esc(p.id)}"`) => `<button class="ex-row" ${act}>${mini(p.photos[0])}<span><b>${main}</b><small>${sub}</small></span></button>`;
+const personRow = (f, act) => `<div class="nt-row"><button class="nt-tx pr-row" data-act="open" data-id="${esc(f)}">${ringAv(f, 44)}<span><b>@${esc(U(f).handle)}</b><small>${esc(nameOf(U(f)))}</small></span></button>${act}</div>`;
+const PANELS = {
+  places(id) {
+    const rows = placeRows(postsOf(id));
+    return { title: id === 'me' ? 'Your places' : `${esc(first(id))}'s places`, html: rows.length ? `<div class="ex-list">${rows.map(c => `<button class="ex-row" data-act="pnplace" data-key="${esc(c.key)}" data-lat="${c.lat}" data-lng="${c.lng}">${mini(c.last.photos[0])}<span><b>${esc(c.name)}</b><small>${c.n} ${c.n === 1 ? 'pin' : 'pins'} · last ${ago(c.last.ts)}</small></span></button>`).join('')}</div>` : emptyP('No places yet.') };
+  },
+  followers() {
+    const ids = followersOf('me');
+    return { title: `${ids.length} ${ids.length === 1 ? 'follower' : 'followers'}`, html: ids.length ? `<div class="ex-list">${ids.map(f => personRow(f, isFriend(f) ? '' : iFollow(f) ? `<button class="btn sm" data-act="fol" data-id="${esc(f)}">Following</button>` : `<button class="btn sm primary" data-act="fol" data-id="${esc(f)}">Follow back</button>`)).join('')}</div>` : emptyP('No followers yet.') };
+  },
+  following() {
+    const ids = followingOf('me');
+    return { title: `Following ${ids.length}`, html: ids.length ? `<div class="ex-list">${ids.map(f => personRow(f, isFriend(f) ? '<span class="muted nt-tag">Friend</span>' : `<button class="btn sm" data-act="fol" data-id="${esc(f)}">Following</button>`)).join('')}</div>` : emptyP("You're not following anyone yet.") };
+  },
+  friends() {
+    return { title: `${S.friends.length} ${S.friends.length === 1 ? 'friend' : 'friends'}`, html: S.friends.length ? `<div class="ex-list">${S.friends.map(f => `<button class="ex-row" data-act="open" data-id="${esc(f)}">${ringAv(f, 44)}<span><b>@${esc(U(f).handle)}</b><small>${esc(nameOf(U(f)))}${showsLive(f) ? ' · <span class="livetag">● Live</span>' : ''}</small></span></button>`).join('')}</div>` : emptyP('No friends yet. Tap a pin on the map to send a request.') };
+  },
+  share() {
+    const u = S.me;
+    return { title: 'Share profile', html: `<div class="qr-card"><div class="qr-box" id="qrBox"></div><b>@${esc(u.handle)}</b><span>${esc(nameOf(u))}</span></div>
+      <div class="qr-acts"><button data-act="qrcopy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>Copy link</button>
+        <button data-act="qrsave"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download</button>
+        <button data-act="qrshare">${IC.share}Share profile</button></div>
+      <p class="muted qr-note">Only friends you accept can see your pins. Anyone else who opens your link sees a private profile.</p>` };
+  },
+  settings() {
+    const row = (k, label, sub) => `<button class="set-row" data-act="pnopen" data-v="${k}"><i>${SET_IC[k]}</i><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>`;
+    const arch = S.posts.filter(p => p.userId === 'me' && p.archived).length, liked = Object.keys(S.likes).length;
+    return { title: 'Settings and activity', html: `<h3 class="ex-h">Your activity</h3>
+      ${row('activity', 'Your activity', `${liked} ${liked === 1 ? 'like' : 'likes'} · ${myComments().length} comments · ${S.shares.length} shares`)}
+      ${row('archive', 'Archive', arch ? `${arch} archived ${arch === 1 ? 'pin' : 'pins'}` : 'Pins you hide from your profile')}
+      ${row('comments', 'Comments', 'Everything you’ve commented')}${row('shares', 'Shares', 'Posts you’ve sent or shared')}
+      ${row('mentions', 'Mentions', 'Comments that tag you')}${row('replies', 'Messages and story replies', 'Replies you’ve sent to stories')}
+      <h3 class="ex-h">Privacy</h3>
+      <div class="set-row static"><i>${SET_IC.lock}</i><span><b>Private account</b><small>Always on. Only friends see your pins, posts, stories and location.</small></span></div>
+      ${row('blocked', 'Blocked', `${S.blocked.length} ${S.blocked.length === 1 ? 'account' : 'accounts'}`)}
+      <h3 class="ex-h">Account</h3>
+      <button class="set-row" data-act="signout"><i>${SET_IC.signout}</i><span><b>Sign out</b><small>@${esc(S.me.handle)} stays saved on this device</small></span></button>
+      ${row('delete', '<span class="danger-tx">Delete account</span>', 'Permanently remove your profile and everything you’ve posted')}` };
+  },
+  delete() {
+    const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+    const pins = S.posts.filter(p => p.userId === 'me').length, chats = Object.keys(S.dms).length;
+    return { title: 'Delete account', html: `<div class="del-acct">
+      <i class="del-ic">${SET_IC.delete}</i>
+      <p>Deleting <b>@${esc(S.me.handle)}</b> removes everything from this browser:</p>
+      <ul>
+        <li>Your profile, photo and links</li>
+        <li>${n(pins, 'pin', 'pins')} and their photos and captions</li>
+        <li>${n(S.friends.length, 'friend', 'friends')} and any pending requests</li>
+        <li>${n(chats, 'conversation', 'conversations')}, your comments, likes and shares</li>
+      </ul>
+      <p class="muted">This can't be undone. You can make a new account afterwards.</p>
+      <button class="btn big danger" data-act="delacct">Delete account</button>
+    </div>` };
+  },
+  archive() {
+    const list = S.posts.filter(p => p.userId === 'me' && p.archived).sort((a, b) => b.ts - a.ts);
+    return { title: 'Archive', html: list.length ? `<p class="muted pn-sub">Only you can see these. Restore one to put it back on your profile and map.</p><div class="ex-list">${list.map(p => `<div class="ex-row arch-row">${mini(p.photos[0])}<span><b>📍 ${esc(p.place)}</b><small>${ago(p.ts)}${p.caption ? ' · ' + esc(p.caption) : ''}</small></span><button class="btn" data-act="unarchive" data-pid="${esc(p.id)}">Restore</button></div>`).join('')}</div>` : emptyP('Nothing archived. Open one of your posts and tap Archive to hide it from your profile.') };
+  },
+  activity() {
+    const liked = Object.entries(S.likes).sort((a, b) => b[1] - a[1]).map(([pid]) => postById(pid)).filter(p => p && shown(p));
+    return { title: 'Your activity', html: `<div class="act-sum"><span><b>${liked.length}</b>Likes</span><span><b>${myComments().length}</b>Comments</span><span><b>${S.shares.length}</b>Shares</span></div><h3 class="ex-h">Posts you've liked</h3>${tileList(liked, 'Liked') || emptyP('Double-tap a post or reel to like it.')}` };
+  },
+  comments() {
+    const l = myComments();
+    return { title: 'Comments', html: l.length ? `<div class="ex-list">${l.map(({ c, p }) => thumbRow(p, esc(c.text), `📍 ${esc(p.place)} · ${dmTime(c.ts)}`, `data-act="pncmts" data-pid="${esc(p.id)}"`)).join('')}</div>` : emptyP("You haven't commented on anything yet.") };
+  },
+  shares() {
+    const l = [...S.shares].sort((a, b) => b.ts - a.ts).map(x => ({ x, p: postById(x.pid) })).filter(o => o.p && shown(o.p));
+    return { title: 'Shares', html: l.length ? `<div class="ex-list">${l.map(({ x, p }) => thumbRow(p, `📍 ${esc(p.place)}`, `Shared ${dmTime(x.ts)} ago`)).join('')}</div>` : emptyP("You haven't shared any posts yet.") };
+  },
+  mentions() {
+    const l = myMentions();
+    return { title: 'Mentions', html: l.length ? `<div class="ex-list">${l.map(({ c, p }) => thumbRow(p, `@${esc(U(c.userId).handle)} mentioned you`, `${esc(c.text)} · ${dmTime(c.ts)}`, `data-act="pncmts" data-pid="${esc(p.id)}"`)).join('')}</div>` : emptyP('No mentions yet.') };
+  },
+  replies() {
+    const l = storyReplies();
+    return { title: 'Messages and story replies', html: `${l.length ? `<div class="ex-list">${l.map(({ id, m }) => `<button class="ex-row" data-act="dm" data-id="${esc(id)}">${avatar(U(id), 44)}<span><b>To @${esc(U(id).handle)}</b><small>${esc(m.text.replace('Replied to your story: ', ''))} · ${dmTime(m.ts)}</small></span></button>`).join('')}</div>` : emptyP('Replies you send to stories show up here.')}
+      <p class="muted pn-sub">Only friends can message you or reply to your stories.</p>` };
+  },
+  blocked() {
+    const l = S.blocked.filter(U);
+    return { title: 'Blocked', html: l.length ? `<p class="muted pn-sub">They can't see you, and you won't see their pins, posts, stories, comments or messages.</p><div class="ex-list">${l.map(id => `<div class="ex-row">${avatar(U(id), 44)}<span><b>@${esc(U(id).handle)}</b><small>${esc(nameOf(U(id)))}</small></span><button class="btn" data-act="unblock" data-id="${esc(id)}">Unblock</button></div>`).join('')}</div>` : emptyP("You haven't blocked anyone.") };
+  },
+};
+// "Are you sure?" window: text is HTML, so escape anything that came from the user
+function confirmBox({ title = 'Are you sure?', text, yes, danger = false, onYes }) {
+  if ($('.cf')) return;
+  const back = document.activeElement;
+  const el = document.createElement('div');
+  el.className = 'cf';
+  el.innerHTML = `<div class="cf-win" role="alertdialog" aria-modal="true" aria-labelledby="cfT" aria-describedby="cfD">
+    <h2 id="cfT">${title}</h2>
+    <p id="cfD">${text}</p>
+    <div class="cf-acts"><button class="btn" data-cf="no">Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-cf="yes">${yes}</button></div>
+  </div>`;
+  const close = () => { el.remove(); back && back.focus && back.focus(); };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-cf]');
+    if (e.target === el || (b && b.dataset.cf === 'no')) return close();
+    if (b && b.dataset.cf === 'yes') { close(); onYes(); }
+  });
+  el.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') close();
+    if (e.key === 'Tab') { // keep focus inside the window
+      const bs = [...el.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+      e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+    }
+  });
+  document.body.append(el);
+  el.querySelector('[data-cf="no"]').focus();
+}
+function confirmDeleteAccount() {
+  if (S.me) confirmBox({ text: `Your account <b>@${esc(S.me.handle)}</b> and all of your pins, friends and messages will be deleted for good.`, yes: 'Delete', danger: true, onYes: deleteAccount });
+}
+function closeFriendMenus() {
+  document.querySelectorAll('.fr-drop').forEach(d => { d.hidden = true; d.previousElementSibling && d.previousElementSibling.setAttribute('aria-expanded', 'false'); });
+}
+document.addEventListener('click', e => { if (!e.target.closest('.fr-menu')) closeFriendMenus(); });
+function confirmUnfriend(id) {
+  const u = U(id); if (!u || !isFriend(id)) return;
+  confirmBox({ title: `Unfriend @${esc(u.handle)}?`, text: "You'll stop seeing each other's pins, posts, stories and live location. To be friends again, you'll have to send a new request.", yes: 'Unfriend', danger: true, onYes: () => {
+    S.friends = S.friends.filter(x => x !== id); S.outgoing = S.outgoing.filter(x => x !== id);
+    if (following === id) following = null;
+    refresh(); toast(`You unfriended @${u.handle}.`);
+  } });
+}
+function confirmSignOut() {
+  if (S.me) confirmBox({ title: 'Sign out?', text: `You'll leave <b>@${esc(S.me.handle)}</b>. Everything stays saved on this device, and you can sign back in from the start screen.`, yes: 'Sign out', onYes: signOut });
+}
+// a message to show once after the page reloads
+const flashNext = msg => { try { sessionStorage.setItem('pins-flash', msg); } catch (e) {} };
+function deleteAccount() {
+  stopWatch();
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  flashNext('Your account was deleted. You can make a new one any time.');
+  location.reload();
+}
+
+/* ---------- signing out and back in ----------
+   Prototype only: accounts are kept in this browser, keyed by handle, with no password.
+   Signing out parks your whole app state there; signing in puts it back. */
+const ACCTS = 'pins.accounts';
+const savedAccounts = () => { try { return JSON.parse(localStorage.getItem(ACCTS)) || {}; } catch (e) { return {}; } };
+function signOut() {
+  stopWatch();
+  const a = savedAccounts(), h = S.me.handle.toLowerCase();
+  a[h] = S;
+  try { localStorage.setItem(ACCTS, JSON.stringify(a)); }
+  catch (e) { $('.cf') && $('.cf').remove(); return toast("This device is out of space, so your account couldn't be saved. You're still signed in."); }
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  flashNext(`Signed out of @${S.me.handle}. Sign in any time from this screen.`);
+  location.reload();
+}
+function signIn(handle) {
+  const a = savedAccounts(), h = handle.trim().replace(/^@/, '').toLowerCase(), st = a[h];
+  if (!st) return false;
+  delete a[h];
+  try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.setItem(ACCTS, JSON.stringify(a)); }
+  catch (e) { toast("Couldn't sign in: this device is out of space."); return true; }
+  flashNext(`Welcome back, @${st.me.handle}.`);
+  try { sessionStorage.setItem('pins-expand', '1'); } catch (e) {}
+  location.reload();
+  return true;
+}
+function renderPanel() {
+  const top = pnStack.at(-1); if (!top) return;
+  const { title, html } = PANELS[top.v](top.arg);
+  $('#pnTitle').innerHTML = title; pnBody.innerHTML = html; pnBody.scrollTop = 0;
+  $('#pnBack').hidden = pnStack.length < 2;
+  if (top.v === 'share') $('#qrBox').appendChild(qrCanvas(`${baseUrl()}#@${S.me.handle}`));
+}
+function openPanel(v, arg, from) {
+  pnStack = [{ v, arg }]; renderPanel();
+  pnEl.hidden = false; pnEl.classList.remove('pn-out', 'pn-in');
+  const win = pnEl.querySelector('.pn-win'), r = from && from.getBoundingClientRect(), w = win.getBoundingClientRect();
+  if (r && r.width && !calm()) {
+    const s = Math.max(.08, r.width / w.width), dx = r.left + r.width / 2 - (w.left + w.width / 2), dy = r.top + r.height / 2 - (w.top + w.height / 2);
+    pnEl.animate([{ backgroundColor: 'rgba(0,0,0,0)' }, { backgroundColor: 'rgba(0,0,0,.55)' }], { duration: 320 });
+    win.animate([{ transform: `translate(${dx}px,${dy}px) scale(${s})`, opacity: .4 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  } else { void pnEl.offsetWidth; pnEl.classList.add('pn-in'); }
+}
+const pushPanel = (v, arg) => { pnStack.push({ v, arg }); renderPanel(); };
+function closePanel(animate) {
+  if (pnEl.hidden) return;
+  pnStack = [];
+  if (!animate || calm()) { pnEl.hidden = true; return; }
+  pnEl.classList.remove('pn-in'); pnEl.classList.add('pn-out');
+  setTimeout(() => { if (!pnStack.length) { pnEl.hidden = true; pnEl.classList.remove('pn-out'); } }, 200);
+}
+$('#pnClose').onclick = () => closePanel(true);
+$('#pnBack').onclick = () => { pnStack.pop(); renderPanel(); };
+pnEl.addEventListener('click', e => { if (e.target === pnEl) closePanel(true); });
+pnBody.addEventListener('click', onAct);
+function blockUser(id) {
+  if (!U(id) || id === 'me' || isBlocked(id)) return;
+  S.blocked.push(id);
+  S.friends = S.friends.filter(x => x !== id); S.incoming = S.incoming.filter(x => x !== id); S.outgoing = S.outgoing.filter(x => x !== id);
+  if (following === id) following = null;
+  closePop(); toast(`Blocked @${U(id).handle}. You can unblock them in Settings.`); refresh();
+}
+
+/* ---------- reels: a full-screen feed you swipe through forever ---------- */
+const rlEl = $('#reels'), rlFeed = $('#rlFeed');
+let rlPool = [], rlN = 0;
+function reelPool() {
+  const ok = p => shown(p) && p.userId !== 'me' && p.photos.length && isPic(p.photos.find(isVid) || p.photos[0]);
+  const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const vids = mix(S.posts.filter(p => ok(p) && p.photos.some(isVid))), pics = mix(S.posts.filter(p => ok(p) && !p.photos.some(isVid)));
+  const out = []; while (vids.length || pics.length) { out.push(...vids.splice(0, 2)); out.push(...pics.splice(0, 1)); }
+  return out;
+}
+function reelItem(p, k) {
+  const src = p.photos.find(isVid) || p.photos[0], vid = isVid(src), u = U(p.userId), hide = anon(p);
+  return `<article class="reel" data-pid="${esc(p.id)}" data-k="${k}">
+    <div class="rl-media">${vid ? `<video src="${esc(src)}" loop muted playsinline preload="metadata"></video>` : `<img class="kb" src="${esc(src)}" alt="">`}</div>
+    <div class="rl-info">${hide ? `<span class="rl-who">${avatar(null, 34)}<b>Private account</b></span>` : `<button class="rl-who" data-act="open" data-id="${esc(p.userId)}">${avatar(u, 34)}<b>@${esc(u.handle)}</b></button>`}
+      ${p.caption ? `<p>${esc(p.caption)}</p>` : ''}
+      <button class="rl-place" data-act="rfly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)} · ${when(p)}</button></div>
+    ${socialBar(p, 'vert')}</article>`;
+}
+const rlObs = new IntersectionObserver(es => es.forEach(e => {
+  const v = e.target.querySelector('video'); e.target.classList.toggle('on', e.isIntersecting);
+  if (v) { if (e.isIntersecting) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); }
+  if (e.isIntersecting && +e.target.dataset.k >= rlN - 3) rlMore();
+}), { root: rlFeed, threshold: 0.6 });
+function rlMore() {
+  let h = '';
+  for (let i = 0; i < 6; i++) { if (!rlPool.length) rlPool = reelPool(); if (!rlPool.length) break; h += reelItem(rlPool.shift(), rlN++); }
+  rlFeed.insertAdjacentHTML('beforeend', h);
+  rlFeed.querySelectorAll('.reel:not([data-o])').forEach(el => { el.dataset.o = 1; rlObs.observe(el); });
+  // keep the page light: drop reels far above you
+  const all = rlFeed.querySelectorAll('.reel');
+  if (all.length > 36) { let cut = 0; for (const el of [...all].slice(0, 12)) { cut += el.offsetHeight; rlObs.unobserve(el); el.remove(); } rlFeed.scrollTop -= cut; }
+}
+/* Reels open as a window showing one reel at a time; swipe up for the next. Tap the reel and it grows to
+   full screen, where you keep swiping; swipe left to right there to shrink back to the window, and swipe
+   the window left to right to tuck it back into the Reels button. */
+const rwEl = $('#rlWin'), rwGrid = $('#rwGrid');
+let rwPool = [], rwN = 0;
+const rwObs = new IntersectionObserver(es => es.forEach(e => {
+  const v = e.target.querySelector('video');
+  e.target.classList.toggle('on', e.isIntersecting);
+  if (v) { if (e.isIntersecting && rlEl.hidden) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); }
+  if (e.isIntersecting && +e.target.dataset.k >= rwN - 3) rwMore();
+}), { root: rwGrid, threshold: 0.6 });
+function rwTile(p, k) {
+  const src = p.photos.find(isVid) || p.photos[0], u = U(p.userId), hide = anon(p);
+  return `<button class="rw-tile" data-act="rwopen" data-pid="${esc(p.id)}" data-k="${k}" aria-label="Watch reel at ${esc(p.place)} full screen">${isVid(src) ? `<video src="${esc(src)}" muted loop playsinline preload="metadata"></video>` : `<img class="kb" src="${esc(src)}" alt="" loading="lazy">`}<span class="rw-cap"><b>${hide ? 'Private user' : '@' + esc(u.handle)}</b>${p.caption ? `<span>${esc(p.caption)}</span>` : ''}<small>📍 ${esc(p.place)} · ${when(p)}</small></span></button>`;
+}
+function rwMore() {
+  let h = '';
+  for (let i = 0; i < 6; i++) { if (!rwPool.length) rwPool = reelPool(); if (!rwPool.length) break; h += rwTile(rwPool.shift(), rwN++); }
+  rwGrid.insertAdjacentHTML('beforeend', h);
+  rwGrid.querySelectorAll('.rw-tile:not([data-o])').forEach(el => { el.dataset.o = 1; rwObs.observe(el); });
+}
+function rwPlayVisible() {
+  const g = rwGrid.getBoundingClientRect();
+  rwGrid.querySelectorAll('video').forEach(v => { const r = v.getBoundingClientRect(); if (r.bottom > g.top && r.top < g.bottom) v.play().catch(() => {}); });
+}
+const rectInset = (r, round) => `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px round ${round}px)`;
+const NO_CLIP = 'inset(0px 0px 0px 0px round 0px)', RL_EASE = 'cubic-bezier(.2,.8,.2,1)';
+function openReels() {
+  closePop(); closeExplore(); closePanel(); closeSheet();
+  rwGrid.innerHTML = ''; rwPool = reelPool(); rwN = 0; rwMore(); rwGrid.scrollTop = 0;
+  rwEl.hidden = false; rwEl.style.transform = ''; $('#btnReels').classList.add('on');
+  // grow out of the Reels button, like the other windows
+  const br = $('#btnReels').getBoundingClientRect(), er = rwEl.getBoundingClientRect();
+  rwEl.style.transformOrigin = `${br.left + br.width / 2 - er.left}px ${br.top + br.height / 2 - er.top}px`;
+  rwEl.classList.remove('ex-in', 'ex-out'); void rwEl.offsetWidth; rwEl.classList.add('ex-in');
+}
+function openReelFull(pid, from) { // the tile you tapped opens out to full screen
+  const p = postById(pid); if (!p) return;
+  rwGrid.querySelectorAll('video').forEach(v => v.pause());
+  const after = [...rwGrid.querySelectorAll('.rw-tile')].map(t => t.dataset.pid).slice([...rwGrid.querySelectorAll('.rw-tile')].findIndex(t => t.dataset.pid === pid) + 1).map(postById).filter(Boolean);
+  rlFeed.innerHTML = ''; rlPool = [p, ...after, ...rwPool]; rlN = 0; rlMore();
+  rlEl.classList.remove('rl-in', 'rl-out'); rlEl.style.transform = ''; rlEl.hidden = false; rlFeed.scrollTop = 0;
+  if (calm() || !from) return;
+  // the full-screen reel starts exactly over the reel in the window, then grows to fill the screen
+  const f = reelFlip(from); if (!f) return;
+  from.style.visibility = 'hidden';
+  rlEl.style.transformOrigin = f.origin;
+  const a = rlEl.animate([{ transform: f.transform, clipPath: f.clip }, { transform: 'none', clipPath: NO_CLIP }], { duration: 560, easing: FLUID });
+  const top = rlEl.querySelector('.rl-top'), info = rlFeed.querySelector('.rl-info');
+  if (top) top.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: 560 });
+  if (info) info.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 560 });
+  a.finished.then(() => { from.style.visibility = ''; rlEl.style.transformOrigin = ''; }, () => { from.style.visibility = ''; });
+}
+// iOS-like ease: quick start, long soft landing
+const FLUID = 'cubic-bezier(.32,.72,0,1)';
+// the transform and clip that make the full-screen reel sit exactly over a reel in the window
+function reelFlip(tile) {
+  const media = rlFeed.querySelector('.reel.on .rl-media') || rlFeed.querySelector('.rl-media'); if (!media || !tile) return null;
+  const F = media.getBoundingClientRect(), T = tile.getBoundingClientRect(); if (!F.height || !T.height) return null;
+  const s = T.height / F.height, fcx = F.left + F.width / 2, fcy = F.top + F.height / 2, w = T.width / s;
+  return {
+    origin: `${fcx}px ${fcy}px`,
+    transform: `translate(${T.left + T.width / 2 - fcx}px, ${T.top + T.height / 2 - fcy}px) scale(${s})`,
+    clip: `inset(${F.top}px ${innerWidth - (fcx + w / 2)}px ${innerHeight - F.bottom}px ${fcx - w / 2}px round ${18 / s}px)`,
+  };
+}
+function backToReelWindow() { // full screen shrinks back into the window
+  if (rlEl.hidden) return;
+  rlFeed.querySelectorAll('video').forEach(v => v.pause());
+  const cur = [...rlFeed.querySelectorAll('.reel.on')][0], t = cur && rwGrid.querySelector(`.rw-tile[data-pid="${CSS.escape(cur.dataset.pid)}"]`);
+  if (t) rwGrid.scrollTop = t.offsetTop - rwGrid.offsetTop;
+  const done = () => { rlEl.hidden = true; rlFeed.innerHTML = ''; rlEl.style.transform = ''; rlEl.style.transformOrigin = ''; rlEl.getAnimations().forEach(a => a.cancel()); if (t) t.style.visibility = ''; rwPlayVisible(); };
+  if (calm() || rwEl.hidden) return done();
+  // shrink from wherever your finger let go straight back into that reel's spot in the window
+  const from = rlEl.style.transform || 'none';
+  rlEl.style.transform = '';
+  const f = t && reelFlip(t);
+  if (f) {
+    t.style.visibility = 'hidden';
+    rlEl.style.transformOrigin = f.origin;
+    rlEl.animate([{ transform: from, clipPath: NO_CLIP }, { transform: f.transform, clipPath: f.clip }], { duration: 480, easing: FLUID, fill: 'forwards' }).finished.then(done, done);
+    const top = rlEl.querySelector('.rl-top'); if (top) top.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    return;
+  }
+  rlEl.animate([{ transform: from, clipPath: NO_CLIP, opacity: 1 }, { transform: 'none', clipPath: rectInset(rwEl.getBoundingClientRect(), 24), opacity: 0 }],
+    { duration: 420, easing: FLUID, fill: 'forwards' }).finished.then(done, done);
+}
+function closeReels(dx, dy = 0) { // closes everything: the window and, if open, full screen
+  if (rwEl.hidden && rlEl.hidden) return;
+  $('#btnReels').classList.remove('on');
+  rlFeed.querySelectorAll('video').forEach(v => v.pause()); rwGrid.querySelectorAll('video').forEach(v => v.pause());
+  rlEl.hidden = true; rlFeed.innerHTML = ''; rlEl.style.transform = '';
+  if (rwEl.hidden) return;
+  const fin = () => { rwEl.hidden = true; rwGrid.innerHTML = ''; rwEl.classList.remove('ex-out'); rwEl.style.transform = ''; rwEl.style.opacity = ''; rwEl.getAnimations().forEach(a => a.cancel()); };
+  if (calm()) return fin();
+  if (typeof dx === 'number') { // swiped: shrink from where you let go back into the Reels button
+    const from = rwEl.style.transform || 'none', fromO = +(rwEl.style.opacity || 1);
+    rwEl.style.transform = ''; rwEl.style.opacity = ''; // measure where the window sits without the drag
+    const br = $('#btnReels').getBoundingClientRect(), er = rwEl.getBoundingClientRect();
+    const tx = br.left + br.width / 2 - (er.left + er.width / 2) + dx, ty = br.top + br.height / 2 - (er.top + er.height / 2) + dy;
+    rwEl.style.transformOrigin = '50% 50%';
+    rwEl.animate([{ transform: from, opacity: fromO }, { transform: `translate(${tx}px,${ty}px) scale(.08)`, opacity: 0 }],
+      { duration: 460, easing: FLUID, fill: 'forwards' }).finished.then(fin, fin);
+    return;
+  }
+  rwEl.classList.remove('ex-in'); rwEl.classList.add('ex-out'); setTimeout(fin, 260);
+}
+// swipe any way except straight up or down (that's scrolling): the element follows your finger;
+// far enough and it goes, otherwise it springs back
+function sideSwipe(el, move, go, back, when) {
+  let st = null;
+  el.addEventListener('pointerdown', e => {
+    if ((when && !when()) || e.target.closest('input, textarea, .leaflet-container')) { st = null; return; }
+    st = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, on: false };
+  });
+  el.addEventListener('pointermove', e => {
+    if (!st) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!st.on) {
+      if (Math.hypot(dx, dy) < 14) return;
+      if (Math.abs(dx) < Math.abs(dy) * 0.6) { st = null; return; } // up or down: leave it to scrolling
+      st.on = true; try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    const now = performance.now(), dt = Math.max(1, now - (st.t || now - 16));
+    st.vx = (dx - st.dx) / dt; st.vy = (dy - st.dy) / dt; st.t = now; // speed, px per ms
+    st.dx = dx; st.dy = dy; move(dx, dy);
+  });
+  el.addEventListener('pointerup', () => {
+    if (st && st.on) { const far = Math.hypot(st.dx, st.dy) > 80, flick = Math.hypot(st.vx || 0, st.vy || 0) > 0.45 && Math.hypot(st.dx, st.dy) > 24; (far || flick ? go : back)(st.dx, st.dy); }
+    st = null;
+  });
+  el.addEventListener('pointercancel', () => { if (st && st.on) back(st.dx, st.dy); st = null; });
+}
+const springBack = (el, backdrop) => {
+  const from = el.style.transform, o = el.style.opacity || '1';
+  el.style.transform = ''; el.style.opacity = '';
+  el.animate([{ transform: from, opacity: o }, { transform: 'none', opacity: 1 }], { duration: 320, easing: FLUID });
+  if (backdrop) { const bo = backdrop.style.opacity || '1'; backdrop.style.opacity = ''; backdrop.animate([{ opacity: bo }, { opacity: 1 }], { duration: 320, easing: FLUID }); }
+};
+// one swipe from full screen closes Reels all the way, straight into the Reels button
+function closeReelsNow() {
+  $('#btnReels').classList.remove('on');
+  rlFeed.querySelectorAll('video').forEach(v => v.pause()); rwGrid.querySelectorAll('video').forEach(v => v.pause());
+  rlEl.hidden = true; rlFeed.innerHTML = ''; rlEl.style.transform = ''; rlEl.style.transformOrigin = '';
+  rwEl.hidden = true; rwGrid.innerHTML = ''; rwEl.classList.remove('ex-in', 'ex-out'); rwEl.style.transform = ''; rwEl.style.opacity = '';
+  rwEl.getAnimations().forEach(a => a.cancel());
+}
+sideSwipe(rlFeed, (dx, dy) => { const k = Math.min(1, Math.hypot(dx, dy) / innerWidth); rlEl.style.transformOrigin = '50% 50%'; rlEl.style.transform = `translate(${dx}px, ${dy}px) scale(${(1 - k * 0.35).toFixed(3)})`; },
+  () => backToReelWindow(), () => springBack(rlEl)); // one step: full screen shrinks into the window; swipe the window to close it
+sideSwipe(rwEl, (dx, dy) => { const k = Math.min(1, Math.hypot(dx, dy) / innerWidth); rwEl.style.transform = `translate(${dx}px, ${dy}px) scale(${(1 - k * 0.2).toFixed(3)})`; rwEl.style.opacity = (1 - Math.min(0.6, k)).toFixed(3); },
+  (dx, dy) => closeReels(dx, dy), () => springBack(rwEl));
+rlFeed.addEventListener('click', onAct); rwGrid.addEventListener('click', onAct);
+$('#rlClose').onclick = () => backToReelWindow();
+$('#rwClose').onclick = () => tuckReels();
+// double-tap a reel or a post to like it
+let lastTap = 0;
+function dblLike(e) {
+  const m = e.target.closest('.rl-media, .vp-media'); if (!m || e.target.closest('button')) return;
+  const now = Date.now(); if (now - lastTap > 320) { lastTap = now; return; } lastTap = 0;
+  const pid = m.closest('[data-pid]')?.dataset.pid || m.closest('.vpost')?.id.slice(3); if (!pid) return;
+  toggleLike(pid, true); heartBurst(m);
+}
+rlFeed.addEventListener('click', dblLike); viewerBody.addEventListener('click', dblLike);
+
+/* ---------- sheet (trending, places, requests, pin in, profile setup) ---------- */
+/* ---------- profile photo: pick, position, zoom ---------- */
+const CROP = 200, AV_OUT = 400; // preview size and saved size in pixels
+let av = { img: null, removed: false, changed: false, zoom: 1, x: 0, y: 0 };
+function resetAvatarEditor() { av = { img: null, removed: false, changed: false, zoom: 1, x: 0, y: 0 }; }
+const avScale = () => CROP / Math.min(av.img.naturalWidth, av.img.naturalHeight) * av.zoom;
+function clampCrop() {
+  const s = avScale(), w = av.img.naturalWidth * s, h = av.img.naturalHeight * s;
+  av.x = Math.min(0, Math.max(CROP - w, av.x)); av.y = Math.min(0, Math.max(CROP - h, av.y));
+}
+function readAvatar(file) {
+  if (!file.type.startsWith('image/')) return toast('That file isn\'t a photo. Pick a JPEG, PNG or similar image.');
+  const url = URL.createObjectURL(file);
+  loadAvatar(url, true, () => URL.revokeObjectURL(url));
+}
+function loadAvatar(src, isNew, done) {
+  const img = new Image();
+  img.onload = () => {
+    if (done) { // shrink big phone photos to a working copy, then release the file
+      const m = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * m); c.height = Math.round(img.naturalHeight * m);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); done();
+      return loadAvatar(c.toDataURL('image/jpeg', 0.92), isNew);
+    }
+    av = { img, removed: false, changed: isNew, zoom: 1, x: 0, y: 0 };
+    const s = avScale();
+    av.x = (CROP - img.naturalWidth * s) / 2; av.y = (CROP - img.naturalHeight * s) / 2;
+    drawCrop();
+  };
+  img.onerror = () => { if (done) done(); toast("Couldn't open that photo. Try a JPEG or PNG."); };
+  img.src = src;
+}
+function drawCrop() {
+  const c = $('#avCrop'); if (!c) return;
+  const zw = $('#avZoomWrap'), rm = $('#avRemove'), hint = $('#avHint');
+  if (av.img) {
+    const s = avScale();
+    c.innerHTML = `<img src="${esc(av.img.src)}" alt="" draggable="false" style="width:${av.img.naturalWidth * s}px;height:${av.img.naturalHeight * s}px;left:${av.x}px;top:${av.y}px">`;
+    c.classList.add('live');
+    zw.hidden = false; $('#avZoom').value = av.zoom; rm.hidden = false;
+    hint.textContent = 'Drag the photo to position it, and use the slider to zoom.';
+  } else {
+    const f = $('#profileForm'), name = f && f.name.value || (S.me && S.me.name) || '?';
+    c.innerHTML = `<span class="av-ph">${SIL}</span>`;
+    c.classList.remove('live');
+    zw.hidden = true; rm.hidden = true;
+    hint.textContent = av.removed ? 'Photo removed. Save to keep this change.' : 'Pick a photo from your camera roll, files or computer.';
+  }
+}
+function moveCrop(dx, dy) { av.x += dx; av.y += dy; clampCrop(); av.changed = true; drawCrop(); }
+function setZoom(z) {
+  if (!av.img) return;
+  const s0 = avScale(), cx = (CROP / 2 - av.x) / s0, cy = (CROP / 2 - av.y) / s0; // keep the middle in place
+  av.zoom = z; const s1 = avScale();
+  av.x = CROP / 2 - cx * s1; av.y = CROP / 2 - cy * s1;
+  clampCrop(); av.changed = true; drawCrop();
+}
+function cropToDataURL() {
+  const s = avScale(), c = document.createElement('canvas');
+  c.width = c.height = AV_OUT;
+  c.getContext('2d').drawImage(av.img, -av.x / s, -av.y / s, CROP / s, CROP / s, 0, 0, AV_OUT, AV_OUT);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+function profileForm(isNew) {
+  const u = S.me || { name: '', handle: '', bio: '' };
+  return `${isNew ? `<div class="hero-pin" aria-hidden="true">${LOGO_SVG}</div><h2 class="hero">Welcome to Pins</h2>
+    <p>Make your pin. Every place you pin in becomes a post on your profile, and only friends you accept can see it.</p>
+    <p class="muted">This prototype is filled with sample people in Virginia Beach and Miami so you can try everything.</p>` : '<h2>Edit profile</h2>'}
+  <form id="profileForm" class="form">
+    <div class="av-edit">
+      <div class="av-crop" id="avCrop" tabindex="0" aria-label="Profile photo preview. Drag or use arrow keys to position it.">${hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`}</div>
+      <div class="av-ctrls">
+        <span class="av-btns"><label class="btn primary">${hasPhoto(u) ? 'Change photo' : 'Choose photo'}<input type="file" id="avIn" class="vh" accept="image/*"></label>
+        <button type="button" class="btn" data-act="avremove" id="avRemove" ${hasPhoto(u) ? '' : 'hidden'}>Remove</button></span>
+        <label class="av-zoom" id="avZoomWrap" hidden>Zoom<input type="range" id="avZoom" min="1" max="3" step="0.01" value="1"></label>
+        <small class="muted" id="avHint">${hasPhoto(u) ? 'Drag the photo to reposition it.' : 'Pick a photo from your camera roll, files or computer.'}</small>
+      </div>
+    </div>
+    <label>Name<input name="name" required maxlength="40" value="${esc(nameOf(u))}" autocomplete="name"></label>
+    <label>Username<input name="handle" required maxlength="24" pattern="@?[A-Za-z0-9._]+" value="${esc(u.handle)}" autocapitalize="off" spellcheck="false" placeholder="letters, numbers, . and _"></label>
+    <label>Bio<textarea name="bio" maxlength="120" rows="2">${esc(u.bio)}</textarea></label>
+    ${isNew ? '' : `<label>Gender<input name="gender" list="genders" maxlength="30" value="${esc(u.gender || '')}" placeholder="Prefer not to say">
+      <datalist id="genders"><option value="Woman"><option value="Man"><option value="Non-binary"><option value="Prefer not to say"></datalist><small class="muted">Only you can see this.</small></label>
+    <fieldset class="links-f"><legend>Links</legend>${LINKS.map(([k, label]) => `<label class="lk"><span>${label}</span><input name="lk_${k}" maxlength="${k === 'website' ? 120 : 40}" value="${esc((u.links || {})[k] || '')}" placeholder="${k === 'website' ? 'https://…' : 'username'}" autocapitalize="off" spellcheck="false"${k === 'website' ? ' inputmode="url"' : ''}></label>`).join('')}</fieldset>`}
+    <button class="btn primary big">${isNew ? 'Create my pin' : 'Save'}</button>
+  </form>`;
+}
+
+const VIEWS = {
+  onboard: () => profileForm(true) + (Object.keys(savedAccounts()).length ? '<p class="signin-alt">Already have an account? <button type="button" class="link" data-act="signin">Sign in</button></p>' : ''),
+  signin() {
+    const list = Object.values(savedAccounts()).filter(st => st && st.me);
+    return `<h2 class="hero">Welcome back</h2>
+    <p>Pick your account, or type your handle.</p>
+    <div class="ex-list signin-list">${list.map(st => `<button class="ex-row" data-act="signinas" data-h="${esc(st.me.handle)}">${avatar(st.me, 44)}<span><b>@${esc(st.me.handle)}</b><small>${esc(st.me.name)}</small></span></button>`).join('')}</div>
+    <form id="signinForm" class="form">
+      <label>Handle<input name="handle" placeholder="@yourname" autocomplete="username" autocapitalize="off" required></label>
+      <button class="btn primary big">Sign in</button>
+    </form>
+    <p class="signin-alt">New here? <button type="button" class="link" data-act="tosignup">Create an account</button></p>`;
+  },
+  edit: () => profileForm(false),
+
+  compose() {
+    return `<h2>Pin in</h2><p class="muted">Drag the big pin, or tap the map, to set the exact spot.</p>
+      <form id="composeForm" class="form">
+        <label>Where are you?<input name="place" id="placeIn" list="placeList" required maxlength="60" placeholder="Restaurant, bar, beach…" autocomplete="off"></label>
+        <datalist id="placeList">${places().map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>
+        <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
+        <label class="file">Add photos (up to 4)<input type="file" id="photoIn" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>
+        <div class="photos" id="draftPhotos"></div>
+        <button class="btn primary big">Pin me in here</button>
+      </form>`;
+  },
+
+  trending() {
+    const cs = places().filter(c => c.week.size > 0);
+    const max = Math.max(1, ...cs.map(c => c.week.size));
+    return `<h2>Trending this week</h2><p class="muted">Where the most people pinned in over the last 7 days.</p>
+      <ol class="trend">${cs.map((c, i) => `<li><button data-act="place" data-key="${esc(c.key)}"><span class="rank">${i + 1}</span>
+        <span class="tn"><b>${esc(c.name)}</b><span class="bar"><i style="width:${(c.week.size / max * 100).toFixed(0)}%"></i></span>
+        <small>${c.week.size} ${c.week.size === 1 ? 'person' : 'people'} · ${c.weekPins} pins</small></span>${c.week.size >= 3 ? '<span class="fire">🔥</span>' : ''}</button></li>`).join('')}</ol>`;
+  },
+
+  place(key) {
+    const c = places().find(x => x.key === key);
+    if (!c) return '<p>Place not found.</p>';
+    const vis = c.posts.filter(p => p.userId === 'me' || isFriend(p.userId)).sort((a, b) => b.ts - a.ts);
+    const others = [...c.all].filter(id => id !== 'me' && !isFriend(id)).length;
+    return `<h2>${esc(c.name)}</h2>
+      <p class="muted">${c.week.size} ${c.week.size === 1 ? 'person' : 'people'} pinned in this week · ${c.n} pins all time</p>
+      ${c.week.size >= 3 ? '<div class="actions"><span class="chip">🔥 Trending</span></div>' : ''}
+      <h3>Friends who pinned in here</h3>
+      <div class="feed">${vis.map(p => postCard(p, true)).join('') || '<p class="muted">None of your friends have pinned in here yet.</p>'}</div>
+      ${others ? `<p class="muted">Plus ${others} ${others === 1 ? 'person' : 'people'} you're not friends with.</p>` : ''}`;
+  },
+
+  inbox() {
+    return `<h2>Friend requests</h2>
+      ${S.incoming.map(id => { const u = U(id); return `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(u, 44)}<span><b>${esc(nameOf(u))}</b><span class="muted">@${esc(u.handle)}</span></span></button>
+        <button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button></div>`; }).join('') || '<p class="muted">No new requests.</p>'}
+      ${S.outgoing.length ? '<h3>Sent</h3>' + S.outgoing.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 36)}<span><b>${esc(nameOf(U(id)))}</b></span></button><span class="muted">Pending</span></div>`).join('') : ''}`;
+  },
+};
+
+function openSheet(v, arg) {
+  closeExplore(); closePanel(); closeReels();
+  if (view && view.v === 'compose' && v !== 'compose') endDraft();
+  closePop();
+  view = { v, arg };
+  if (v === 'edit' || v === 'onboard') resetAvatarEditor();
+  renderSheet();
+  $('#sheet').scrollTop = 0;
+  if (v === 'edit' && hasPhoto(S.me)) loadAvatar(S.me.photo, false);
+}
+function renderSheet() {
+  if (!view) return;
+  $('#sheetBody').innerHTML = VIEWS[view.v](view.arg);
+  $('#sheetClose').hidden = view.v === 'onboard' || view.v === 'signin';
+  $('#sheet').classList.toggle('compact', view.v === 'onboard' || view.v === 'signin'); // small window on phones, map shows around it
+  $('#sheet').classList.toggle('win', view.v === 'compose'); // Pin in: the same window as the other side bar buttons
+  $('#sheet').hidden = false;
+}
+function hideSheet() {
+  if (view && view.v === 'compose') endDraft();
+  $('#sheet').style.transformOrigin = '';
+  view = null; $('#sheet').hidden = true;
+}
+function closeSheet() { if (view && view.v !== 'onboard' && view.v !== 'signin') hideSheet(); }
+function refresh() {
+  save(); drawPins(); drawHeat(); dmBadge(); notifBadge();
+  const n = S.incoming.length, me = $('#btnMe');
+  me.innerHTML = (hasPhoto(S.me) ? `<img src="${esc(S.me.photo)}" alt="">` : SIL) + (n ? `<span class="badge">${n}</span>` : '');
+  me.setAttribute('aria-label', n ? `Profile, ${n} friend request${n > 1 ? 's' : ''}` : 'Profile');
+  if (view && !['compose', 'onboard', 'signin', 'edit'].includes(view.v)) renderSheet();
+  if (pop) { renderPop(); placePop(); }
+}
+
+/* ---------- pin in (compose) ---------- */
+function nearestName(p) {
+  let best = '', bd = 180; // metres
+  for (const c of places()) { const d = map.distance(p, [c.lat, c.lng]); if (d < bd) { bd = d; best = c.name; } }
+  return best;
+}
+function suggest() {
+  if (placeTyped || !draft) return;
+  const inp = $('#placeIn'); if (inp) inp.value = nearestName(draft.getLatLng());
+}
+function onMapClick(e) { if (draft) { draft.setLatLng(e.latlng); suggest(); } }
+// fast but smooth trip across the map: quicker for short hops, a little longer for far ones
+function glideTo(ll) {
+  const z = Math.max(map.getZoom(), 15), d = map.distance(map.getCenter(), ll);
+  if (calm() || d < 30) return map.setView(ll, z, { animate: !calm() });
+  map.flyTo(ll, z, { duration: Math.min(1.6, 0.7 + d / 20000), easeLinearity: 0.15 });
+}
+// tapping a post's place: the open windows close in a circle toward your finger,
+// the map shows through around it and glides off to that spot, then a soft ring marks it
+function flyOut(btn, ll) {
+  const shut = () => { closeViewer(); closePop(); closeExplore(); };
+  if (calm()) { shut(); return glideTo(ll); }
+  if (flyOut.busy) return;
+  flyOut.busy = true;
+  const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const layers = [viewer, popEl, exEl].filter(el => !el.hidden);
+  const anims = layers.map(el => {
+    const b = el.getBoundingClientRect(), lx = x - b.left, ly = y - b.top;
+    const R = Math.hypot(Math.max(lx, b.width - lx), Math.max(ly, b.height - ly)) + 20;
+    return el.animate([
+      { clipPath: `circle(${R}px at ${lx}px ${ly}px)`, opacity: 1 },
+      { clipPath: `circle(0px at ${lx}px ${ly}px)`, opacity: .5 }
+    ], { duration: 560, easing: 'cubic-bezier(.55,0,.2,1)', fill: 'forwards' });
+  });
+  if (!scrim.hidden) scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
+  setTimeout(() => {
+    map.once('moveend', () => setTimeout(() => {
+      const p = map.latLngToContainerPoint(ll);
+      slamFX.ring(p.x, p.y);
+    }, 60));
+    glideTo(ll);
+  }, 160);
+  setTimeout(() => {
+    shut();
+    anims.forEach(a => a.cancel());
+    scrim.getAnimations().forEach(a => a.cancel());
+    flyOut.busy = false;
+  }, 580);
+}
+function startCompose() {
+  if (!S.me) return;
+  endDraft();
+  const c = map.getCenter(), mine = posOf('me'), start = myGeo || mine || [c.lat, c.lng];
+  draftPhotos = []; placeTyped = false;
+  // the spot you're pinning, kept on the map but not drawn (no extra teardrop)
+  draft = L.marker(start, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'pinwrap', iconSize: [0, 0], html: '' }) }).addTo(map);
+  map.on('click', onMapClick);
+  const tok = ++composeTok;
+  const open = () => {
+    if (tok !== composeTok || !draft) return;
+    openSheet('compose');
+    // grow out of the Pin in button, like the other side bar windows
+    const sh = $('#sheet'), br = $('#btnPin').getBoundingClientRect(), r = sh.getBoundingClientRect();
+    sh.style.transformOrigin = `${br.left + br.width / 2 - r.left}px ${br.top + br.height / 2 - r.top}px`;
+    suggest();
+  };
+  // first your pin pops up and slams onto your spot, then the window comes up
+  const slam = () => {
+    if (tok !== composeTok || !draft) return;
+    const pt = map.latLngToContainerPoint(draft.getLatLng()), m = map.getContainer().getBoundingClientRect();
+    popSlam(m.left + pt.x, m.top + pt.y, 90, open);
+  };
+  // travel over to your area at a normal pace, then zoom in quickly, then drop the pin
+  const Z_IN = 18, zArea = Math.min(map.getZoom(), 14), d = map.distance(map.getCenter(), start);
+  const zoomIn = () => {
+    if (tok !== composeTok || !draft) return;
+    if (map.getZoom() >= Z_IN && map.distance(map.getCenter(), draft.getLatLng()) < 30) return slam();
+    map.once('moveend', () => setTimeout(slam, 60));
+    map.flyTo(draft.getLatLng(), Z_IN, { duration: 0.6, easeLinearity: 0.5 });
+  };
+  if (calm()) { map.setView(start, Z_IN, { animate: false }); open(); }
+  else if (d < 30) zoomIn(); // already there: just zoom in
+  else {
+    map.once('moveend', () => setTimeout(zoomIn, 350)); // arrive, pause briefly, then zoom in
+    map.flyTo(start, zArea, { duration: Math.min(2.2, 1 + d / 40000), easeLinearity: 0.25 });
+  }
+  if (!myGeo) locateOnce(p => { if (draft && tok === composeTok) { draft.setLatLng(p); suggest(); } });
+}
+let composeTok = 0;
+// a pin pops up out of the spot, hangs for a beat, then slams into the map; then() runs once it settles
+function popSlam(x, y, lift, then) {
+  const pin = document.createElement('div');
+  pin.className = 'slam-pin'; pin.innerHTML = LOGO_SVG;
+  pin.style.cssText = `left:${x - 13}px;top:${y - 43}px`;
+  document.body.append(pin);
+  const up = lift + 46, T = 900, hit = 0.62;
+  const a = pin.animate([
+    { transform: `translateY(${-lift}px) scale(.5)`, opacity: 0 },
+    { transform: `translateY(${-up}px) scale(1.32)`, opacity: 1, offset: .26, easing: 'cubic-bezier(.3,0,.4,1)' },
+    { transform: `translateY(${-up + 8}px) scale(1.2)`, opacity: 1, offset: .4, easing: 'cubic-bezier(.75,0,1,.6)' }, // wind-up
+    { transform: 'translateY(0) scale(.88,1.22)', opacity: 1, offset: hit - .015 },                                     // stretched as it falls
+    { transform: 'translateY(0) scale(1.5,.5)', opacity: 1, offset: hit, easing: 'cubic-bezier(.2,.8,.3,1)' },          // impact
+    { transform: 'translateY(-7px) scale(.92,1.1)', opacity: 1, offset: .8, easing: 'ease-in' },
+    { transform: 'translateY(0) scale(1)', opacity: 1 }
+  ], { duration: T, fill: 'forwards' });
+  setTimeout(() => slamFX(x, y), T * hit);
+  a.onfinish = () => { then && then(); setTimeout(() => pin.remove(), 120); };
+  return pin;
+}
+// a slow sightseeing trip at city height: glide across the city you're looking at, visit a couple of
+// other famous cities on the way, then glide in to your spot. Far-apart places are joined with a quick
+// fade instead of zooming the whole map out.
+function tourTo(p, done) {
+  const Z = 13, wait = ms => new Promise(r => setTimeout(r, ms));
+  const moved = fn => new Promise(r => { map.once('moveend', r); fn(); });
+  const glide = (to, s) => moved(() => map.panTo(to, { animate: true, duration: s, easeLinearity: 0.35 }));
+  const mapEl = map.getContainer();
+  const jump = async to => {
+    await mapEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished;
+    map.setView(to, Z, { animate: false });
+    await wait(250); // let the new place start loading while it's dark
+    await mapEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, fill: 'forwards' }).finished;
+    mapEl.getAnimations().forEach(a => a.cancel());
+  };
+  const ends = c => { // the two landmarks farthest apart, so the glide passes over the most pins
+    let best = [c.spots[0], c.spots[1]], bd = -1;
+    for (const a of c.spots) for (const b of c.spots) { const d = map.distance([a[1], a[2]], [b[1], b[2]]); if (d > bd) { bd = d; best = [a, b]; } }
+    return best.map(s => [s[1], s[2]]);
+  };
+  const here = map.getCenter(), dist = c => map.distance(here, [c.view[0], c.view[1]]);
+  const start = SHOWCASE.reduce((a, b) => dist(a) < dist(b) ? a : b);
+  const stops = SHOWCASE.filter(c => c !== start).sort(() => Math.random() - 0.5).slice(0, 2);
+  (async () => {
+    if (map.getZoom() > Z) await moved(() => map.setZoom(Z)); // ease out just a little
+    if (dist(start) < 50000) await glide(ends(start)[1], 3.5);
+    for (const c of stops) {
+      const [a, b] = ends(c);
+      await jump(a); await wait(300); await glide(b, 3.5);
+    }
+    // last stretch: arrive a few kilometres out, glide in, then settle onto the spot
+    await jump([p[0] + 0.03, p[1] - 0.06]); await wait(300);
+    await glide(p, 3);
+    await moved(() => map.flyTo(p, 15, { duration: 1.6 }));
+    done();
+  })();
+}
+// touch the dock and it grows; glide your finger up and down to highlight each button and see its name,
+// then let go to open the one you're on
+(() => {
+  const dock = $('.dock'); let on = null, nap = null;
+  // after you let go it stays big for a few seconds, then shrinks; touching anywhere else shrinks it right away
+  const sleep = () => { clearTimeout(nap); dock.classList.remove('awake'); };
+  const wake = () => { clearTimeout(nap); dock.classList.add('awake'); nap = setTimeout(sleep, 3000); };
+  document.addEventListener('pointerdown', e => { if (!dock.contains(e.target)) sleep(); }, true);
+  const pick = y => [...dock.querySelectorAll('.dk')].filter(b => b.offsetParent).find(b => { const r = b.getBoundingClientRect(); return y >= r.top - 5 && y <= r.bottom + 5; });
+  const mark = b => {
+    if (b === on) return;
+    if (on) on.classList.remove('scrub');
+    on = b || null;
+    if (on) { on.classList.add('scrub'); if (navigator.vibrate) navigator.vibrate(6); }
+  };
+  dock.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return; // mouse: ordinary hover and click
+    e.preventDefault(); clearTimeout(nap);
+    dock.classList.add('pressed', 'awake'); mark(pick(e.clientY));
+    try { dock.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  dock.addEventListener('pointermove', e => { if (dock.classList.contains('pressed')) mark(pick(e.clientY)); });
+  let handledAt = 0;
+  const end = go => {
+    if (!dock.classList.contains('pressed')) return;
+    const b = on; mark(null); dock.classList.remove('pressed'); wake();
+    handledAt = performance.now();
+    if (go && b) b.click();
+  };
+  dock.addEventListener('click', e => { // the browser's own tap, right after we already handled it
+    if (e.isTrusted && performance.now() - handledAt < 600) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  dock.addEventListener('pointerup', () => end(true));
+  dock.addEventListener('pointercancel', () => end(false));
+})();
+// the side dock: signed out it only has Trending, Reels and Search; with an account it grows the rest in
+function expandDock(animate) {
+  const dock = $('.dock');
+  notifBadge();
+  if (!dock.classList.contains('guest')) return;
+  dock.classList.remove('guest');
+  if (!animate || calm()) return;
+  const items = [...dock.querySelectorAll('.dk.acct')];
+  items.forEach((b, i) => {
+    const h = b.offsetHeight;
+    b.animate([
+      { height: '0px', marginBottom: '-6px', opacity: 0, transform: 'scale(.3)' },
+      { height: h + 'px', marginBottom: '0px', opacity: 1, transform: 'scale(1.12)', offset: 0.7 },
+      { height: h + 'px', marginBottom: '0px', opacity: 1, transform: 'scale(1)' }
+    ], { duration: 520, delay: i * 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+  });
+  dock.animate([{ boxShadow: '0 0 0 0 rgba(255,51,71,.55)' }, { boxShadow: '0 0 0 14px rgba(255,51,71,0)' }], { duration: 700, delay: 200 + items.length * 110 });
+}
+// a new account: find where you are, fly there, and drop your pin out of the sign-up window
+function landNewAccount(form) {
+  const btn = form.querySelector('.btn.big');
+  if (btn) { btn.disabled = true; btn.textContent = 'Finding you…'; }
+  save();
+  let landed = false;
+  const land = (p, note) => {
+    if (landed) return; landed = true;
+    S.me.home = p; save();
+    const drop = () => dropPinFromSheet(p, () => { refresh(); expandDock(true); toast(note || 'Your pin is down. Tap the pin button to post your first spot.'); });
+    if (calm() || map.distance(map.getCenter(), p) < 30) { map.setView(p, Math.max(map.getZoom(), 15), { animate: false }); drop(); }
+    else tourTo(p, drop);
+  };
+  // no location: land at the app's home spot, not in whichever city the sign-up screen showed
+  const fallback = why => land(CENTER.slice(), `${why} Your pin is at Virginia Beach for now.`);
+  if (!navigator.geolocation) return fallback("Location isn't available in this browser.");
+  navigator.geolocation.getCurrentPosition(
+    pos => { const p = [pos.coords.latitude, pos.coords.longitude]; setYou(p); land(p); },
+    err => fallback(geoWhy(err)),
+    { enableHighAccuracy: true, timeout: 10000 });
+}
+// the pin-in window folds down into a pin, then drops onto the spot it was made
+function dropPinFromSheet(ll, done, quiet) {
+  const sheet = $('#sheet'), m = map.getContainer().getBoundingClientRect();
+  const pt = map.latLngToContainerPoint(ll), tx = m.left + pt.x, ty = m.top + pt.y; // pin tip on screen
+  const onScreen = tx > m.left && tx < m.right && ty > m.top + 50 && ty < m.bottom;
+  if (calm() || sheet.hidden || !onScreen || !Element.prototype.animate) { hideSheet(); return done(); }
+
+  const r = sheet.getBoundingClientRect(), scroll = sheet.scrollTop;
+  const ghost = sheet.cloneNode(true);
+  ghost.removeAttribute('id'); ghost.removeAttribute('aria-live');
+  ghost.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  ghost.classList.add('morph');
+  Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  hideSheet();
+  document.body.append(ghost); ghost.scrollTop = scroll;
+
+  // where the pin hangs before it falls: above the spot, but never off the top
+  const lift = Math.max(40, Math.min(170, ty - 70)), d = 46, cx = tx, cy = ty - 46 + 16.5 - lift;
+  for (const c of ghost.children) c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
+  const fold = ghost.animate([
+    { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: '24px', opacity: 1 },
+    { left: cx - d / 2 + 'px', top: cy - d / 2 + 'px', width: d + 'px', height: d + 'px', borderRadius: '50%', opacity: 1, offset: .85 },
+    { left: cx - d / 2 + 'px', top: cy - d / 2 + 'px', width: d + 'px', height: d + 'px', borderRadius: '50%', opacity: 0 }
+  ], { duration: 480, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+
+  setTimeout(() => {
+    if (quiet) { // Pin in already slammed the pin down when the window opened: just settle onto the spot
+      slamFX.ring(tx, ty);
+      return setTimeout(() => { ghost.remove(); done(); }, 120);
+    }
+    popSlam(tx, ty, lift, () => { ghost.remove(); done(); });
+  }, 400);
+  fold.onfinish = () => { ghost.style.visibility = 'hidden'; };
+}
+// smoke billowing out from the bottom of the pin: puffs roll out along the ground both ways, swell, drift up and fade
+function smokeAt(x, y, strength = 1) {
+  if (calm()) return;
+  const n = Math.round(14 * strength);
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1, spread = (0.35 + Math.random() * 0.65) * 70 * strength;
+    const size = (16 + Math.random() * 14) * (0.8 + strength * 0.3), rise = 10 + Math.random() * 26 * strength;
+    const dur = 1100 + Math.random() * 700, delay = Math.random() * 120;
+    const puff = document.createElement('div');
+    puff.className = 'smoke';
+    puff.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px`;
+    document.body.append(puff);
+    puff.animate([
+      { transform: 'translate(-50%,-60%) scale(.3)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${side * spread * 0.45}px), calc(-60% - ${rise * 0.2}px)) scale(1)`, opacity: 0.85, offset: 0.18 },
+      { transform: `translate(calc(-50% + ${side * spread}px), calc(-60% - ${rise}px)) scale(${2 + Math.random()})`, opacity: 0 }
+    ], { duration: dur, delay, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'backwards' }).onfinish = () => puff.remove();
+  }
+  // a thicker puff right at the foot of the pin that lifts slowly
+  const core = document.createElement('div');
+  core.className = 'smoke core';
+  core.style.cssText = `left:${x}px;top:${y}px;width:${34 * strength}px;height:${22 * strength}px`;
+  document.body.append(core);
+  core.animate([
+    { transform: 'translate(-50%,-50%) scale(.4)', opacity: 0 },
+    { transform: 'translate(-50%,-60%) scale(1.2)', opacity: 0.9, offset: 0.15 },
+    { transform: `translate(-50%, calc(-60% - ${40 * strength}px)) scale(2.6)`, opacity: 0 }
+  ], { duration: 1600, easing: 'cubic-bezier(.2,.6,.3,1)' }).onfinish = () => core.remove();
+}
+// a single soft ring where something lands (with a little smoke)
+slamFX.ring = (x, y) => {
+  smokeAt(x, y, 0.6);
+  const ring = document.createElement('div');
+  ring.className = 'pin-ripple'; ring.style.cssText = `left:${x}px;top:${y}px`;
+  document.body.append(ring);
+  ring.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: .9 }, { transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }], { duration: 550, easing: 'ease-out' }).onfinish = () => ring.remove();
+};
+// the impact: the map jolts, shockwaves ring out, and a little dust kicks up
+function slamFX(x, y) {
+  if (navigator.vibrate) navigator.vibrate(25);
+  smokeAt(x, y, 1);
+  const m = map.getContainer();
+  m.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(0,7px)' }, { transform: 'translate(-4px,-3px)' }, { transform: 'translate(3px,2px)' }, { transform: 'translate(-1px,-1px)' }, { transform: 'translate(0,0)' }],
+    { duration: 320, easing: 'ease-out' });
+  [[0, 3.2, 520, 0.95], [90, 5, 760, 0.6]].forEach(([delay, size, dur, o]) => {
+    const ring = document.createElement('div');
+    ring.className = 'pin-ripple'; ring.style.cssText = `left:${x}px;top:${y}px`;
+    document.body.append(ring);
+    ring.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: o }, { transform: `translate(-50%,-50%) scale(${size})`, opacity: 0 }],
+      { duration: dur, delay, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'backwards' }).onfinish = () => ring.remove();
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.random() * 0.4, dist = 26 + Math.random() * 22, dot = document.createElement('div');
+    dot.className = 'pin-dust'; dot.style.cssText = `left:${x}px;top:${y}px`;
+    document.body.append(dot);
+    dot.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 0.9 },
+                 { transform: `translate(calc(-50% + ${Math.cos(a) * dist}px), calc(-50% + ${Math.sin(a) * dist * 0.5 - 8}px)) scale(.3)`, opacity: 0 }],
+      { duration: 420 + Math.random() * 160, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => dot.remove();
+  }
+}
+function endDraft() {
+  if (draft) { map.removeLayer(draft); draft = null; }
+  map.off('click', onMapClick);
+}
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, 900 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(); };
+    img.src = url;
+  });
+}
+async function addPhotos(files) {
+  for (const f of [...files].slice(0, 4 - draftPhotos.length)) {
+    try { draftPhotos.push(await shrink(f)); } catch (e) { toast("Couldn't read that photo. Try a JPEG or PNG."); }
+  }
+  drawDraftPhotos();
+}
+function drawDraftPhotos() {
+  const el = $('#draftPhotos'); if (!el) return;
+  el.innerHTML = draftPhotos.map((s, i) => `<div class="thumb"><img src="${esc(s)}" alt=""><button type="button" data-act="rmphoto" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('');
+}
+
+/* ---------- friend requests ---------- */
+// Demo only: sample people accept your request after a few seconds.
+function demoAccept(id) {
+  setTimeout(() => {
+    if (!S.outgoing.includes(id)) return;
+    S.outgoing = S.outgoing.filter(x => x !== id);
+    if (!isFriend(id)) S.friends.push(id);
+    refresh();
+    toast(`${first(id)} accepted your request. Their profile is open to you now.`);
+  }, 4000);
+}
+
+/* ---------- events ---------- */
+const body = $('#sheetBody');
+const NEEDS_ACCOUNT = new Set(['fol', 'request', 'accept', 'decline', 'follow', 'dm', 'block', 'unblock', 'like', 'cmts', 'share', 'frmenu', 'unfriend']);
+function onAct(e) {
+  const b = e.target.closest('[data-act]');
+  if (!b) {
+    // tapping anywhere on the small card widens it
+    if (e.currentTarget === popBody && pop && !pop.big && !e.target.closest('a,button,input,label')) setPopBig(true);
+    return;
+  }
+  const { act, id } = b.dataset;
+  if (!S.me && NEEDS_ACCOUNT.has(act)) return toast('Create an account first to do that.');
+  switch (act) {
+    case 'request': if (!S.outgoing.includes(id)) S.outgoing.push(id); refresh(); toast(`Request sent to ${first(id)}`); demoAccept(id); break;
+    case 'accept': S.incoming = S.incoming.filter(x => x !== id); if (!isFriend(id)) S.friends.push(id); refresh(); toast(`You and ${first(id)} are now friends`); break;
+    case 'decline': S.incoming = S.incoming.filter(x => x !== id); refresh(); break;
+    case 'follow':
+      following = following === id ? null : id;
+      if (following) map.setView(livePos(id), 16);
+      renderSheet(); renderPop(); placePop(); break;
+    case 'fly': flyOut(b, [+b.dataset.lat, +b.dataset.lng]); break;
+    case 'open': openPop(id); break;
+    case 'fol': {
+      if (isFriend(id)) break;
+      const on = S.follows.includes(id);
+      S.follows = on ? S.follows.filter(x => x !== id) : [...S.follows, id];
+      save(); refresh();
+      if (typeof pnStack !== 'undefined' && !pnEl.hidden) renderPanel();
+      if (exMode === 'alerts' && !exEl.hidden) { const t = exBody.scrollTop; exBody.innerHTML = notifBody(); exBody.scrollTop = t; }
+      toast(on ? `Unfollowed @${U(id).handle}` : `Following @${U(id).handle}`);
+      break;
+    }
+    case 'grow': setPopBig(true); break;
+    case 'post': openViewer(b.dataset.pid, b); break;
+    case 'vback': {
+      if (!viewing || viewing.mode !== 'explore') { closeViewer(true); break; }
+      // from Explore: travel to that person's pin and open their profile
+      const art = b.closest('.vpost'), post = art && S.posts.find(x => x.id === art.id.slice(3));
+      closeViewer(); closeExplore();
+      if (post && markers.has(post.userId)) { glideTo(markers.get(post.userId).getLatLng()); map.once('moveend', () => openPop(post.userId, true)); }
+      else if (post) openPop(post.userId, true);
+      break;
+    }
+    case 'dm': closePanel(); closeReels();
+      if (exMode === 'dm' && !dmPeer && !exEl.hidden && exBody.contains(b)) openThreadFrom(b, b.dataset.id); // tapped in the inbox
+      else openExplore('dm', b.dataset.id);
+      break;
+    case 'story': openStory(b.dataset.id, b); break;
+    case 'dmback': closeThreadToRow(); break;
+    case 'expost': openViewer(b.dataset.pid, b, 'explore'); break;
+    case 'explace': { const c = places().find(x => x.key === b.dataset.key); closeExplore(); if (c) glideTo([c.lat, c.lng]); openSheet('place', b.dataset.key); break; }
+    case 'pprev': slidePhotos(b, -1); break;
+    case 'pnext': slidePhotos(b, 1); break;
+    case 'place': { const c = places().find(x => x.key === b.dataset.key); if (c) map.flyTo([c.lat, c.lng], 15); openSheet('place', b.dataset.key); break; }
+    case 'edit': openSheet('edit'); break;
+    case 'friends': if (pop) { pop.friends = !pop.friends; renderPop(); } break;
+    case 'stat': {
+      const k = b.dataset.k;
+      if (k === 'pins' || k === 'last') { const l = postsOf(id)[0]; if (l) openViewer(l.id, null); }
+      else openPanel(k, id, b);
+      break;
+    }
+    case 'sharepro': openPanel('share', null, b); break;
+    case 'settings': openPanel('settings', null, b); break;
+    case 'pnopen': pushPanel(b.dataset.v); break;
+    case 'delacct': confirmDeleteAccount(); break;
+    case 'frmenu': { const d = b.nextElementSibling, open = d.hidden; closeFriendMenus(); d.hidden = !open; b.setAttribute('aria-expanded', open); break; }
+    case 'unfriend': closeFriendMenus(); confirmUnfriend(id); break;
+    case 'signout': confirmSignOut(); break;
+    case 'signin': openSheet('signin'); break;
+    case 'tosignup': openSheet('onboard'); break;
+    case 'signinas': signIn(b.dataset.h); break;
+    case 'pnplace': closePanel(); closePop(); glideTo([+b.dataset.lat, +b.dataset.lng]); openSheet('place', b.dataset.key); break;
+    case 'lpost': viewList = pnList; openViewer(b.dataset.pid, b, 'list'); break;
+    case 'lpost1': { const p = postById(b.dataset.pid); if (p) { viewList = [p]; viewTitle = p.place; openViewer(p.id, null, 'list'); } break; }
+    case 'pncmts': openComments(b.dataset.pid); break;
+    case 'unarchive': { const p = postById(b.dataset.pid); if (p) { delete p.archived; save(); refresh(); renderPanel(); toast('Restored to your profile'); } break; }
+    case 'archive': { const p = postById(b.dataset.pid); if (p) { p.archived = true; save(); closeViewer(); refresh(); toast('Archived. Find it in Settings and activity › Archive.'); } break; }
+    case 'block': blockUser(id); break;
+    case 'unblock': S.blocked = S.blocked.filter(x => x !== id); save(); refresh(); renderPanel(); toast(`Unblocked @${U(id).handle}`); break;
+    case 'like': toggleLike(b.dataset.pid); break;
+    case 'cmts': openComments(b.dataset.pid); break;
+    case 'share': sharePost(b.dataset.pid); break;
+    case 'rwopen': openReelFull(b.dataset.pid, b); break;
+    case 'rfly': closeReels(); glideTo([+b.dataset.lat, +b.dataset.lng]); break;
+    case 'qrcopy': navigator.clipboard.writeText(`${baseUrl()}#@${S.me.handle}`).then(() => toast('Profile link copied'), () => toast(`${baseUrl()}#@${S.me.handle}`)); break;
+    case 'qrshare': shareUrl(`${baseUrl()}#@${S.me.handle}`, `@${S.me.handle} on Pins`); break;
+    case 'qrsave': qrCanvas(`${baseUrl()}#@${S.me.handle}`, '@' + S.me.handle).toBlob(bl => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `pins-${S.me.handle}-qr.png`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('QR code saved');
+    }); break;
+
+    case 'pref': S.prefs[b.dataset.k] = b.dataset.v; pinScale(); refresh(); break;
+    case 'avremove': av = { img: null, removed: true, changed: true, zoom: 1, x: 0, y: 0 }; drawCrop(); break;
+    case 'rmphoto': draftPhotos.splice(+b.dataset.i, 1); drawDraftPhotos(); break;
+    case 'reset':
+      if (b.dataset.sure) { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); }
+      else { b.dataset.sure = '1'; b.textContent = 'Tap again to erase your profile, pins and friends'; }
+      break;
+  }
+}
+function onChange(e) {
+  if (e.target.id === 'storyFile') { addStoryFile(e.target.files[0]); e.target.value = ''; return; }
+  if (e.target.id === 'liveToggle') {
+    S.me.live = e.target.checked;
+    if (S.me.live) startWatch(); else { stopWatch(); if (following === 'me') following = null; }
+    refresh();
+  }
+  if (e.target.id === 'photoIn') addPhotos(e.target.files).then(() => { e.target.value = ''; });
+}
+body.addEventListener('click', onAct); popBody.addEventListener('click', onAct); viewerBody.addEventListener('click', onAct);
+$('#viewerBack').onclick = () => closeViewer(true);
+viewer.addEventListener('click', e => { if (e.target === viewer) closeViewer(true); });
+body.addEventListener('change', onChange); popBody.addEventListener('change', onChange);
+body.addEventListener('input', e => {
+  if (e.target.id === 'placeIn') placeTyped = true;
+  if (e.target.id === 'avZoom') setZoom(+e.target.value);
+});
+body.addEventListener('change', e => { if (e.target.id === 'avIn' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; readAvatar(f); } });
+body.addEventListener('pointerdown', e => {
+  const c = e.target.closest('#avCrop'); if (!c || !av.img) return;
+  e.preventDefault(); c.setPointerCapture(e.pointerId);
+  let lx = e.clientX, ly = e.clientY;
+  const move = ev => { moveCrop(ev.clientX - lx, ev.clientY - ly); lx = ev.clientX; ly = ev.clientY; };
+  const up = () => { c.removeEventListener('pointermove', move); c.removeEventListener('pointerup', up); c.removeEventListener('pointercancel', up); };
+  c.addEventListener('pointermove', move); c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+});
+body.addEventListener('keydown', e => {
+  if (e.target.id !== 'avCrop' || !av.img) return;
+  const d = { ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
+  if (d) { e.preventDefault(); moveCrop(d[0], d[1]); }
+});
+body.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  if (e.target.id === 'profileForm') {
+    const name = f.get('name').trim(), handle = f.get('handle').trim().replace(/^@/, ''), bio = f.get('bio').trim();
+    if (!name || !handle) return;
+    const isNew = !S.me;
+    if (isNew && savedAccounts()[handle.toLowerCase()]) return toast(`@${handle} is already an account on this device. Sign in instead, or pick another handle.`);
+    S.me = { ...(S.me || { id: 'me', color: '#ff3347', live: false }), name, handle, bio };
+    if (f.has('gender')) {
+      S.me.gender = f.get('gender').trim().slice(0, 30);
+      const links = {};
+      for (const [k] of LINKS) {
+        let v = (f.get('lk_' + k) || '').trim(); if (!v) continue;
+        if (k === 'website') { if (!/^https?:\/\//i.test(v)) v = 'https://' + v; try { const url = new URL(v); if (/^https?:$/.test(url.protocol)) links[k] = url.href; } catch (e) {} }
+        else { v = v.replace(/^@/, '').replace(/^https?:\/\/[^/]+\/(@|add\/)?/i, '').replace(/[/?#].*$/, ''); if (/^[A-Za-z0-9._-]{1,40}$/.test(v)) links[k] = v; }
+      }
+      S.me.links = links;
+    }
+    if (av.removed && !av.img) delete S.me.photo;
+    else if (av.img && av.changed) S.me.photo = cropToDataURL();
+    if (isNew) return landNewAccount(e.target);
+    hideSheet(); refresh(); openPop('me', true);
+  }
+  if (e.target.id === 'signinForm') {
+    const h = (f.get('handle') || '').trim();
+    if (h && !signIn(h)) toast(`There's no account @${h.replace(/^@/, '')} on this device.`);
+    return;
+  }
+  if (e.target.id === 'composeForm' && draft) {
+    const place = f.get('place').trim(); if (!place) return;
+    const ll = draft.getLatLng();
+    const post = { id: uid(), userId: 'me', place, lat: ll.lat, lng: ll.lng, caption: f.get('caption').trim(), photos: draftPhotos.slice(), ts: Date.now() };
+    S.posts.push(post);
+    if (!save()) { S.posts.pop(); return; }
+    dropPinFromSheet(ll, () => { refresh(); openPop('me'); toast(`Pinned in at ${place}`); }, true);
+  }
+});
+
+$('#sheetClose').onclick = () => view && view.v === 'compose' ? tuckPin() : closeSheet();
+$('#popClose').onclick = () => pop && pop.id === 'me' && pop.big ? tuckProfile() : closePop(true);
+growBtn.onclick = () => pop && setPopBig(!pop.big);
+scrim.onclick = () => setPopBig(false);
+document.addEventListener('keydown', e => {
+  if (story && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && document.activeElement !== $('#stIn')) return stStep(e.key === 'ArrowRight' ? 1 : -1);
+  if (e.key !== 'Escape') return;
+  if (!cmEl.hidden) return closeComments();
+  if (story) return closeStory();
+  if (viewing) return closeViewer(true);
+  if (!pnEl.hidden) return closePanel(true);
+  if (!rlEl.hidden) return backToReelWindow();
+  if (!rwEl.hidden) return closeReels();
+  if (!exEl.hidden) return closeExplore(true);
+  if (pop) pop.big && markers.has(pop.id) ? setPopBig(false) : closePop(true);
+  else closeSheet();
+});
+// opening anything from the side bar first closes whatever else is open, however deep you are in it
+function closeAllWindows(keep) {
+  const box = $('.cf'); if (box) box.remove();
+  if (story) closeStory();
+  closeComments(); closeViewer(); closePanel();
+  if (keep !== 'reels') closeReels();
+  if (keep !== 'explore') closeExplore();
+  if (keep !== 'pop') closePop();
+  if (view && view.v !== 'onboard' && view.v !== 'signin') hideSheet();
+}
+// closing a side bar window, by its button again or its X, tucks it back into that button
+const tuckExplore = () => tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), 0, 0, () => closeExplore());
+const tuckPin = () => tuckInto($('#sheet'), $('#btnPin'), 0, 0, () => hideSheet());
+const tuckProfile = () => tuckInto(popEl, $('#btnMe'), 0, 0, () => closePop(), scrim);
+function tuckReels() {
+  if (!rlEl.hidden) { // full screen open: it goes in, and the window behind fades with it
+    if (!rwEl.hidden) rwEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
+    return tuckInto(rlEl, $('#btnReels'), 0, 0, closeReelsNow);
+  }
+  tuckInto(rwEl, $('#btnReels'), 0, 0, closeReelsNow);
+}
+const exToggle = mode => { if (exMode === mode && !exEl.hidden) return tuckExplore(); closeAllWindows('explore'); openExplore(mode); };
+$('#btnPin').onclick = () => { if (!S.me) return openSheet('onboard'); if (view && view.v === 'compose') return tuckPin(); closeAllWindows(); startCompose(); };
+$('#btnMe').onclick = () => { if (!S.me) return openSheet('onboard'); if (pop && pop.id === 'me' && pop.big) return tuckProfile(); closeAllWindows('pop'); openPop('me', true); };
+$('#btnTrending').onclick = () => exToggle('trending');
+$('#btnDM').onclick = () => exToggle('dm');
+$('#btnAlerts').onclick = () => exToggle('alerts');
+$('#btnSearch').onclick = () => exToggle('search');
+$('#btnReels').onclick = () => { if (!rwEl.hidden || !rlEl.hidden) return tuckReels(); closeAllWindows('reels'); openReels(); };
+
+// every side bar window swipes away like Reels: drag it any way but up or down and it follows your
+// finger; let go far enough and it tucks back into its button
+function tuckInto(el, btn, dx, dy, done, backdrop) {
+  if (el.dataset.tucking) return;
+  el.dataset.tucking = 1;
+  const from = el.style.transform || 'none', fromO = +(el.style.opacity || 1);
+  el.style.transform = ''; el.style.opacity = '';
+  if (backdrop) { // let the map show and work right away
+    const bo = backdrop.style.opacity || '1'; backdrop.style.pointerEvents = 'none';
+    backdrop.animate([{ opacity: bo }, { opacity: 0 }], { duration: 140, fill: 'forwards' });
+  }
+  const fin = () => {
+    done(); el.getAnimations().forEach(a => a.cancel()); el.style.transformOrigin = ''; delete el.dataset.tucking;
+    if (backdrop) { backdrop.getAnimations().forEach(a => a.cancel()); backdrop.style.opacity = ''; backdrop.style.pointerEvents = ''; }
+  };
+  if (calm()) return fin();
+  const b = btn && btn.offsetParent ? btn.getBoundingClientRect() : null, r = el.getBoundingClientRect();
+  el.style.transformOrigin = '50% 50%';
+  const to = b ? { transform: `translate(${b.left + b.width / 2 - (r.left + r.width / 2) + dx}px, ${b.top + b.height / 2 - (r.top + r.height / 2) + dy}px) scale(.08)`, opacity: 0 }
+               : { transform: `translate(${dx * 2}px, ${dy * 2}px) scale(.8)`, opacity: 0 }; // no button to go into: carry on and fade
+  el.animate([{ transform: from, opacity: fromO }, to], { duration: b ? 400 : 260, easing: FLUID, fill: 'forwards' }).finished.then(fin, fin);
+}
+const followFinger = (el, backdrop) => (dx, dy) => {
+  const k = Math.min(1, Math.hypot(dx, dy) / innerWidth);
+  el.style.transformOrigin = '50% 50%';
+  el.style.transform = `translate(${dx}px, ${dy}px) scale(${(1 - k * 0.25).toFixed(3)})`;
+  el.style.opacity = (1 - Math.min(0.5, k * 0.8)).toFixed(3);
+  if (backdrop && !backdrop.hidden) backdrop.style.opacity = Math.max(0, 1 - k * 3).toFixed(3); // the dimming clears quickly as you pull
+};
+sideSwipe(exEl, followFinger(exEl), (dx, dy) => tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), dx, dy, () => closeExplore()), () => springBack(exEl));
+sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl, pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
+  () => pop && pop.big);
+sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), $('#btnPin'), dx, dy, () => hideSheet()), () => springBack($('#sheet')),
+  () => view && view.v === 'compose');
+$('#exClose').onclick = () => tuckExplore();
+exBody.addEventListener('click', onAct);
+$('#btnLocate').onclick = () => myGeo ? map.flyTo(myGeo, 15) : locateOnce(p => map.flyTo(p, 15));
+map.on('click', () => { if (!exEl.hidden) closeExplore(true); });
+map.on('click', () => {
+  if (draft) return;
+  // tapped into a cluster of dots earlier: tapping the map again takes you back out to where you were
+  if (clusterBack && !(pop && pop.big)) {
+    const back = clusterBack; clusterBack = null;
+    if (pop) closePop(true);
+    return map.flyTo(back.center, back.zoom, { duration: 0.7 });
+  }
+  if (pop && !pop.big) closePop(true);
+});
+// zooming back out yourself past where you started counts as leaving the cluster
+map.on('zoomend', () => { if (clusterBack && map.getZoom() <= clusterBack.zoom) clusterBack = null; });
+map.on('move', () => placePop());
+map.on('zoomstart', () => { zooming = true; popEl.classList.add('off'); });
+map.on('zoom', pinScale); // sizes follow the zoom as it happens
+map.on('zoomend', () => { zooming = false; pinScale(); spreadPins(); placePop(); });
+map.on('dragstart', () => { if (following) { following = null; renderSheet(); renderPop(); } });
+addEventListener('resize', () => { if (pop) { pop.dirty = true; placePop(); } });
+
+/* ---------- start ---------- */
+pinScale();
+refresh();
+if (!S.me) {
+  // signing up: open over a famous city full of pins, nudged so it isn't hidden behind the sign-up window
+  const [lat, lng, z] = SHOWCASE[Math.floor(Math.random() * SHOWCASE.length)].view;
+  map.setView([lat, lng], z, { animate: false });
+  if (innerWidth >= 800) map.panBy([-220, 0], { animate: false });
+  else map.panBy([0, Math.round(innerHeight * 0.25)], { animate: false });
+  openSheet('onboard');
+}
+else if (S.me.live) startWatch();
+// signed in: show the full dock (just signed in: grow it in, after the page settles)
+if (S.me) {
+  let grow = false; try { grow = !!sessionStorage.getItem('pins-expand'); sessionStorage.removeItem('pins-expand'); } catch (e) {}
+  if (grow) setTimeout(() => expandDock(true), 500); else expandDock(false);
+}
+try { const m = sessionStorage.getItem('pins-flash'); if (m) { sessionStorage.removeItem('pins-flash'); toast(m); } } catch (e) {}
+S.outgoing.forEach(demoAccept);
+(function openFromLink() { // a shared profile or post link
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('@')) { const u = [S.me, ...S.users].find(x => x && x.handle === h.slice(1)); if (u) openPop(u === S.me ? 'me' : u.id, u === S.me); }
+  else if (h.startsWith('p-')) { const p = postById(h.slice(2)); if (p && shown(p)) openViewer(p.id, null, 'explore'); }
+})();
+
+/* ---------- smooth zooming, shared by the zoom bar and trackpad pinches ---------- */
+// the map eases toward a target zoom frame by frame, the way a pinch does, so it glides instead of stepping;
+// with a point given, that spot stays under your fingers while the map zooms around it
+const zoomGlide = (() => {
+  let live = null; // { cur, target, pt, raf, done, snap }
+  const lim = z => Math.min(map.getMaxZoom(), Math.max(Math.max(2, map.getMinZoom()), z));
+  function to(target, pt) {
+    if (!live) {
+      map.stop();
+      live = { cur: map.getZoom(), target: map.getZoom() };
+      map._moveStart(true, false);
+    }
+    live.target = lim(target); live.pt = pt || null; live.done = false;
+    if (!live.raf) live.raf = requestAnimationFrame(step);
+  }
+  function step() {
+    live.raf = 0;
+    const d = live.target - live.cur;
+    const next = Math.abs(d) < 0.002 || calm() ? live.target : live.cur + d * 0.24;
+    let center = map.getCenter();
+    if (live.pt) { // zoom around the fingers, not the middle of the screen
+      const half = map.getSize().divideBy(2), scale = Math.pow(2, next - live.cur);
+      center = map.containerPointToLatLng(half.add(L.point(live.pt).subtract(half).multiplyBy(1 - 1 / scale)));
+    }
+    live.cur = next;
+    map._move(center, next, { round: false });
+    if (live.cur !== live.target) live.raf = requestAnimationFrame(step);
+    else if (live.done) settle();
+  }
+  function settle() {
+    const { cur, snap } = live; live = null;
+    map._moveEnd(true);
+    if (snap) { const z = Math.round(cur); if (Math.abs(z - cur) > 0.001) map.setZoom(z, { animate: !calm() }); }
+  }
+  const end = snap => { if (!live) return; live.done = true; live.snap = snap; if (!live.raf) settle(); };
+  return { to, end, get target() { return live ? live.target : map.getZoom(); }, get active() { return !!live; } };
+})();
+
+/* ---------- trackpad: two fingers drag the map, pinching zooms ---------- */
+map.scrollWheelZoom.disable();
+(() => {
+  const box = map.getContainer();
+  let panning = 0, zoomIdle = 0;
+  const local = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  // a real mouse wheel clicks in steps of 120; a trackpad sends small, smooth amounts
+  const isMouseWheel = e => e.deltaMode === 1 || (e.deltaX === 0 && e.wheelDeltaY && e.wheelDeltaY % 120 === 0 && Math.abs(e.deltaY) >= 50);
+  const zoomBy = (dz, e, snap) => {
+    zoomGlide.to(zoomGlide.target + dz, local(e));
+    clearTimeout(zoomIdle); zoomIdle = setTimeout(() => zoomGlide.end(snap), 160);
+  };
+  box.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.ctrlKey) return zoomBy(-e.deltaY * 0.012, e, false);         // pinch: spread zooms in, pinch together zooms out
+    if (isMouseWheel(e)) return zoomBy((e.deltaY < 0 ? 1 : -1) * 0.5, e, false);
+    // two finger swipe: the map moves the same way your fingers do
+    const k = e.deltaMode === 1 ? 16 : 1;
+    if (!panning) { map.stop(); map.fire('movestart'); }
+    map._rawPanBy(L.point(e.deltaX * k, e.deltaY * k));
+    map.fire('move');
+    clearTimeout(panning); panning = setTimeout(() => { panning = 0; map.fire('moveend'); }, 140);
+  }, { passive: false });
+  // Safari reports trackpad pinches as gestures instead of wheel events
+  let g0 = null;
+  box.addEventListener('gesturestart', e => { e.preventDefault(); g0 = zoomGlide.target; });
+  box.addEventListener('gesturechange', e => { e.preventDefault(); if (g0 != null) zoomGlide.to(g0 + Math.log2(e.scale), local(e)); });
+  box.addEventListener('gestureend', e => { e.preventDefault(); g0 = null; zoomGlide.end(false); });
+})();
+
+/* ---------- desktop zoom bar: a slim slider along the bottom of the screen ---------- */
+(() => {
+  const bar = $('#zbar'); if (!bar) return;
+  const track = bar.querySelector('.zb-track'), tip = bar.querySelector('.zb-tip');
+  const ZMIN = 3, ZMAX = 19;
+  const NAMES = [[5, 'World'], [8, 'Country'], [11, 'Region'], [14, 'City'], [17, 'Street'], [99, 'Block']];
+  const label = z => NAMES.find(([n]) => z < n)[1];
+  const clampZ = z => Math.min(ZMAX, Math.max(ZMIN, z));
+  const show = z => {
+    bar.style.setProperty('--zf', (clampZ(z) - ZMIN) / (ZMAX - ZMIN));
+    tip.textContent = label(z);
+    track.setAttribute('aria-valuenow', Math.round(z));
+  };
+  map.on('zoom zoomend', () => { if (!dragging) show(map.getZoom()); bar.classList.toggle('live', zoomGlide.active); });
+  const zAt = x => { const r = track.getBoundingClientRect(); return ZMIN + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (ZMAX - ZMIN); };
+  let dragging = false;
+  show(map.getZoom());
+  const go = z => { show(z); zoomGlide.to(z); };
+  track.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    e.preventDefault();
+    try { track.setPointerCapture(e.pointerId); } catch (_) {}
+    dragging = true; bar.classList.add('drag', 'live');
+    go(zAt(e.clientX));
+  });
+  addEventListener('pointermove', e => { if (dragging) go(zAt(e.clientX)); });
+  const up = () => { if (!dragging) return; dragging = false; bar.classList.remove('drag'); zoomGlide.end(true); };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  let idle = 0;
+  bar.addEventListener('wheel', e => { // scrolling over the bar zooms smoothly too
+    e.preventDefault();
+    const dl = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
+    bar.classList.add('live');
+    go(zoomGlide.target + (e.deltaMode === 1 ? dl * 16 : dl) / 120);
+    clearTimeout(idle); idle = setTimeout(() => zoomGlide.end(true), 180);
+  }, { passive: false });
+  track.addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (d) { e.preventDefault(); map.setZoom(Math.round(map.getZoom()) + d); }
+  });
+  bar.querySelectorAll('.zb-btn').forEach(b => b.onclick = () => map.setZoom(Math.round(map.getZoom()) + +b.dataset.z));
+  L.DomEvent.disableClickPropagation(bar);
+})();
+})();

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pins</title>
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pins">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=66">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 24 40" aria-hidden="true"><path d="M12 19v19.5" fill="none" stroke="#cfd3d8" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="11" r="10" fill="#ff3347"/><circle cx="8.4" cy="7.4" r="3.2" fill="#fff" opacity=".55"/></svg>
+    pins
+  </div>
+</header>
+
+<nav class="dock guest" aria-label="Main">
+  <button id="btnPin" class="dk pin acct" aria-label="Pin in" data-label="Pin in">
+    <svg viewBox="0 0 34 46" aria-hidden="true"><path d="M17 44.5S32 27.4 32 16.5a15 15 0 0 0-30 0C2 27.4 17 44.5 17 44.5Z"/><path class="plus" d="M17 11v11M11.5 16.5h11"/></svg>
+  </button>
+  <button id="btnTrending" class="dk" aria-label="Trending" data-label="Trending">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z"/></svg>
+  </button>
+  <button id="btnReels" class="dk" aria-label="Reels" data-label="Reels">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M3 8.5h18M8.5 3l3 5.5M14 3l3 5.5"/><path d="M10 12.2v5.1l4.4-2.55z" fill="currentColor" stroke="none"/></svg>
+  </button>
+  <button id="btnDM" class="dk acct" aria-label="Messages" data-label="Messages">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+  </button>
+  <button id="btnAlerts" class="dk acct" aria-label="Notifications" data-label="Alerts">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
+  </button>
+  <button id="btnSearch" class="dk" aria-label="Search" data-label="Search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+  </button>
+  <button id="btnMe" class="dk me acct" aria-label="Profile" data-label="Profile"></button>
+</nav>
+
+<div id="zbar" class="zbar" aria-label="Zoom">
+  <button class="zb-btn" data-z="-1" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+  <div class="zb-track" role="slider" tabindex="0" aria-label="Zoom level" aria-valuemin="3" aria-valuemax="19">
+    <i class="zb-ticks"></i><i class="zb-fill"></i><i class="zb-thumb"><b class="zb-tip"></b></i>
+  </div>
+  <button class="zb-btn" data-z="1" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+</div>
+<button id="btnLocate" class="locate" aria-label="My location" title="My location">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
+</button>
+
+<section id="explore" class="explore" hidden aria-label="Explore">
+  <header class="ex-top">
+    <div id="exHead" class="ex-head"></div>
+    <button id="exClose" class="ic" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div id="exBody" class="ex-body"></div>
+  <form id="exFoot" class="ex-foot" hidden autocomplete="off">
+    <input id="dmIn" type="text" placeholder="Message…" aria-label="Message" enterkeyhint="send" maxlength="1000">
+    <button class="dm-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg></button>
+  </form>
+</section>
+
+<div id="scrim" class="scrim" hidden></div>
+
+<div id="panel" class="panel" hidden>
+  <div class="pn-win" role="dialog" aria-labelledby="pnTitle">
+    <header class="pn-top">
+      <button id="pnBack" class="ic" aria-label="Back" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <h2 id="pnTitle"></h2>
+      <button id="pnClose" class="ic" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div id="pnBody" class="pn-body"></div>
+  </div>
+</div>
+
+<section id="reels" class="reels" aria-label="Reels" hidden>
+  <div id="rlFeed" class="rl-feed"></div>
+  <header class="rl-top"><b>Reels</b>
+    <button id="rlClose" class="ic" aria-label="Back to reels window"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+</section>
+
+<section id="rlWin" class="explore rl-win" hidden aria-label="Reels">
+  <header class="ex-top"><div class="ex-head"><h2>Reels</h2><p>Swipe up for more. Tap to go full screen.</p></div>
+    <button id="rwClose" class="ic" aria-label="Close reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div id="rwGrid" class="ex-body rw-grid"></div>
+</section>
+
+<div id="cmts" class="cmts" hidden>
+  <div class="cm-win" role="dialog" aria-label="Comments">
+    <header class="cm-top"><b>Comments</b>
+      <button id="cmClose" class="ic" aria-label="Close comments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div id="cmBody" class="cm-body"></div>
+    <form id="cmForm" class="cm-form" autocomplete="off"><span id="cmAv"></span><input id="cmIn" type="text" maxlength="400" placeholder="Add a comment…" aria-label="Add a comment" enterkeyhint="send"><button>Post</button></form>
+  </div>
+</div>
+
+<div id="story" class="story" role="dialog" aria-label="Story" hidden>
+  <div class="st-frame">
+    <div id="stBars" class="st-bars"></div>
+    <header class="st-top"><div id="stWho" class="st-who"></div>
+      <button id="stClose" class="ic" aria-label="Close story"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div id="stMedia" class="st-media"></div>
+    <div id="stUp" class="st-up" role="group" aria-label="Up next" hidden></div>
+    <form id="stReply" class="st-reply" autocomplete="off"><input id="stIn" type="text" maxlength="500" enterkeyhint="send" aria-label="Reply">
+      <button aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg></button></form>
+  </div>
+</div>
+
+<article id="pop" class="pop" role="dialog" hidden>
+  <span class="arrow" aria-hidden="true"></span>
+  <div class="pop-tools">
+    <button id="popGrow" class="ic" aria-label="Widen"></button>
+    <button id="popClose" class="ic" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div id="popBody" class="pop-body"></div>
+</article>
+
+<div id="viewer" class="viewer" hidden>
+  <section class="vw-win" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <header class="vw-top">
+      <button id="viewerBack" class="ic" aria-label="Back to profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div id="viewerTitle" class="vw-title"></div>
+    </header>
+    <div id="viewerBody" class="vw-body"></div>
+  </section>
+</div>
+
+<section id="sheet" class="sheet" hidden aria-live="polite">
+  <button id="sheetClose" class="close" aria-label="Close">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div id="sheetBody"></div>
+</section>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="place-photos.js"></script>
+<script src="place-videos.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+<script src="app.js?v=66"></script>
+<script>
+  // offline support and "Add to Home Screen" (needs https or localhost)
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

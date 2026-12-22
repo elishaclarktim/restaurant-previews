@@ -1,0 +1,28 @@
+/* Pins offline support: the app's own files come from the network when online
+   (so updates show up right away) and from the cache when offline. */
+const CACHE = 'pins-v14';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js', 'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.pathname.includes('/img/videos/')) return; // videos stream with range requests: leave them to the browser
+  const photo = url.origin === location.origin && url.pathname.includes('/img/');
+  const tile = /tiles|basemaps|cartocdn/.test(url.href);
+  if (photo || tile) { // pictures and map tiles: cache first, keep what we've seen
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    })));
+    return;
+  }
+  // everything else: network first, cache as the fallback
+  e.respondWith(fetch(req, url.origin === location.origin ? { cache: 'no-cache' } : {}).then(res => {
+    if (res.ok && (url.origin === location.origin || url.hostname === 'unpkg.com')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    return res;
+  }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('index.html'))));
+});
