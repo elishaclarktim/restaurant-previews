@@ -8,11 +8,18 @@
    same view, because its map tiles are twice as big. Every function here converts between them,
    so the rest of the app never has to think about it.
 
-   The map style comes from OpenFreeMap (free, no key needed). */
+   The map styles come from OpenFreeMap (free, no key needed):
+   a bright, colourful one for daytime and a dark one for night.
+   On top of the style we add 3D buildings, a sky, cartoon trees in parks and woods,
+   and slowly drifting clouds. */
 (function () {
   'use strict';
 
-  const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+  const STYLE_URLS = {
+    day: 'https://tiles.openfreemap.org/styles/liberty',   // colourful daytime map
+    night: 'https://tiles.openfreemap.org/styles/dark'     // dark night map
+  };
+  const TREES_START_ZOOM = 13;    // trees start to show at this MapLibre zoom level (about a neighbourhood)
   const ZOOM_OFFSET = 1;          // Leaflet zoom = MapLibre zoom + 1
   const TILTED_PITCH = 55;        // camera tilt in degrees when 3D is on (0 = straight down)
   const EARTH_RADIUS_METERS = 6371000;
@@ -183,9 +190,11 @@
       container.classList.add('pins-map');
       container.pinsMap = this; // handy for checking the map from the browser console
 
+      this.theme = chooseStartingTheme(); // 'day' or 'night'
+
       this.gl = new maplibregl.Map({
         container,
-        style: STYLE_URL,
+        style: STYLE_URLS[this.theme],
         center: [0, 0],
         zoom: 2,
         pitch: TILTED_PITCH,
@@ -204,10 +213,35 @@
         disable: () => this.gl.scrollZoom.disable()
       };
 
+      // every time a map style finishes loading (at the start, and after switching day/night),
+      // add our extras on top of it
       this.gl.on('style.load', () => {
-        addBuildings(this.gl);
-        addSky(this.gl);
+        addBuildings(this.gl, this.theme);
+        addSky(this.gl, this.theme);
+        addTrees(this.gl, this.theme);
       });
+
+      this.clouds = new Clouds(container, this.gl);
+      this.clouds.setTheme(this.theme);
+    }
+
+    /* day and night */
+
+    getTheme() {
+      return this.theme;
+    }
+
+    // theme is 'day' or 'night'. The choice is remembered for next time.
+    setTheme(theme) {
+      if (theme === this.theme) {
+        return;
+      }
+      this.theme = theme;
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+      // diff: false loads the new style fresh, so 'style.load' runs and our extras are added again
+      this.gl.setStyle(STYLE_URLS[theme], { diff: false });
+      this.clouds.setTheme(theme);
+      this.fire('themechange', { theme });
     }
 
     // hear a MapLibre event once, the first time the app asks for it
@@ -409,9 +443,40 @@
     }
   }
 
+  /* ---------- day or night ---------- */
+
+  const THEME_STORAGE_KEY = 'pins.theme';
+
+  // use the last theme the person picked; if they never picked one, go by the clock
+  function chooseStartingTheme() {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'day' || saved === 'night') {
+      return saved;
+    }
+    const hour = new Date().getHours();
+    const isDaytime = hour >= 6 && hour < 19;
+    if (isDaytime) {
+      return 'day';
+    }
+    return 'night';
+  }
+
   // raises the buildings in the map style into 3D shapes, under the street names
-  function addBuildings(gl) {
+  function addBuildings(gl, theme) {
     if (gl.getLayer('pins-3d-buildings')) {
+      return;
+    }
+    // the day style already has its own 3D buildings, so we don't add a second set.
+    // We just repaint them: cream for houses, sandy for mid-size, glassy blue for towers
+    const dayBuildings = gl.getStyle().layers.find(layer => layer.type === 'fill-extrusion');
+    if (dayBuildings) {
+      const height = ['coalesce', ['get', 'render_height'], 6];
+      gl.setPaintProperty(dayBuildings.id, 'fill-extrusion-color', ['interpolate', ['linear'], height,
+        0, '#f4e8d8',
+        25, '#ead7bf',
+        80, '#c9d6e8',
+        250, '#9fbbe0'
+      ]);
       return;
     }
     const firstLabelLayer = gl.getStyle().layers.find(layer => layer.type === 'symbol');
@@ -440,16 +505,28 @@
     }, firstLabelLayer && firstLabelLayer.id);
   }
 
-  // a night sky above the horizon, and a haze in the distance, so a tilted map fades
-  // into dark blue instead of ending in a black band
-  function addSky(gl) {
-    // the base colour under the whole map. Any spot that hasn't loaded yet shows this,
+  // a sky above the horizon, and a haze in the distance, so a tilted map fades
+  // into the sky instead of ending in a black band
+  function addSky(gl, theme) {
+    if (!gl.setSky) {
+      return;
+    }
+    if (theme === 'day') {
+      // light blue sky, with a soft white haze near the horizon
+      gl.setSky({
+        'sky-color': '#5fb4f0',
+        'horizon-color': '#d9ecf9',
+        'fog-color': '#eef1ec',       // close to the day map's land colour, so far-off ground melts into it
+        'sky-horizon-blend': 0.5,
+        'horizon-fog-blend': 0.5,
+        'fog-ground-blend': 0.45
+      });
+      return;
+    }
+    // night: the base colour under the whole map. Any spot that hasn't loaded yet shows this,
     // so it's a dark grey close to the map's own colours instead of near-black
     if (gl.getLayer('background')) {
       gl.setPaintProperty('background', 'background-color', 'rgb(21, 22, 27)');
-    }
-    if (!gl.setSky) {
-      return;
     }
     gl.setSky({
       'sky-color': '#0b1020',
@@ -459,6 +536,148 @@
       'horizon-fog-blend': 0.9,
       'fog-ground-blend': 0.55      // the haze starts about halfway to the horizon
     });
+  }
+
+  /* ---------- trees: little cartoon trees drawn over parks and woods ---------- */
+
+  // draws one square picture with a few cartoon trees on it. MapLibre repeats this
+  // picture like wallpaper across every park and wood, so they look full of trees.
+  function drawTreePattern(theme) {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const pen = canvas.getContext('2d');
+
+    const leafColors = theme === 'day'
+      ? ['#3fae49', '#2e9a3e', '#57c25a']
+      : ['#1f4d2b', '#1a4325', '#255a32'];
+    const trunkColor = theme === 'day' ? '#8a5a2b' : '#3a2a1c';
+    const shadowColor = theme === 'day' ? 'rgba(0, 60, 0, 0.18)' : 'rgba(0, 0, 0, 0.35)';
+
+    // where each tree stands in the square: x, y and how big it is
+    const trees = [
+      { x: 16, y: 20, radius: 9 },
+      { x: 46, y: 14, radius: 7 },
+      { x: 36, y: 46, radius: 10 },
+      { x: 8, y: 54, radius: 6 }
+    ];
+
+    trees.forEach((tree, index) => {
+      // shadow on the ground
+      pen.fillStyle = shadowColor;
+      pen.beginPath();
+      pen.ellipse(tree.x + 3, tree.y + tree.radius, tree.radius, tree.radius * 0.45, 0, 0, Math.PI * 2);
+      pen.fill();
+
+      // trunk
+      pen.fillStyle = trunkColor;
+      pen.fillRect(tree.x - 1.5, tree.y, 3, tree.radius);
+
+      // round leafy top
+      pen.fillStyle = leafColors[index % leafColors.length];
+      pen.beginPath();
+      pen.arc(tree.x, tree.y, tree.radius, 0, Math.PI * 2);
+      pen.fill();
+
+      // a lighter spot, so each tree looks round
+      pen.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      pen.beginPath();
+      pen.arc(tree.x - tree.radius * 0.35, tree.y - tree.radius * 0.35, tree.radius * 0.4, 0, Math.PI * 2);
+      pen.fill();
+    });
+
+    return pen.getImageData(0, 0, size, size);
+  }
+
+  // covers parks, woods and forests in trees once you zoom in close enough
+  function addTrees(gl, theme) {
+    if (gl.getLayer('pins-trees')) {
+      return;
+    }
+    // draw the trees in this theme's colours (replacing any trees from the other theme)
+    if (gl.hasImage('pins-tree-pattern')) {
+      gl.removeImage('pins-tree-pattern');
+    }
+    gl.addImage('pins-tree-pattern', drawTreePattern(theme), { pixelRatio: 2 });
+    // put the trees just under the first road, so roads and labels stay on top
+    const firstRoadLayer = gl.getStyle().layers.find(layer => layer['source-layer'] === 'transportation');
+
+    // woods and forests
+    gl.addLayer({
+      id: 'pins-trees',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      minzoom: TREES_START_ZOOM,
+      filter: ['==', ['get', 'class'], 'wood'],
+      paint: {
+        'fill-pattern': 'pins-tree-pattern',
+        // trees fade in as you zoom, instead of popping in
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], TREES_START_ZOOM, 0, TREES_START_ZOOM + 1, 1]
+      }
+    }, firstRoadLayer && firstRoadLayer.id);
+
+    // parks
+    gl.addLayer({
+      id: 'pins-park-trees',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'park',
+      minzoom: TREES_START_ZOOM,
+      paint: {
+        'fill-pattern': 'pins-tree-pattern',
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], TREES_START_ZOOM, 0, TREES_START_ZOOM + 1, 0.9]
+      }
+    }, firstRoadLayer && firstRoadLayer.id);
+  }
+
+  /* ---------- clouds: soft clouds drifting over the map ----------
+     They're drawn on a see-through layer above the map. You see them when you're zoomed out,
+     and they thin out and disappear as you zoom in, like flying down through them. */
+
+  const CLOUDS_GONE_ZOOM = 12;     // MapLibre zoom where the clouds are completely gone
+  const CLOUDS_FULL_ZOOM = 7;      // MapLibre zoom where the clouds are at their thickest
+  const CLOUD_COUNT = 7;
+
+  class Clouds {
+    constructor(container, gl) {
+      this.gl = gl;
+      this.layer = document.createElement('div');
+      this.layer.className = 'pins-clouds';
+      this.layer.setAttribute('aria-hidden', 'true');
+
+      for (let i = 0; i < CLOUD_COUNT; i++) {
+        const cloud = document.createElement('div');
+        cloud.className = 'pins-cloud';
+        // spread them across the screen, each with its own size and speed
+        cloud.style.top = (5 + Math.random() * 80) + '%';
+        cloud.style.setProperty('--cloud-scale', (0.6 + Math.random() * 0.9).toFixed(2));
+        cloud.style.animationDuration = (70 + Math.random() * 80).toFixed(0) + 's';
+        // a negative delay starts each cloud part-way across, so they don't all start at the edge
+        cloud.style.animationDelay = (-Math.random() * 150).toFixed(0) + 's';
+        this.layer.appendChild(cloud);
+      }
+      container.appendChild(this.layer);
+
+      gl.on('move', () => this.updateThickness());
+      this.updateThickness();
+    }
+
+    setTheme(theme) {
+      this.layer.classList.toggle('night', theme === 'night');
+      // the map box gets a light background in the day, for any spot that hasn't loaded yet
+      this.layer.parentNode.classList.toggle('day', theme === 'day');
+    }
+
+    // thick when zoomed out, gone when zoomed in
+    updateThickness() {
+      const zoom = this.gl.getZoom();
+      const howFarIn = (zoom - CLOUDS_FULL_ZOOM) / (CLOUDS_GONE_ZOOM - CLOUDS_FULL_ZOOM);
+      const thickness = 1 - Math.max(0, Math.min(1, howFarIn));
+      this.layer.style.opacity = thickness.toFixed(2);
+      this.layer.hidden = thickness === 0;
+    }
   }
 
   /* ---------- markers: HTML pins that sit on a place ---------- */

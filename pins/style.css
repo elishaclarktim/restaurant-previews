@@ -5870,3 +5870,126 @@ button.set-row:hover {
   color: #ff3347;
   opacity: 1;
 }
+
+/* ---------- day and night button ---------- */
+/* sits just above the 3D button; shows a sun in the day and a moon at night */
+.locate.theme {
+  bottom: calc(142px + var(--sab, 0px));
+}
+
+.locate.theme svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- clouds drifting over the map (see map3d.js) ---------- */
+.pins-clouds {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;   /* clicks go straight through to the map */
+  z-index: 2;
+  transition: opacity .3s;
+}
+
+/* one cloud: a soft white blob made of three overlapping circles */
+.pins-cloud {
+  position: absolute;
+  left: 0;
+  width: 220px;
+  height: 70px;
+  border-radius: 50px;
+  background: rgba(255, 255, 255, .85);
+  filter: blur(6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .08);
+  animation-name: cloud-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.pins-cloud::before,
+.pins-cloud::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.pins-cloud::before {
+  width: 110px;
+  height: 110px;
+  top: -55px;
+  left: 35px;
+}
+
+.pins-cloud::after {
+  width: 80px;
+  height: 80px;
+  top: -35px;
+  left: 115px;
+}
+
+/* night clouds are dim blue-grey, so they don't glow */
+.pins-clouds.night .pins-cloud {
+  background: rgba(120, 132, 160, .35);
+}
+
+/* each cloud floats from just off the left edge to just off the right edge */
+@keyframes cloud-drift {
+  from {
+    transform: translateX(-300px) scale(var(--cloud-scale, 1));
+  }
+  to {
+    transform: translateX(calc(100vw + 300px)) scale(var(--cloud-scale, 1));
+  }
+}
+
+/* people who turn off motion in their settings don't get moving clouds */
+@media (prefers-reduced-motion: reduce) {
+  .pins-clouds {
+    display: none;
+  }
+}
+
+/* in the day map, the map background is light while tiles load */
+.pins-map.day {
+  background: #e9eef2;
+}
+
+/* ---------- place search results (see "place search" in app.js) ---------- */
+/* the round pin icon at the start of each place in the world
+   (".ex-row > span.ex-pin" beats the general ".ex-row > span" rule, so it stays a small square) */
+.ex-row>span.ex-pin {
+  flex-direction: row;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #ff3347;
+  background: rgba(255, 51, 71, .12);
+}
+
+.ex-pin svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* the pulsing red dot left on the map where you searched */
+.searched-spot-dot {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ff3347;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 0 rgba(255, 51, 71, .6);
+  animation: searched-spot-pulse 1.8s ease-out infinite;
+}
+
+@keyframes searched-spot-pulse {
+  to {
+    box-shadow: 0 0 0 22px rgba(255, 51, 71, 0);
+  }
+}

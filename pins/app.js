@@ -1562,7 +1562,7 @@
 
     // Search: an Explore grid until you type, then people, places and posts that match
     function searchHead() {
-      return `<label class="ex-search">${SEARCH_IC}<input id="exQ" type="search" placeholder="Search people, places, posts" autocomplete="off" enterkeyhint="search" aria-label="Search"></label>`;
+      return `<label class="ex-search">${SEARCH_IC}<input id="exQ" type="search" placeholder="Search places, people, posts" autocomplete="off" enterkeyhint="search" aria-label="Search"></label>`;
     }
 
     function searchBody(q) {
@@ -1583,12 +1583,194 @@
       const {
         ll
       } = here();
-      return `${people.length ? `<h3 class="ex-h">Accounts</h3><div class="ex-list">${people.map(u => `<button class="ex-row" data-act="open" data-id="${esc(u === S.me ? 'me' : u.id)}">${avatar(u, 44)}
+      // real-world places (cities, streets, addresses) are looked up online and fill in this box
+      const worldPlacesBox = '<div id="exWorld"></div>';
+      return `${worldPlacesBox}${people.length ? `<h3 class="ex-h">Accounts</h3><div class="ex-list">${people.map(u => `<button class="ex-row" data-act="open" data-id="${esc(u === S.me ? 'me' : u.id)}">${avatar(u, 44)}
       <span><b>@${esc(u.handle)}</b><small>${esc(nameOf(u))}${u !== S.me && isFriend(u.id) ? ' · Friends' : ''}</small></span></button>`).join('')}</div>` : ''}
     ${pls.length ? `<h3 class="ex-h">Places</h3><div class="ex-list">${pls.map(c => `<button class="ex-row" data-act="explace" data-key="${esc(c.key)}">${mini(coverOf(c))}
       <span><b>${esc(c.name)}</b><small>${c.n} pin${c.n > 1 ? 's' : ''} · ${km(map.distance(ll, [c.lat, c.lng]))} away</small></span></button>`).join('')}</div>` : ''}
     ${exList.length ? `<h3 class="ex-h">Posts</h3>${grid(exList, true)}` : ''}
-    ${people.length || pls.length || exList.length ? '' : `<p class="ex-none">No results for “${esc(q)}”.</p>`}`;
+    `;
+    }
+
+    /* ---------- place search: find any place in the world as you type ----------
+       Uses Photon (photon.komoot.io), a free place finder built on OpenStreetMap.
+       It needs no key. Results near the part of the map you're looking at come first. */
+    const PLACE_SEARCH_URL = 'https://photon.komoot.io/api/';
+    const PLACE_SEARCH_WAIT_MS = 250;   // wait until you stop typing for this long before searching
+    const PLACE_RESULT_LIMIT = 6;
+    const placeSearchCache = new Map(); // remembers answers, so typing the same thing again is instant
+    let placeSearchTimer = 0;
+    let placeSearchRequest = null;      // the search still on its way, so it can be cancelled
+
+    // how close to zoom in for each kind of place (app zoom numbers)
+    const ZOOM_FOR_PLACE_TYPE = {
+      country: 5,
+      state: 7,
+      county: 9,
+      city: 12,
+      district: 14,
+      locality: 14,
+      street: 16.5,
+      house: 17.5
+    };
+    const ZOOM_FOR_OTHER_PLACES = 17;  // shops, parks, restaurants and other single spots
+
+    // called on every key press in the search box
+    function searchWorldPlaces(text) {
+      const query = text.trim();
+      clearTimeout(placeSearchTimer);
+      if (placeSearchRequest) {
+        placeSearchRequest.abort();
+        placeSearchRequest = null;
+      }
+      if (query.length < 2) {
+        return;
+      }
+      showWorldPlacesLoading();
+      placeSearchTimer = setTimeout(() => fetchWorldPlaces(query), PLACE_SEARCH_WAIT_MS);
+    }
+
+    async function fetchWorldPlaces(query) {
+      const cacheKey = query.toLowerCase();
+      if (placeSearchCache.has(cacheKey)) {
+        showWorldPlaces(placeSearchCache.get(cacheKey), query);
+        return;
+      }
+      const center = map.getCenter();
+      const address = new URL(PLACE_SEARCH_URL);
+      address.searchParams.set('q', query);
+      address.searchParams.set('limit', PLACE_RESULT_LIMIT);
+      address.searchParams.set('lang', 'en');
+      address.searchParams.set('lat', center.lat.toFixed(4));   // prefer places near the map's middle
+      address.searchParams.set('lon', center.lng.toFixed(4));
+
+      placeSearchRequest = new AbortController();
+      try {
+        const response = await fetch(address, { signal: placeSearchRequest.signal });
+        const answer = await response.json();
+        const allPlaces = answer.features.map(readPlace);
+        // drop repeats (the same name in the same area listed twice)
+        const places = allPlaces.filter((place, index) =>
+          allPlaces.findIndex(other => other.name === place.name && other.detail === place.detail) === index);
+        placeSearchCache.set(cacheKey, places);
+        showWorldPlaces(places, query);
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          return; // a newer search replaced this one
+        }
+        showWorldPlacesMessage('Couldn’t search places right now. Check your connection.');
+      } finally {
+        placeSearchRequest = null;
+      }
+    }
+
+    // turns one Photon result into what we need: a name, a line under it, where it is, and how close to zoom
+    function readPlace(feature) {
+      const info = feature.properties;
+      const [lng, lat] = feature.geometry.coordinates;
+
+      let name = info.name;
+      if (!name && info.street) {
+        name = [info.housenumber, info.street].filter(Boolean).join(' ');
+      }
+      if (!name) {
+        name = info.city || info.state || info.country || 'Unnamed place';
+      }
+
+      // the line under the name, like "Restaurant · Miami, Florida, United States"
+      const area = [info.city, info.state, info.country]
+        .filter(part => part && part !== name)
+        .filter((part, index, list) => list.indexOf(part) === index);
+      const kind = describePlaceKind(info);
+      const detail = [kind, area.join(', ')].filter(Boolean).join(' · ');
+
+      let zoom = ZOOM_FOR_PLACE_TYPE[info.type];
+      if (zoom === undefined) {
+        zoom = ZOOM_FOR_OTHER_PLACES;
+      }
+      return { name, detail, lat, lng, zoom };
+    }
+
+    // "restaurant" → "Restaurant", "fast_food" → "Fast food"; plain areas get no label
+    function describePlaceKind(info) {
+      const plainKinds = ['yes', 'city', 'town', 'village', 'state', 'country', 'county', 'administrative'];
+      const kind = info.osm_value || '';
+      if (!kind || plainKinds.includes(kind)) {
+        return '';
+      }
+      const words = kind.replace(/_/g, ' ');
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+
+    const PLACE_PIN_ICON =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
+      '<path d="M12 22s7-6.4 7-12a7 7 0 0 0-14 0c0 5.6 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+
+    function showWorldPlacesLoading() {
+      const box = $('#exWorld');
+      if (box && !box.children.length) {
+        box.innerHTML = '<h3 class="ex-h">Places in the world</h3><p class="ex-sub">Searching…</p>';
+      }
+    }
+
+    function showWorldPlacesMessage(message) {
+      const box = $('#exWorld');
+      if (box) {
+        box.innerHTML = `<h3 class="ex-h">Places in the world</h3><p class="ex-sub">${esc(message)}</p>`;
+      }
+    }
+
+    function showWorldPlaces(places, query) {
+      const box = $('#exWorld');
+      const searchBoxText = $('#exQ') ? $('#exQ').value.trim() : '';
+      // only show answers for what's in the box now (you may have kept typing)
+      if (!box || searchBoxText.toLowerCase() !== query.toLowerCase()) {
+        return;
+      }
+      if (!places.length) {
+        showWorldPlacesMessage(`No places found for “${query}”.`);
+        return;
+      }
+      const rows = places.map(place => `
+        <button class="ex-row" data-act="goplace" data-lat="${place.lat}" data-lng="${place.lng}"
+          data-zoom="${place.zoom}" data-name="${esc(place.name)}">
+          <span class="ex-pin">${PLACE_PIN_ICON}</span>
+          <span><b>${esc(place.name)}</b><small>${esc(place.detail)}</small></span>
+        </button>`);
+      box.innerHTML = `<h3 class="ex-h">Places in the world</h3><div class="ex-list">${rows.join('')}</div>`;
+    }
+
+    // fly the map to a place you picked, then tilt and turn a little so you see it in 3D
+    let searchedSpotMarker = null;
+    function goToWorldPlace(lat, lng, zoom, name) {
+      closeExplore(true);
+      if (searchedSpotMarker) {
+        map.removeLayer(searchedSpotMarker);
+      }
+      searchedSpotMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          className: 'searched-spot',
+          html: '<span class="searched-spot-dot"></span>',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        })
+      }).addTo(map);
+
+      map.flyTo([lat, lng], zoom, { duration: 2.5 });
+      map.once('moveend', () => {
+        const isCloseUp = zoom >= 14;
+        if (!isCloseUp) {
+          return;
+        }
+        // a slow look around once you arrive
+        map.moveCamera({
+          pitch: 60,
+          bearing: map.getBearing() + 25,
+          duration: 2500
+        });
+      });
+      toast(name);
     }
 
     // Trending: hottest places near you this week, then around the world
@@ -2454,9 +2636,19 @@
       if (e.target.id === 'exQ') {
         exBody.innerHTML = searchBody(e.target.value);
         exBody.scrollTop = 0;
+        searchWorldPlaces(e.target.value);
       }
     });
     exHead.addEventListener('keydown', e => {
+      // Enter goes to the first place in the world list
+      if (e.key === 'Enter' && e.target.id === 'exQ') {
+        const firstPlace = $('#exWorld [data-act="goplace"]');
+        if (firstPlace) {
+          e.preventDefault();
+          firstPlace.click();
+        }
+        return;
+      }
       if (e.key === 'Escape' && e.target.value) {
         e.stopPropagation();
         e.target.value = '';
@@ -5201,6 +5393,14 @@
       case 'expost':
         openViewer(b.dataset.pid, b, 'explore');
         break;
+      case 'goplace':
+        goToWorldPlace(
+          Number(b.dataset.lat),
+          Number(b.dataset.lng),
+          Number(b.dataset.zoom),
+          b.dataset.name
+        );
+        break;
       case 'explace': {
         const c = places().find(x => x.key === b.dataset.key);
         closeExplore();
@@ -5808,7 +6008,9 @@
   })();
 
   /* ---------- trackpad and mouse on a computer ----------
-     Two-finger swipe        moves the map
+     Two-finger swipe up/down     tilts the map (more level, or straight down)
+     Two-finger swipe left/right  moves the map sideways
+     Click and drag               moves the map
      Pinch                   zooms (follows your fingers right away)
      Pinch and twist         turns the map (Safari on a Mac)
      Option + two-finger swipe   up and down tilts, left and right turns (any browser)
@@ -5819,12 +6021,21 @@
   const WHEEL_ZOOM_STEP = 0.75;     // zoom levels per click of a real mouse wheel
   const SWIPE_TURN_SPEED = 0.3;     // degrees of turn per pixel of Option + swipe
   const SWIPE_TILT_SPEED = 0.25;    // degrees of tilt per pixel of Option + swipe
+  const SWIPE_UP_TILT_SPEED = 0.2;  // degrees of tilt per pixel of a plain two-finger swipe up or down
+  const SWIPE_PAUSE_MS = 200;       // a pause this long between swipes starts a new swipe
   const isTouchScreen = navigator.maxTouchPoints > 0;
 
   map.scrollWheelZoom.disable(); // we handle the wheel ourselves, so a swipe moves instead of zooming
   (() => {
     const box = map.getContainer();
     let zoomIdleTimer = 0;
+
+    // Each swipe either tilts (up and down) or moves sideways (left and right), never both.
+    // The direction is decided by the first few pixels of the swipe.
+    let swipeDirection = null;   // 'tilt', 'sideways', or null before it's decided
+    let swipeDistanceX = 0;      // how far the swipe has gone so far, before it's decided
+    let swipeDistanceY = 0;
+    let lastSwipeTime = 0;
 
     // where the pointer is, measured from the map's top-left corner
     const pointInMap = event => {
@@ -5865,8 +6076,43 @@
         return zoomBy(direction * WHEEL_ZOOM_STEP, event, 120);
       }
 
-      // two finger swipe: the map moves the same way your fingers do
-      map.panInstantly(event.deltaX * pixelsPerStep, event.deltaY * pixelsPerStep);
+      // two-finger swipe
+      const moveX = event.deltaX * pixelsPerStep;
+      const moveY = event.deltaY * pixelsPerStep;
+
+      // a pause means this is a new swipe, so decide its direction again
+      const now = performance.now();
+      if (now - lastSwipeTime > SWIPE_PAUSE_MS) {
+        swipeDirection = null;
+        swipeDistanceX = 0;
+        swipeDistanceY = 0;
+      }
+      lastSwipeTime = now;
+
+      if (swipeDirection === null) {
+        swipeDistanceX += Math.abs(moveX);
+        swipeDistanceY += Math.abs(moveY);
+        const enoughToTell = swipeDistanceX + swipeDistanceY > 6;
+        if (!enoughToTell) {
+          return;
+        }
+        if (swipeDistanceY > swipeDistanceX) {
+          swipeDirection = 'tilt';
+        } else {
+          swipeDirection = 'sideways';
+        }
+      }
+
+      if (swipeDirection === 'tilt') {
+        // fingers up = look out toward the horizon, fingers down = look straight down
+        map.moveCamera({
+          pitch: map.getPitch() + moveY * SWIPE_UP_TILT_SPEED
+        });
+        return;
+      }
+
+      // sideways: the map moves the same way your fingers do
+      map.panInstantly(moveX, 0);
     }, {
       passive: false
     });
@@ -5921,6 +6167,38 @@
     });
     // tilting the map by hand updates the button too
     map.on('pitchend', () => showState(map.is3D()));
+  })();
+
+  /* ---------- day and night button: a colourful day map, or a dark night map ---------- */
+  (() => {
+    const button = $('#btnTheme');
+    if (!button) {
+      return;
+    }
+    const SUN_ICON =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+      '<circle cx="12" cy="12" r="4.5"/>' +
+      '<path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' +
+      '</svg>';
+    const MOON_ICON =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
+      '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>' +
+      '</svg>';
+
+    // the button shows what the map is now: a sun in the day, a moon at night
+    const showTheme = () => {
+      const isDay = map.getTheme() === 'day';
+      button.innerHTML = isDay ? SUN_ICON : MOON_ICON;
+      button.setAttribute('aria-label', isDay ? 'Switch to night map' : 'Switch to day map');
+    };
+    button.addEventListener('click', () => {
+      const nextTheme = map.getTheme() === 'day' ? 'night' : 'day';
+      map.setTheme(nextTheme);
+      toast(nextTheme === 'day' ? 'Day map' : 'Night map');
+    });
+    // keep the icon right whenever the map changes between day and night
+    map.on('themechange', showTheme);
+    showTheme();
   })();
 
   /* ---------- desktop zoom bar: a slim slider along the bottom of the screen ---------- */

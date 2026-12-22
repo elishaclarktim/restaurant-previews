@@ -1,6 +1,6 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v18';
+const CACHE = 'pins-v19';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
   'map3d.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
@@ -18,6 +18,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.pathname.includes('/img/videos/')) return; // videos stream with range requests: leave them to the browser
+  if (url.hostname === 'photon.komoot.io') return; // place search answers are always fresh, never cached
   const photo = url.origin === location.origin && url.pathname.includes('/img/');
   // map tile files only (a zoom/x/y path ending in .pbf or .png). The map style and its
   // index are left out, so the map always follows OpenFreeMap's latest version.
