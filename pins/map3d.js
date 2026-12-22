@@ -8,11 +8,21 @@
    same view, because its map tiles are twice as big. Every function here converts between them,
    so the rest of the app never has to think about it.
 
-   The map style comes from OpenFreeMap (free, no key needed). */
+   Which map: with a Mapbox key in map-key.js, Pins uses Mapbox's "Standard" 3D map
+   (3D landmarks and realistic lighting). Without a key it uses the free OpenFreeMap map.
+   Both libraries work almost the same way, so the code below works with either one. */
 (function () {
   'use strict';
 
   const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+  const MAPBOX_STYLE_URL = 'mapbox://styles/mapbox/standard';
+
+  // use Mapbox only if there's a key and its library loaded (see index.html)
+  const USE_MAPBOX = Boolean(window.PINS_MAPBOX_KEY) && typeof mapboxgl !== 'undefined';
+  const mapLibrary = USE_MAPBOX ? mapboxgl : maplibregl;
+  if (USE_MAPBOX) {
+    mapboxgl.accessToken = window.PINS_MAPBOX_KEY;
+  }
   const ZOOM_OFFSET = 1;          // Leaflet zoom = MapLibre zoom + 1
   const TILTED_PITCH = 55;        // camera tilt in degrees when 3D is on (0 = straight down)
   const EARTH_RADIUS_METERS = 6371000;
@@ -194,9 +204,9 @@
       container.classList.add('pins-map');
       container.pinsMap = this; // handy for checking the map from the browser console
 
-      this.gl = new maplibregl.Map({
+      this.gl = new mapLibrary.Map({
         container,
-        style: STYLE_URL,
+        style: USE_MAPBOX ? MAPBOX_STYLE_URL : STYLE_URL,
         center: [0, 0],
         zoom: 2,
         pitch: TILTED_PITCH,
@@ -206,7 +216,16 @@
         // keep the map filled in while zooming, instead of showing black gaps:
         fadeDuration: 0,                              // show new map pieces right away, no fade-in
         maxTileCacheZoomLevels: 10,                   // remember more zoom levels, to fill gaps with
-        cancelPendingTileRequestsWhileZooming: false  // keep loading pieces during a zoom
+        cancelPendingTileRequestsWhileZooming: false, // keep loading pieces during a zoom
+
+        // Mapbox only (MapLibre ignores these):
+        projection: 'mercator',                       // a flat map, not a globe, so the horizon math stays right
+        config: {
+          basemap: {
+            lightPreset: window.PINS_MAPBOX_LIGHT || 'night', // day, dusk, dawn or night lighting
+            show3dObjects: true                             // 3D buildings, landmarks and trees
+          }
+        }
       });
 
       // the app switches mouse wheel zooming off and handles the trackpad itself
@@ -215,10 +234,13 @@
         disable: () => this.gl.scrollZoom.disable()
       };
 
-      this.gl.on('style.load', () => {
-        addBuildings(this.gl);
-        addSky(this.gl);
-      });
+      // the free map gets our own 3D buildings and sky. Mapbox's map already has its own.
+      if (!USE_MAPBOX) {
+        this.gl.on('style.load', () => {
+          addBuildings(this.gl);
+          addSky(this.gl);
+        });
+      }
 
       // every marker on the map, so ones past the horizon can be hidden as the camera moves
       this.markersOnMap = new Set();
@@ -365,8 +387,14 @@
     // how far down the screen the horizon line is, in pixels from the top.
     // Looking nearly straight down, the horizon is above the screen, so this is below 0.
     getHorizonY() {
+      const transform = this.gl.transform;
+      // Mapbox can tell us the horizon's height straight away
+      if (typeof transform.horizonLineFromTop === 'function') {
+        return transform.horizonLineFromTop();
+      }
+      // MapLibre tells us how far above the middle of the screen it is
       const screenHeight = this.gl.getContainer().clientHeight;
-      const horizonAboveMiddle = this.gl.transform.getHorizon();
+      const horizonAboveMiddle = transform.getHorizon();
       return screenHeight / 2 - horizonAboveMiddle;
     }
 
@@ -566,7 +594,7 @@
         this.fire('click', { target: this, latlng: this.position, originalEvent: domEvent });
       });
 
-      this.glMarker = new maplibregl.Marker({ element: this.element, anchor: 'top-left' })
+      this.glMarker = new mapLibrary.Marker({ element: this.element, anchor: 'top-left' })
         .setLngLat(toLngLatArray(this.position));
     }
 
