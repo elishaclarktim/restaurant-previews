@@ -6619,15 +6619,16 @@
             autocomplete="off" enterkeyhint="search" role="combobox" aria-controls="placeSuggest" aria-autocomplete="list">
         </label>
         <div class="place-suggest" id="placeSuggest" role="listbox" aria-label="Places near you"></div>
-        <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
-        <div class="compose-photos">
-          <label class="camera-btn" title="Add photos (up to 4)">
+        <div class="compose-photos" id="composePhotos">
+          <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
+          <label class="add-photo-big" for="photoIn">
             ${CAMERA_ICON}
-            <span class="vh">Add photos (up to 4)</span>
-            <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
+            <b>Add photos</b>
+            <small>Up to 4</small>
           </label>
-          <div class="photos" id="draftPhotos"></div>
+          <div class="draft-preview" id="draftPhotos"></div>
         </div>
+        <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
         <button class="btn primary big">Pin in here</button>
       </form>`;
     },
@@ -6740,14 +6741,31 @@
   let placeSearchWait = 0;
   let placeSearchNumber = 0;        // only the newest search's answer is shown
 
-  // with nothing typed yet: list the places closest to you
+  // with nothing typed yet: list the places closest to you.
+  // Only while you're in the "Where are you?" box: tap the box to see them.
   function suggest() {
     if (!draft) return;
     const input = $('#placeIn');
-    if (input && !input.value.trim()) {
+    const boxIsActive = input && document.activeElement === input;
+    if (boxIsActive && !input.value.trim()) {
       searchPlacesNearMe('');
     }
   }
+  // tapping into the box drops the list down; leaving it folds the list away
+  const LIST_CLOSE_DELAY_MS = 250; // long enough for a tap on a place to land first
+  document.addEventListener('focusin', event => {
+    if (event.target.id !== 'placeIn') return;
+    const typed = event.target.value.trim();
+    searchPlacesNearMe(typed);
+  });
+  document.addEventListener('focusout', event => {
+    if (event.target.id !== 'placeIn') return;
+    setTimeout(() => {
+      const list = $('#placeSuggest');
+      const stillInBox = document.activeElement && document.activeElement.id === 'placeIn';
+      if (list && !stillInBox) list.innerHTML = '';
+    }, LIST_CLOSE_DELAY_MS);
+  });
 
   function onPlaceTyping() {
     clearTimeout(placeSearchWait);
@@ -6791,6 +6809,8 @@
       places = [];  // no connection: you can still type the place yourself
     }
     if (searchNumber !== placeSearchNumber) return;  // a newer search already started
+    const input = $('#placeIn');
+    if (!input || document.activeElement !== input) return; // you've left the box: keep the list closed
     // closest first, each name only once
     places.sort((a, b) => a.meters - b.meters);
     places = places.filter((place, index) => places.findIndex(other => other.name === place.name) === index);
@@ -6905,6 +6925,7 @@
       mine = posOf('me'),
       start = myGeo || mine || [c.lat, c.lng];
     draftPhotos = [];
+    draftEdits = [];
     placeTyped = false;
     // the spot you're pinning, kept on the map but not drawn (no extra teardrop)
     draft = L.marker(start, {
@@ -7624,10 +7645,16 @@
       img.src = url;
     });
   }
+  // for each photo you're about to post: the photo as it came in, and how you've edited it
+  // (so editing again starts from the original, not from an already-edited copy)
+  let draftEdits = [];
+
   async function addPhotos(files) {
     for (const f of [...files].slice(0, 4 - draftPhotos.length)) {
       try {
-        draftPhotos.push(await shrink(f));
+        const photo = await shrink(f);
+        draftPhotos.push(photo);
+        draftEdits.push({ original: photo, settings: null });
       } catch (e) {
         toast("Couldn't read that photo. Try a JPEG or PNG.");
       }
@@ -7635,12 +7662,492 @@
     drawDraftPhotos();
   }
 
+  /* the photos you're about to post, shown big: side to side across the window.
+     Swipe between them, tap one to see the whole photo, ⋯ to edit or remove it. */
+  const MOST_PHOTOS = 4;
   function drawDraftPhotos() {
     const el = $('#draftPhotos');
-    if (!el) return;
-    el.innerHTML = draftPhotos.map((s, i) =>
-      `<div class="thumb"><img src="${esc(s)}" alt=""><button type="button" data-act="rmphoto" data-i="${i}" aria-label="Remove photo">×</button></div>`
-      ).join('');
+    const holder = $('#composePhotos');
+    if (!el || !holder) return;
+    holder.classList.toggle('has-photos', draftPhotos.length > 0);
+    if (!draftPhotos.length) {
+      el.innerHTML = '';
+      return;
+    }
+    const slides = draftPhotos.map((photo, index) => `
+      <div class="dp-slide">
+        <button type="button" class="dp-photo" data-act="viewdraftphoto" data-i="${index}" aria-label="See photo ${index + 1} in full">
+          <img src="${esc(photo)}" alt="">
+        </button>
+        <button type="button" class="dp-menu" data-act="draftphotomenu" data-i="${index}" aria-label="Photo options">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
+        </button>
+        ${draftPhotos.length > 1 ? `<span class="dp-count">${index + 1}/${draftPhotos.length}</span>` : ''}
+      </div>`).join('');
+    const addMore = draftPhotos.length < MOST_PHOTOS
+      ? `<label class="dp-add-more" for="photoIn">${CAMERA_ICON}<span>Add more</span></label>`
+      : '';
+    el.innerHTML = `<div class="dp-strip">${slides}</div>${addMore}`;
+  }
+
+  // tap a photo: see the whole thing, not cropped. Tap anywhere to close.
+  function viewDraftPhoto(index) {
+    const photo = draftPhotos[index];
+    if (!photo) return;
+    const box = document.createElement('div');
+    box.className = 'draft-lightbox';
+    box.innerHTML = `<img src="${esc(photo)}" alt="">
+      <button type="button" class="ic dl-close" aria-label="Close">×</button>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', () => {
+      box.classList.add('closing');
+      setTimeout(() => box.remove(), 200);
+    });
+  }
+
+  // ⋯ on a photo: edit it, or take it off the post
+  function openDraftPhotoMenu(index) {
+    const buttons = `
+      <button type="button" data-draft-choice="edit">Edit photo</button>
+      <button type="button" data-draft-choice="remove" class="photo-menu-remove">Remove photo</button>`;
+    const { menu, close } = openSlideUpMenu(buttons, 'Photo options');
+    menu.addEventListener('click', event => {
+      const choice = event.target.closest('[data-draft-choice]');
+      if (!choice) return;
+      close();
+      if (choice.dataset.draftChoice === 'edit') {
+        openPhotoEditor(index);
+      } else {
+        draftPhotos.splice(index, 1);
+        draftEdits.splice(index, 1);
+        drawDraftPhotos();
+      }
+    });
+  }
+
+  /* ---------- photo editor ----------
+     Filters, adjustments (brightness, contrast, saturation, warmth, fade, vignette, sharpness)
+     and cropping (shape, zoom, move, turn, straighten). Everything is worked out from the original
+     photo each time, so you can change your mind as often as you like. */
+  const EDIT_DEFAULTS = {
+    filter: 'none',
+    brightness: 0, contrast: 0, saturation: 0, warmth: 0, fade: 0, vignette: 0, sharpness: 0,
+    shape: 'original', zoom: 1, moveX: 0, moveY: 0, turns: 0, straighten: 0
+  };
+  // each filter nudges the same sliders you can move yourself
+  const PHOTO_FILTERS = [
+    ['none', 'Original', {}],
+    ['bright', 'Bright', { brightness: 12, contrast: 8, saturation: 8 }],
+    ['vivid', 'Vivid', { contrast: 18, saturation: 35 }],
+    ['warm', 'Golden', { warmth: 35, saturation: 10, brightness: 4 }],
+    ['cool', 'Breeze', { warmth: -30, brightness: 4 }],
+    ['fade', 'Faded', { fade: 45, contrast: -10, saturation: -15 }],
+    ['sunset', 'Sunset', { warmth: 45, contrast: 12, saturation: 18, vignette: 30 }],
+    ['ocean', 'Ocean', { warmth: -40, saturation: 15, contrast: 10 }],
+    ['mono', 'Mono', { saturation: -100 }],
+    ['noir', 'Noir', { saturation: -100, contrast: 35, vignette: 40 }]
+  ];
+  const ADJUST_TOOLS = [
+    ['brightness', 'Brightness', -100, 100],
+    ['contrast', 'Contrast', -100, 100],
+    ['saturation', 'Saturation', -100, 100],
+    ['warmth', 'Warmth', -100, 100],
+    ['fade', 'Fade', 0, 100],
+    ['vignette', 'Vignette', 0, 100],
+    ['sharpness', 'Sharpen', 0, 100]
+  ];
+  const CROP_SHAPES = [
+    ['original', 'Original', null],
+    ['square', 'Square', 1],
+    ['portrait', '4:5', 4 / 5],
+    ['tall', '3:4', 3 / 4],
+    ['wide', '16:9', 16 / 9]
+  ];
+  const PREVIEW_SIZE = 720;   // the longest side of the preview while you edit (kept small so it's quick)
+  const SAVED_SIZE = 1080;    // the longest side of the finished photo
+
+  // the sliders' total: what you set yourself plus what the filter adds
+  function totalAdjustments(settings) {
+    const filter = PHOTO_FILTERS.find(item => item[0] === settings.filter) || PHOTO_FILTERS[0];
+    const extra = filter[2];
+    const total = {};
+    for (const [key] of ADJUST_TOOLS) {
+      total[key] = (settings[key] || 0) + (extra[key] || 0);
+    }
+    return total;
+  }
+
+  // draws the photo turned, cropped and edited, onto a new canvas no longer than longestSide
+  function drawEditedPhoto(image, settings, longestSide) {
+    const angle = (settings.turns * 90 + settings.straighten) * Math.PI / 180;
+    const turnedSideways = settings.turns % 2 === 1;
+    const photoWide = turnedSideways ? image.naturalHeight : image.naturalWidth;
+    const photoTall = turnedSideways ? image.naturalWidth : image.naturalHeight;
+    const shape = CROP_SHAPES.find(item => item[0] === settings.shape) || CROP_SHAPES[0];
+    const widthPerHeight = shape[2] || photoWide / photoTall;
+    // the finished size
+    const width = widthPerHeight >= 1 ? longestSide : Math.round(longestSide * widthPerHeight);
+    const height = widthPerHeight >= 1 ? Math.round(longestSide / widthPerHeight) : longestSide;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const pen = canvas.getContext('2d');
+    // how big the photo has to be so it fills the frame even when tilted
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+    const fillScale = Math.max(
+      (width * cos + height * sin) / image.naturalWidth,
+      (width * sin + height * cos) / image.naturalHeight
+    );
+    const scale = fillScale * settings.zoom;
+    pen.fillStyle = '#000';
+    pen.fillRect(0, 0, width, height);
+    pen.translate(width / 2 + settings.moveX * width, height / 2 + settings.moveY * height);
+    pen.rotate(angle);
+    pen.scale(scale, scale);
+    pen.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    adjustColors(pen, width, height, totalAdjustments(settings));
+    return canvas;
+  }
+
+  // how far the photo can be moved before an edge would show (as a part of the frame's size)
+  function farthestMove(settings) {
+    const room = (settings.zoom - 1) / 2;
+    return { x: room, y: room };
+  }
+
+  // brightness, contrast, saturation, warmth, fade, vignette and sharpness, pixel by pixel
+  function adjustColors(pen, width, height, adjust) {
+    const nothingToDo = ADJUST_TOOLS.every(([key]) => !adjust[key]);
+    if (nothingToDo) return;
+    const picture = pen.getImageData(0, 0, width, height);
+    const pixels = picture.data;
+    const brightness = adjust.brightness * 1.1;
+    const contrastLevel = adjust.contrast * 1.28;
+    const contrast = (259 * (contrastLevel + 255)) / (255 * (259 - contrastLevel));
+    const saturation = 1 + adjust.saturation / 100;
+    const warmth = adjust.warmth * 0.35;
+    const fade = adjust.fade / 100 * 0.3;
+    const vignette = adjust.vignette / 100 * 0.7;
+    const middleX = width / 2;
+    const middleY = height / 2;
+    const cornerDistance = Math.hypot(middleX, middleY);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        let red = pixels[i];
+        let green = pixels[i + 1];
+        let blue = pixels[i + 2];
+        // brightness
+        red += brightness;
+        green += brightness;
+        blue += brightness;
+        // contrast: push away from (or toward) the middle grey
+        red = contrast * (red - 128) + 128;
+        green = contrast * (green - 128) + 128;
+        blue = contrast * (blue - 128) + 128;
+        // saturation: away from (or toward) the pixel's own grey
+        const grey = 0.299 * red + 0.587 * green + 0.114 * blue;
+        red = grey + (red - grey) * saturation;
+        green = grey + (green - grey) * saturation;
+        blue = grey + (blue - grey) * saturation;
+        // warmth: more orange, or more blue
+        red += warmth;
+        blue -= warmth;
+        // fade: lifts the darks and softens the brights, like an old print
+        red = red * (1 - fade) + 75 * fade;
+        green = green * (1 - fade) + 75 * fade;
+        blue = blue * (1 - fade) + 75 * fade;
+        // vignette: darker toward the corners
+        if (vignette) {
+          const distance = Math.hypot(x - middleX, y - middleY) / cornerDistance;
+          const darken = 1 - vignette * distance * distance;
+          red *= darken;
+          green *= darken;
+          blue *= darken;
+        }
+        pixels[i] = red;      // the canvas keeps every value between 0 and 255 by itself
+        pixels[i + 1] = green;
+        pixels[i + 2] = blue;
+      }
+    }
+    if (adjust.sharpness) sharpenPixels(pixels, width, height, adjust.sharpness / 100);
+    pen.putImageData(picture, 0, 0);
+  }
+
+  // sharpen: each pixel moves away from the average of its four neighbours
+  function sharpenPixels(pixels, width, height, amount) {
+    const before = new Uint8ClampedArray(pixels);
+    const strength = amount * 0.8;
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = (y * width + x) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const here = before[i + channel];
+          const neighbours = before[i - 4 + channel] + before[i + 4 + channel] +
+            before[i - width * 4 + channel] + before[i + width * 4 + channel];
+          pixels[i + channel] = here + strength * (here * 4 - neighbours);
+        }
+      }
+    }
+  }
+
+  function loadImage(source) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = source;
+    });
+  }
+
+  async function openPhotoEditor(index) {
+    const edit = draftEdits[index];
+    if (!edit) return;
+    const image = await loadImage(edit.original);
+    // work on a copy, so Cancel leaves the photo as it was
+    const settings = { ...EDIT_DEFAULTS, ...(edit.settings || {}) };
+    let tab = 'filters';
+    let tool = 'brightness';
+
+    const editor = document.createElement('div');
+    editor.className = 'photo-editor';
+    editor.setAttribute('role', 'dialog');
+    editor.setAttribute('aria-label', 'Edit photo');
+    editor.innerHTML = `
+      <header class="pe-top">
+        <button type="button" class="pe-cancel">Cancel</button>
+        <b>Edit photo</b>
+        <button type="button" class="pe-done">Done</button>
+      </header>
+      <div class="pe-stage">
+        <div class="pe-frame">
+          <canvas class="pe-canvas"></canvas>
+          <div class="pe-grid" aria-hidden="true"></div>
+        </div>
+        <p class="pe-hint"></p>
+      </div>
+      <div class="pe-tools"></div>
+      <nav class="pe-tabs">
+        <button type="button" data-tab="filters">Filters</button>
+        <button type="button" data-tab="adjust">Adjust</button>
+        <button type="button" data-tab="crop">Crop</button>
+      </nav>`;
+    document.body.appendChild(editor);
+    const canvas = editor.querySelector('.pe-canvas');
+    const frame = editor.querySelector('.pe-frame');
+    const tools = editor.querySelector('.pe-tools');
+    const hint = editor.querySelector('.pe-hint');
+
+    // redraw the preview, at most once per screen refresh
+    let drawWaiting = false;
+    let showingOriginal = false;
+    function redraw() {
+      if (drawWaiting) return;
+      drawWaiting = true;
+      requestAnimationFrame(() => {
+        drawWaiting = false;
+        const shown = showingOriginal ? { ...EDIT_DEFAULTS, shape: settings.shape, zoom: settings.zoom,
+          moveX: settings.moveX, moveY: settings.moveY, turns: settings.turns, straighten: settings.straighten } : settings;
+        const drawn = drawEditedPhoto(image, shown, PREVIEW_SIZE);
+        canvas.width = drawn.width;
+        canvas.height = drawn.height;
+        canvas.getContext('2d').drawImage(drawn, 0, 0);
+      });
+    }
+
+    function filterButtonsHtml() {
+      return PHOTO_FILTERS.map(([key, name]) => `
+        <button type="button" class="pe-filter${settings.filter === key ? ' on' : ''}" data-filter="${key}">
+          <canvas data-filter-preview="${key}"></canvas><span>${name}</span></button>`).join('');
+    }
+    // small previews of every filter on your photo
+    function drawFilterPreviews() {
+      const SMALL_SIZE = 120;
+      for (const small of tools.querySelectorAll('[data-filter-preview]')) {
+        const look = { ...settings, filter: small.dataset.filterPreview, shape: 'square' };
+        for (const [key] of ADJUST_TOOLS) look[key] = 0; // just the filter, so they're easy to compare
+        const drawn = drawEditedPhoto(image, look, SMALL_SIZE);
+        small.width = drawn.width;
+        small.height = drawn.height;
+        small.getContext('2d').drawImage(drawn, 0, 0);
+      }
+    }
+
+    function adjustHtml() {
+      const [key, name, lowest, highest] = ADJUST_TOOLS.find(item => item[0] === tool);
+      const chips = ADJUST_TOOLS.map(([toolKey, toolName]) =>
+        `<button type="button" class="pe-chip${toolKey === tool ? ' on' : ''}${settings[toolKey] ? ' changed' : ''}" data-tool="${toolKey}">${toolName}</button>`).join('');
+      return `<div class="pe-chips">${chips}</div>
+        <div class="pe-slider-row">
+          <input type="range" class="pe-slider" min="${lowest}" max="${highest}" step="1" value="${settings[key]}" aria-label="${name}">
+          <output class="pe-value">${settings[key]}</output>
+          <button type="button" class="pe-reset" data-reset="${key}">Reset</button>
+        </div>`;
+    }
+
+    function cropHtml() {
+      const shapes = CROP_SHAPES.map(([key, name]) =>
+        `<button type="button" class="pe-chip${settings.shape === key ? ' on' : ''}" data-shape="${key}">${name}</button>`).join('');
+      return `<div class="pe-chips">${shapes}
+          <button type="button" class="pe-chip" data-turn aria-label="Turn a quarter turn">↻ Turn</button></div>
+        <label class="pe-slider-row"><span>Straighten</span>
+          <input type="range" class="pe-slider" data-crop="straighten" min="-15" max="15" step="0.5" value="${settings.straighten}">
+          <output class="pe-value">${settings.straighten}°</output></label>
+        <label class="pe-slider-row"><span>Zoom</span>
+          <input type="range" class="pe-slider" data-crop="zoom" min="1" max="3" step="0.01" value="${settings.zoom}">
+          <output class="pe-value">${settings.zoom.toFixed(1)}×</output></label>`;
+    }
+
+    function showTab() {
+      for (const button of editor.querySelectorAll('[data-tab]')) {
+        button.classList.toggle('on', button.dataset.tab === tab);
+      }
+      editor.classList.toggle('cropping', tab === 'crop');
+      if (tab === 'filters') {
+        tools.innerHTML = `<div class="pe-filters">${filterButtonsHtml()}</div>`;
+        drawFilterPreviews();
+        hint.textContent = 'Press and hold the photo to see the original';
+      } else if (tab === 'adjust') {
+        tools.innerHTML = adjustHtml();
+        hint.textContent = 'Press and hold the photo to see the original';
+      } else {
+        tools.innerHTML = cropHtml();
+        hint.textContent = 'Drag the photo to move it';
+      }
+    }
+
+    // keeps the photo from being moved past its edges
+    function keepInside() {
+      const room = farthestMove(settings);
+      settings.moveX = Math.max(-room.x, Math.min(room.x, settings.moveX));
+      settings.moveY = Math.max(-room.y, Math.min(room.y, settings.moveY));
+    }
+
+    editor.addEventListener('click', event => {
+      const tabButton = event.target.closest('[data-tab]');
+      if (tabButton) {
+        tab = tabButton.dataset.tab;
+        showTab();
+        return;
+      }
+      const filterButton = event.target.closest('[data-filter]');
+      if (filterButton) {
+        settings.filter = filterButton.dataset.filter;
+        tools.querySelectorAll('.pe-filter').forEach(button => button.classList.toggle('on', button === filterButton));
+        redraw();
+        return;
+      }
+      const toolButton = event.target.closest('[data-tool]');
+      if (toolButton) {
+        tool = toolButton.dataset.tool;
+        tools.innerHTML = adjustHtml();
+        return;
+      }
+      const resetButton = event.target.closest('[data-reset]');
+      if (resetButton) {
+        settings[resetButton.dataset.reset] = 0;
+        tools.innerHTML = adjustHtml();
+        redraw();
+        return;
+      }
+      const shapeButton = event.target.closest('[data-shape]');
+      if (shapeButton) {
+        settings.shape = shapeButton.dataset.shape;
+        settings.moveX = 0;
+        settings.moveY = 0;
+        tools.innerHTML = cropHtml();
+        redraw();
+        return;
+      }
+      if (event.target.closest('[data-turn]')) {
+        settings.turns = (settings.turns + 1) % 4;
+        settings.moveX = 0;
+        settings.moveY = 0;
+        redraw();
+        return;
+      }
+      if (event.target.closest('.pe-cancel')) {
+        closeEditor();
+        return;
+      }
+      if (event.target.closest('.pe-done')) {
+        // never bigger than the photo you started with
+        const photoLongestSide = Math.max(image.naturalWidth, image.naturalHeight);
+        const finished = drawEditedPhoto(image, settings, Math.min(SAVED_SIZE, photoLongestSide));
+        const JPEG_QUALITY = 0.85;
+        draftPhotos[index] = finished.toDataURL('image/jpeg', JPEG_QUALITY);
+        edit.settings = { ...settings };
+        drawDraftPhotos();
+        closeEditor();
+      }
+    });
+
+    editor.addEventListener('input', event => {
+      const slider = event.target.closest('.pe-slider');
+      if (!slider) return;
+      const value = Number(slider.value);
+      const valueLabel = slider.parentElement.querySelector('.pe-value');
+      if (slider.dataset.crop === 'straighten') {
+        settings.straighten = value;
+        valueLabel.textContent = `${value}°`;
+      } else if (slider.dataset.crop === 'zoom') {
+        settings.zoom = value;
+        keepInside();
+        valueLabel.textContent = `${value.toFixed(1)}×`;
+      } else {
+        settings[tool] = value;
+        valueLabel.textContent = value;
+        const chip = tools.querySelector(`[data-tool="${tool}"]`);
+        if (chip) chip.classList.toggle('changed', value !== 0);
+      }
+      redraw();
+    });
+
+    // on the Crop tab, drag the photo to move it. On the others, press and hold to compare with the original.
+    const HOLD_TO_COMPARE_MS = 220;
+    let drag = null;
+    let holdTimer = null;
+    frame.addEventListener('pointerdown', event => {
+      if (tab === 'crop') {
+        drag = { x: event.clientX, y: event.clientY, moveX: settings.moveX, moveY: settings.moveY };
+        try {
+          frame.setPointerCapture(event.pointerId);
+        } catch (error) {}
+        return;
+      }
+      holdTimer = setTimeout(() => {
+        showingOriginal = true;
+        redraw();
+      }, HOLD_TO_COMPARE_MS);
+    });
+    frame.addEventListener('pointermove', event => {
+      if (!drag) return;
+      const box = canvas.getBoundingClientRect();
+      settings.moveX = drag.moveX + (event.clientX - drag.x) / box.width;
+      settings.moveY = drag.moveY + (event.clientY - drag.y) / box.height;
+      keepInside();
+      redraw();
+    });
+    const letGo = () => {
+      drag = null;
+      clearTimeout(holdTimer);
+      if (showingOriginal) {
+        showingOriginal = false;
+        redraw();
+      }
+    };
+    frame.addEventListener('pointerup', letGo);
+    frame.addEventListener('pointercancel', letGo);
+
+    function closeEditor() {
+      editor.classList.add('closing');
+      setTimeout(() => editor.remove(), 220);
+    }
+
+    showTab();
+    redraw();
   }
 
   /* ---------- friend requests ---------- */
@@ -7976,7 +8483,14 @@
         break;
       case 'rmphoto':
         draftPhotos.splice(+b.dataset.i, 1);
+        draftEdits.splice(+b.dataset.i, 1);
         drawDraftPhotos();
+        break;
+      case 'viewdraftphoto':
+        viewDraftPhoto(Number(b.dataset.i));
+        break;
+      case 'draftphotomenu':
+        openDraftPhotoMenu(Number(b.dataset.i));
         break;
       case 'reset':
         if (b.dataset.sure) {
@@ -9143,6 +9657,60 @@
     if (S.me.live) startWatch();
     flyHomeAndDropPin();
   }
+
+  /* ---------- a little tick when you press and hold ----------
+     Holding a side bar button, someone's pin, a profile picture, a photo or a friend gives a tiny
+     vibration tick. Android phones use the vibrate feature. iPhones don't allow web pages to vibrate,
+     but newer iPhones give a tick when an on/off switch is flipped, so a hidden switch is flipped instead
+     (this may not work on every iPhone). */
+  const haptic = (() => {
+    const TICK_MS = 8;
+    const label = document.createElement('label');
+    label.className = 'vh';
+    label.setAttribute('aria-hidden', 'true');
+    label.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+    document.body.appendChild(label);
+    return () => {
+      if (navigator.vibrate) {
+        navigator.vibrate(TICK_MS);
+      } else {
+        label.click();
+      }
+    };
+  })();
+
+  (() => {
+    const HOLD_MS = 420;          // how long a press counts as "holding"
+    const STILL_PIXELS = 8;       // the finger can wiggle this much and still be holding
+    const HOLDABLE = '.dk, .pins-marker, .plpin, .df-friend, .friend-row, .tile, .dp-photo, .hz-bubble, ' +
+      '.sb-like, .pe-frame, .who, .vp-who, .av, .post-peek';
+    let hold = null;
+    document.addEventListener('pointerdown', event => {
+      const target = event.target.closest(HOLDABLE);
+      if (!target) return;
+      clearTimeout(hold && hold.timer);
+      hold = {
+        x: event.clientX,
+        y: event.clientY,
+        timer: setTimeout(haptic, HOLD_MS)
+      };
+    }, true);
+    document.addEventListener('pointermove', event => {
+      if (!hold) return;
+      const moved = Math.hypot(event.clientX - hold.x, event.clientY - hold.y);
+      if (moved > STILL_PIXELS) {
+        clearTimeout(hold.timer);
+        hold = null;
+      }
+    }, true);
+    const letGo = () => {
+      if (!hold) return;
+      clearTimeout(hold.timer);
+      hold = null;
+    };
+    document.addEventListener('pointerup', letGo, true);
+    document.addEventListener('pointercancel', letGo, true);
+  })();
 
   /* ---------- my location button ----------
      Flies the map to where you are right now. While your phone finds you, the map heads to the

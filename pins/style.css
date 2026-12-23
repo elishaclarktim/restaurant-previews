@@ -7798,3 +7798,482 @@ a {
 .friends-list::-webkit-scrollbar {
   display: none
 }
+
+/* ---------- Pin in: photos go big, above the caption ---------- */
+.compose-photos {
+  display: block;
+  margin: 4px 0 14px
+}
+
+/* before any photos: one big tap area with the camera */
+.add-photo-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 132px;
+  border-radius: 18px;
+  border: 1.5px dashed rgba(255, 255, 255, .22);
+  background: rgba(255, 255, 255, .05);
+  color: var(--white);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent
+}
+
+.add-photo-big svg {
+  width: 36px;
+  height: 36px
+}
+
+.add-photo-big b {
+  font-size: 15px
+}
+
+.add-photo-big small {
+  color: var(--muted);
+  font-size: 12px
+}
+
+.add-photo-big:active {
+  background: rgba(255, 255, 255, .09)
+}
+
+.compose-photos.has-photos .add-photo-big {
+  display: none
+}
+
+/* with photos: each one fills the window from side to side; swipe for the next */
+.dp-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: 18px
+}
+
+.dp-strip::-webkit-scrollbar {
+  display: none
+}
+
+.dp-slide {
+  position: relative;
+  flex: 0 0 100%;
+  scroll-snap-align: center
+}
+
+.dp-photo {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #000;
+  cursor: zoom-in
+}
+
+.dp-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 420px;
+  object-fit: cover
+}
+
+/* ⋯ in the top right corner of each photo */
+.dp-menu {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(0, 0, 0, .5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer
+}
+
+.dp-menu svg {
+  width: 20px;
+  height: 20px
+}
+
+.dp-count {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .5);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600
+}
+
+.dp-add-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .08);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer
+}
+
+.dp-add-more svg {
+  width: 20px;
+  height: 20px
+}
+
+/* tap a photo: the whole thing, not cropped */
+.draft-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, .94);
+  animation: fadein .2s ease
+}
+
+.draft-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain
+}
+
+.draft-lightbox.closing {
+  opacity: 0;
+  transition: opacity .2s ease
+}
+
+.dl-close {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  right: 14px;
+  font-size: 26px;
+  color: #fff
+}
+
+/* ---------- photo editor ---------- */
+.photo-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: pe-in .25s cubic-bezier(.16, 1, .3, 1)
+}
+
+@keyframes pe-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px)
+  }
+}
+
+.photo-editor.closing {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity .2s ease, transform .2s ease
+}
+
+.pe-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px
+}
+
+.pe-top button {
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 600 15px/1 var(--font);
+  padding: 8px 4px;
+  cursor: pointer
+}
+
+.pe-top .pe-done {
+  color: #ff3347;
+  font-weight: 750
+}
+
+.pe-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px
+}
+
+.pe-frame {
+  position: relative;
+  max-width: 100%;
+  max-height: calc(100% - 24px);
+  display: flex;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none
+}
+
+.pe-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain
+}
+
+/* thirds grid while cropping */
+.pe-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .2s ease;
+  border: 1px solid rgba(255, 255, 255, .7);
+  background:
+    linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% + .5px), transparent calc(66.66% + .5px))
+}
+
+.photo-editor.cropping .pe-grid {
+  opacity: 1
+}
+
+.photo-editor.cropping .pe-frame {
+  cursor: grab
+}
+
+.pe-hint {
+  margin: 0;
+  color: rgba(255, 255, 255, .5);
+  font-size: 12px
+}
+
+.pe-tools {
+  padding: 6px 14px 4px;
+  min-height: 132px
+}
+
+.pe-filters {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 4px
+}
+
+.pe-filters::-webkit-scrollbar,
+.pe-chips::-webkit-scrollbar {
+  display: none
+}
+
+.pe-filter {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, .7);
+  font: 600 12px/1 var(--font);
+  cursor: pointer
+}
+
+.pe-filter canvas {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  border: 2px solid transparent
+}
+
+.pe-filter.on {
+  color: #fff
+}
+
+.pe-filter.on canvas {
+  border-color: #fff
+}
+
+.pe-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 12px
+}
+
+.pe-chip {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  font: 600 13px/1 var(--font);
+  cursor: pointer
+}
+
+.pe-chip.on {
+  background: #fff;
+  color: #000
+}
+
+/* a small dot on a tool you've changed */
+.pe-chip.changed::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #ff3347
+}
+
+.pe-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, .8)
+}
+
+.pe-slider-row > span {
+  width: 78px;
+  flex: none
+}
+
+.pe-slider {
+  flex: 1;
+  accent-color: #fff
+}
+
+.pe-value {
+  width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #fff
+}
+
+.pe-reset {
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, .6);
+  font: 600 12px/1 var(--font);
+  cursor: pointer
+}
+
+.pe-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  padding: 10px 0 14px;
+  border-top: 1px solid rgba(255, 255, 255, .1)
+}
+
+.pe-tabs button {
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, .5);
+  font: 650 14px/1 var(--font);
+  padding: 6px 2px;
+  cursor: pointer
+}
+
+.pe-tabs button.on {
+  color: #fff
+}
+
+/* "Add more" and the big add button are labels inside the form: undo the form's label layout */
+.form .dp-add-more {
+  display: inline-flex;
+  grid-template-columns: none;
+  width: auto;
+  color: var(--white)
+}
+
+.form .add-photo-big {
+  display: flex;
+  color: var(--white)
+}
+
+.form .compose-photos.has-photos .add-photo-big {
+  display: none
+}
+
+/* editor: the photo sits in the middle, sized to fit the screen above the tools */
+.pe-frame {
+  display: block;
+  width: fit-content;
+  max-height: none
+}
+
+.pe-canvas {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 330px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+}
+
+/* sliders: a thin visible track with a white knob */
+.pe-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent
+}
+
+.pe-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .3)
+}
+
+.pe-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .3)
+}
+
+.pe-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .5)
+}
+
+.pe-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff
+}
