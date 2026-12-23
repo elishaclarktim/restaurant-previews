@@ -78,9 +78,8 @@
     function check() {
       const appZoom = pinsMap.getZoom();
       const pitch = engine.getPitch();
-      const slowComputer = document.documentElement.classList.contains('light-map');
       const prefersStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      wanted = appZoom >= ZOOM_NEEDED && pitch >= PITCH_NEEDED && !slowComputer && !prefersStill;
+      wanted = appZoom >= ZOOM_NEEDED && pitch >= PITCH_NEEDED && !prefersStill;
       if (wanted && !layerAdded) {
         start(engine);
       }
@@ -220,10 +219,14 @@
         lights = { skyLight, sun };
 
         setAnchor();
-        for (let number = 0; number < FLOCKS; number += 1) {
+        // slower computers (the app's light mode) get fewer birds and clouds, so the map stays smooth
+        const slowComputer = document.documentElement.classList.contains('light-map');
+        const howManyFlocks = slowComputer ? 2 : FLOCKS;
+        const howManyClouds = slowComputer ? 5 : CLOUDS;
+        for (let number = 0; number < howManyFlocks; number += 1) {
           flocks.push(makeFlock(true, view()));
         }
-        for (let number = 0; number < CLOUDS; number += 1) {
+        for (let number = 0; number < howManyClouds; number += 1) {
           clouds.push(makeCloud(view(), true));
         }
         lastTime = performance.now();
