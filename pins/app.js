@@ -1206,6 +1206,13 @@
     const FRIEND_DOT_ZOOM = 11; // zoomed out past this, friends are dots too
     const dotNow = id => isDot(id) || (pinGeo.fdots && id !== 'me');
     let clusterBack = null; // where you were before tapping into a cluster of dots
+
+    // While the map is near your pin, your @username always shows under it, even zoomed out
+    // where other people's names fade away. It pops in each time it comes into view.
+    const MY_NAME_FIRST_ZOOM = 9;        // zoomed in this far or closer (about a whole metro area on screen)
+    const MY_NAME_SMALLEST_SIZE = 0.85;  // zoomed out, your name never shrinks below this (1 = normal size)
+    let myNameShowing = false;           // is your @username showing under your pin right now?
+
     // sets a CSS value on an element, but only if it's different from what's there now
     function setMapStyleValue(element, name, value) {
       if (element.style.getPropertyValue(name) !== value) {
@@ -1232,6 +1239,9 @@
       // browser restyle every pin, and this runs on every frame of a zoom.
       setMapStyleValue(el, '--ps', ps.toFixed(2));
       setMapStyleValue(el, '--ds', ds.toFixed(2));
+      // your own @username is grown back up when the pins are small, so it stays readable
+      const myNameScale = Math.max(1, MY_NAME_SMALLEST_SIZE / ps);
+      setMapStyleValue(el, '--my-name-scale', myNameScale.toFixed(2));
       if (el.classList.contains('friends-dots') !== fdots) {
         el.classList.toggle('friends-dots', fdots);
         if (!zooming) spreadPins();
@@ -1266,7 +1276,10 @@
       const who = me ? 'me' : isFriend(id) ? 'pin-friend' : 'st';
       const src = picOf(u),
         face = src ? `<img src="${esc(src)}" alt="">` : (me || isFriend(id)) ? SIL : '<i class="cp-dot"></i>';
-      const cls = ['cpin', who, isDot(id) && 'dot', showsLive(id) && 'live', sel && 'sel'].filter(Boolean).join(' ');
+      // your own @username stays on while the map is near your pin (see updateMyName)
+      const myNameOn = me && myNameShowing;
+      const cls = ['cpin', who, isDot(id) && 'dot', showsLive(id) && 'live', sel && 'sel', myNameOn && 'name-on']
+        .filter(Boolean).join(' ');
       return L.divIcon({
         className: 'pinwrap',
         iconSize: [0, 0],
@@ -1314,7 +1327,69 @@
         if (off && m.getElement()) m.getElement().classList.add('away');
         markers.set(id, m);
       }
+      updateMyName();
       spreadPins();
+      // lets the friend wheel know the people on the map may have changed
+      document.dispatchEvent(new CustomEvent('pins:pins-drawn'));
+    }
+
+    /* ---------- your @username under your pin ---------- */
+
+    // your own pin on the map (its element), if it's there
+    function myPinElement() {
+      const myMarker = markers.get('me');
+      if (!myMarker || !myMarker.getElement()) {
+        return null;
+      }
+      return myMarker.getElement().querySelector('.cpin.me');
+    }
+
+    // true when your pin is on the screen and the map isn't zoomed way out
+    function mapIsNearMyPin() {
+      const myMarker = markers.get('me');
+      if (!myMarker) {
+        return false;
+      }
+      if (map.getZoom() < MY_NAME_FIRST_ZOOM) {
+        return false;
+      }
+      const pinOnScreen = map.latLngToContainerPoint(myMarker.getLatLng());
+      const screenSize = map.getSize();
+      const insideLeftAndRight = pinOnScreen.x >= 0 && pinOnScreen.x <= screenSize.x;
+      const insideTopAndBottom = pinOnScreen.y >= 0 && pinOnScreen.y <= screenSize.y;
+      return insideLeftAndRight && insideTopAndBottom;
+    }
+
+    // a quick pop: your name grows out from under your pin, a little too big, then settles
+    function popMyName() {
+      const myPin = myPinElement();
+      const nameBubble = myPin && myPin.querySelector('.cp-nm');
+      if (!nameBubble || calm() || !nameBubble.animate) {
+        return; // people who turned off motion just see their name
+      }
+      nameBubble.animate([
+        { transform: 'scale(0.3)', opacity: 0 },
+        { transform: 'scale(1.15)', opacity: 1, offset: 0.6 },
+        { transform: 'scale(1)', opacity: 1 }
+      ], {
+        duration: 380,
+        easing: 'ease-out'
+      });
+    }
+
+    // Runs when the map moves and when the pins are drawn again. Your name shows while the
+    // map is near your pin, and pops in at the moment the map comes near.
+    function updateMyName() {
+      const nearNow = mapIsNearMyPin();
+      const justCameNear = nearNow && !myNameShowing;
+      myNameShowing = nearNow;
+      const myPin = myPinElement();
+      if (myPin) {
+        myPin.classList.toggle('name-on', nearNow);
+      }
+      if (justCameNear) {
+        popMyName();
+      }
     }
     // pins never overlap. Each pin's whole footprint (circle, point and name bubble) is a box. Pins are placed
     // one at a time, most important first (the one you tapped, you, their places, friends, everyone else), each
@@ -1352,8 +1427,13 @@
           el.classList.remove('crowded');
           continue;
         } // dots are tiny: they don't need room
-        const p = map.latLngToLayerPoint(m.getLatLng()),
-          nm = ps >= 0.62 ? Math.min(110, 16 + ('@' + U(id).handle).length * 6.2) : 0;
+        const p = map.latLngToLayerPoint(m.getLatLng());
+        // names show when pins are big enough. Your own name also shows (kept readable)
+        // whenever the map is near your pin, so it gets room too.
+        const myNameOn = id === 'me' && myNameShowing;
+        const nameShown = ps >= 0.62 || myNameOn;
+        const nm = nameShown ? Math.min(110, 16 + ('@' + U(id).handle).length * 6.2) : 0;
+        const nameSize = myNameOn ? Math.max(ps, MY_NAME_SMALLEST_SIZE) : ps;
         const rank = pop && pop.id === id ? 0 : id === 'me' ? 1 : isFriend(id) ? 3 : 4;
         items.push({
           id,
@@ -1361,9 +1441,9 @@
           rank,
           x: p.x,
           y: p.y,
-          w: Math.max(44, nm) * ps,
+          w: Math.max(44 * ps, nm * nameSize),
           top: 50 * ps,
-          bot: (nm ? 26 : 4) * ps
+          bot: nm ? 6 * ps + 20 * nameSize : 4 * ps
         });
       }
       placeLayer.eachLayer(m => {
@@ -1681,6 +1761,8 @@
       if (following && showsLive(following)) map.panTo(livePos(following), {
         animate: true
       });
+      // your live pin may have moved onto or off the screen
+      updateMyName();
       spreadPins();
       if (pop && !pop.big) placePop();
       // keep each "how far away" line on screen up to date
@@ -3778,6 +3860,15 @@
         x = clamp(hx - w / 2, m, W - m - w);
         y = side === 'above' ? pt.y - ph.top - h : pt.y + 14;
       }
+      // The pin has gone off the screen (the map was turned or dragged away from it).
+      // The card stays up anyway: it's kept inside the screen edges, without its pointer,
+      // since there's no pin on screen to point at.
+      const pinOffScreen = pt.x < -10 || pt.x > W + 10 || pt.y < -10 || pt.y > H + 50;
+      if (pinOffScreen) {
+        x = clamp(x, m, W - m - w);
+        y = clamp(y, m, H - m - h);
+        side = '';
+      }
       return {
         x,
         y,
@@ -3785,8 +3876,7 @@
         h,
         side,
         ax: clamp(hx - x, 24, w - 24),
-        ay: clamp(hy - y, 24, h - 24),
-        off: pt.x < -10 || pt.x > W + 10 || pt.y < -10 || pt.y > H + 50
+        ay: clamp(hy - y, 24, h - 24)
       };
     }
 
@@ -3821,7 +3911,6 @@
           below: `${b.ax}px 0`
         } [b.side];
       } else s.transformOrigin = '50% 50%';
-      popEl.classList.toggle('off', !!(zooming || b.off));
     }
 
     /* ---------- panels that grow out of what you tapped ---------- */
@@ -6403,10 +6492,15 @@
   // zooming back out yourself past where you started counts as leaving the cluster
   map.on('zoomend', () => {
     if (clusterBack && map.getZoom() <= clusterBack.zoom) clusterBack = null;
-  }); map.on('move', () => placePop()); map.on('zoomstart', () => {
+  });
+  // the profile card stays up while the map moves, zooms or turns: it follows the person's pin
+  map.on('move', () => placePop());
+  // your @username shows while the map is near your pin
+  map.on('move', updateMyName);
+  map.on('zoomstart', () => {
     zooming = true;
-    popEl.classList.add('off');
-  }); map.on('zoom', pinScale); // sizes follow the zoom as it happens
+  });
+  map.on('zoom', pinScale); // sizes follow the zoom as it happens
   map.on('zoomend', () => {
     zooming = false;
     pinScale();
@@ -6652,12 +6746,21 @@
         top = side === 'above' ? dot.y - gap - cardHeight : dot.y + gap;
       }
 
+      // The dot has gone off the screen (the map was turned or dragged away from it).
+      // The card stays up anyway: it's kept inside the screen edges, without its pointer,
+      // since there's no dot on screen to point at.
+      const dotOffScreen = dot.x < -10 || dot.x > screenWidth + 10 || dot.y < -10 || dot.y > screenHeight + 10;
+      if (dotOffScreen) {
+        left = keepBetween(left, margin, screenWidth - margin - cardWidth);
+        top = keepBetween(top, margin, screenHeight - margin - cardHeight);
+      }
+
       // where the pointer sits along the card's edge
       const pointerX = keepBetween(dot.x - left, 24, cardWidth - 24);
       const pointerY = keepBetween(dot.y - top, 24, cardHeight - 24);
       card.style.left = left + 'px';
       card.style.top = top + 'px';
-      card.dataset.side = side;
+      card.dataset.side = dotOffScreen ? '' : side;
       card.style.setProperty('--ax', pointerX + 'px');
       card.style.setProperty('--ay', pointerY + 'px');
       const growFrom = {
@@ -6667,10 +6770,6 @@
         below: `${pointerX}px 0`
       };
       card.style.transformOrigin = growFrom[side];
-
-      // fade the card out while its dot is off the screen
-      const dotOffScreen = dot.x < -10 || dot.x > screenWidth + 10 || dot.y < -10 || dot.y > screenHeight + 10;
-      card.classList.toggle('off', dotOffScreen);
     }
 
     /* ----- logo ----- */
@@ -6792,6 +6891,8 @@
     map.on('click', closeCard);
     // opening a person's card closes the business card
     document.addEventListener('pins:profile-opened', closeCard);
+    // flying off to a friend from the friend wheel closes the card too
+    document.addEventListener('pins:flying-to-friend', closeCard);
     addEventListener('keydown', event => {
       if (event.key !== 'Escape') {
         return;
@@ -7048,6 +7149,9 @@
       if (myPin) {
         myPin.style.opacity = '';
         dropIn(myPin);
+        // and once the pin has landed, your @username pops in under it
+        const PIN_LANDS_MS = 320;
+        setTimeout(popMyName, PIN_LANDS_MS);
       }
     };
   }
@@ -7585,6 +7689,581 @@
     map.on('moveend', requestDraw);
     setInterval(requestDraw, REDRAW_EVERY_MS);
     requestDraw();
+  })();
+
+  /* ---------- friend wheel ----------
+     A curved, see-through glass band floating over the bottom of the map, shaped like a smile
+     (a ")" turned on its side). Your friends' faces ride along it. The friend in the middle, at the
+     lowest point, is picked: their name and how far away they are show just above. Spin it with a
+     finger, the mouse, a trackpad swipe, the mouse wheel or the arrow keys. Tap a friend to fly to
+     where they are. Friends sharing their live location come first. */
+  (() => {
+    const wheel = $('#friendWheel');
+    if (!wheel) {
+      return;
+    }
+    const glass = wheel.querySelector('.fw-glass');
+    const shadowPath = wheel.querySelector('.fw-shadow path');
+    const outlinePath = wheel.querySelector('.fw-outline');
+    const treadPath = wheel.querySelector('.fw-tread');
+    const ring = wheel.querySelector('.fw-ring');
+    const nameLine = wheel.querySelector('.fw-name');
+
+    // the band's shape (the height in style.css follows from these)
+    const BAND_THICKNESS = 56;      // how thick the glass band is, in pixels
+    const BAND_CURVE = 24;          // degrees the band curves up on each side of its lowest point (a gentle smile)
+    const BOTTOM_ROOM = 4;          // pixels of room under the band
+    // the friends on it
+    const FACE_GAP = 60;            // pixels between friends along the band
+    const MIDDLE_SIZE = 1.12;       // the picked friend in the middle is a little bigger
+    const END_SIZE = 0.82;          // friends near the ends of the band shrink to this size
+    const FADE_START_INSIDE = 20;   // friends start fading out this many pixels before the end of the band
+    const FADE_END_OUTSIDE = 12;    // and are gone this many pixels past it
+    // spinning
+    const SLOWDOWN = 0.95;          // a flicked wheel would keep this much of its speed each frame
+    const FRAME_MS = 16.7;          // one screen refresh
+    const STOPPED_SPEED = 0.0015;   // slower than this (friends per millisecond), letting go isn't a flick
+    const TAP_DISTANCE = 6;         // a press that moves less than this many pixels is a tap, not a spin
+    const FLICK_PAUSE_MS = 80;      // holding still this long before letting go means no flick
+    const SETTLE_MS = 420;          // time to glide onto a friend
+    const LONGEST_GLIDE_MS = 1400;  // even a hard flick glides at most this long
+    const NAME_REFRESH_MS = 2000;   // how often the picked friend's distance is updated (people move)
+    const AWAKE_MS = 2500;          // after you touch it, the wheel stays clear and bright this long
+
+    let band = null;                // the band's measurements on screen (see measureBand)
+    let friendIds = [];             // the friends on the wheel, in order
+    let wheelSignature = '';        // who's on the wheel and who's live, to tell when to rebuild it
+    let turn = 0;                   // how far the wheel has turned, counted in friends
+    let spinSpeed = 0;              // how fast a finger was spinning it, in friends per millisecond
+    let animationFrame = 0;         // the glide that's running, if any
+    let settleTimer = 0;            // settles the wheel after a mouse wheel or trackpad spin
+    let press = null;               // the finger or mouse press in progress
+    let pickedId = null;            // the friend in the middle whose name is showing
+    let sleepTimer = 0;             // lets the wheel go back to see-through after you stop touching it
+
+    /* ----- who's on the wheel ----- */
+
+    // your friends who are somewhere on the map: friends sharing live first, then whoever pinned most recently
+    function friendsOnMap() {
+      if (!S.me) {
+        return [];
+      }
+      const friends = S.friends.filter(id => U(id) && !isBlocked(id) && posOf(id));
+      const lastPinTime = id => {
+        const lastPost = postsOf(id)[0];
+        return lastPost ? lastPost.ts : 0;
+      };
+      return friends.sort((a, b) => {
+        const liveFirst = Number(showsLive(b)) - Number(showsLive(a));
+        if (liveFirst !== 0) {
+          return liveFirst;
+        }
+        return lastPinTime(b) - lastPinTime(a);
+      });
+    }
+
+    // a friend's face: their picture, or the plain silhouette
+    function faceHtml(user) {
+      const picture = picOf(user);
+      if (picture) {
+        return `<img src="${esc(picture)}" alt="" draggable="false">`;
+      }
+      return SIL;
+    }
+
+    function friendButtonHtml(id) {
+      const user = U(id);
+      const liveClass = showsLive(id) ? ' live' : '';
+      const label = `Go to @${esc(user.handle)} on the map`;
+      return `<button class="fw-friend${liveClass}" data-id="${esc(id)}" style="--c:${esc(user.color)}"`
+        + ` aria-label="${label}"><span class="fw-face">${faceHtml(user)}</span></button>`;
+    }
+
+    // builds the wheel again, but only when your friends (or who's live) changed
+    function updateFriendWheel() {
+      const friends = friendsOnMap();
+      const signature = friends.map(id => id + (showsLive(id) ? ':live' : '')).join(',');
+      if (signature === wheelSignature) {
+        return;
+      }
+      wheelSignature = signature;
+      friendIds = friends;
+      ring.innerHTML = friends.map(friendButtonHtml).join('');
+      pickedId = null; // so the name above the middle is filled in again
+      wheel.hidden = friends.length === 0;
+      if (!wheel.hidden) {
+        shapeBand();
+      }
+      placeFriends();
+    }
+
+    /* ----- the band's shape -----
+       The band is a slice of a big circle whose center is up above the wheel. Its lowest point is
+       in the middle, and it curves up toward each end, like a smile. */
+
+    function measureBand() {
+      const width = wheel.clientWidth;
+      const height = wheel.clientHeight;
+      const curve = BAND_CURVE * Math.PI / 180;
+      // the big circle's radius, measured to the middle of the band, so the band just fits the width
+      const radius = (width - BAND_THICKNESS) / (2 * Math.sin(curve));
+      // the middle of the band at its lowest point
+      const lowestY = height - BAND_THICKNESS / 2 - BOTTOM_ROOM;
+      band = {
+        width,
+        height,
+        radius,
+        curve,
+        centerX: width / 2,
+        centerY: lowestY - radius,   // the big circle's center (above the wheel, so it's negative)
+        lowestY,
+        // how far from the middle (as angles, in radians) friends start to fade out, and are gone
+        fadeStart: curve - FADE_START_INSIDE / radius,
+        fadeEnd: curve + FADE_END_OUTSIDE / radius
+      };
+    }
+
+    // a point at an angle (radians) from straight down, this far from the big circle's center
+    function pointOnCircle(angle, distance) {
+      return {
+        x: band.centerX + Math.sin(angle) * distance,
+        y: band.centerY + Math.cos(angle) * distance
+      };
+    }
+
+    function asText(point) {
+      return `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+    }
+
+    // the band's outline: along the bottom edge, round the right end, back along the top edge, round the left end
+    function bandOutline() {
+      const outer = band.radius + BAND_THICKNESS / 2;
+      const inner = band.radius - BAND_THICKNESS / 2;
+      const endRadius = BAND_THICKNESS / 2;
+      const outerLeft = pointOnCircle(-band.curve, outer);
+      const outerRight = pointOnCircle(band.curve, outer);
+      const innerRight = pointOnCircle(band.curve, inner);
+      const innerLeft = pointOnCircle(-band.curve, inner);
+      return [
+        `M ${asText(outerLeft)}`,
+        `A ${outer.toFixed(1)} ${outer.toFixed(1)} 0 0 0 ${asText(outerRight)}`,
+        `A ${endRadius} ${endRadius} 0 0 0 ${asText(innerRight)}`,
+        `A ${inner.toFixed(1)} ${inner.toFixed(1)} 0 0 1 ${asText(innerLeft)}`,
+        `A ${endRadius} ${endRadius} 0 0 0 ${asText(outerLeft)}`,
+        'Z'
+      ].join(' ');
+    }
+
+    // the little dots along the bottom of the band (they roll along as the wheel spins)
+    function treadDistance() {
+      return band.radius + BAND_THICKNESS / 2 - 7;
+    }
+
+    function treadLine() {
+      const distance = treadDistance();
+      const start = pointOnCircle(-band.curve, distance);
+      const end = pointOnCircle(band.curve, distance);
+      return `M ${asText(start)} A ${distance.toFixed(1)} ${distance.toFixed(1)} 0 0 0 ${asText(end)}`;
+    }
+
+    // draws the band to fit the wheel's size on this screen
+    function shapeBand() {
+      measureBand();
+      const outline = bandOutline();
+      // the glass is cut to the band's shape, so only the band blurs the map behind it
+      glass.style.clipPath = `path('${outline}')`;
+      glass.style.webkitClipPath = `path('${outline}')`;
+      // a shine that follows the curve: brightest along the top edge, fading toward the bottom edge
+      const innerEdge = band.radius - BAND_THICKNESS / 2;
+      const outerEdge = band.radius + BAND_THICKNESS / 2;
+      glass.style.backgroundImage = `radial-gradient(circle at 50% ${band.centerY.toFixed(1)}px,`
+        + ` rgba(255, 255, 255, .22) ${innerEdge.toFixed(1)}px, rgba(255, 255, 255, .05) ${outerEdge.toFixed(1)}px)`;
+      outlinePath.setAttribute('d', outline);
+      shadowPath.setAttribute('d', outline);
+      treadPath.setAttribute('d', treadLine());
+      // the picked friend's name sits in the dip above the middle of the band
+      const bandTopInTheMiddle = band.lowestY - BAND_THICKNESS / 2;
+      nameLine.style.bottom = (band.height - bandTopInTheMiddle + 8).toFixed(0) + 'px';
+    }
+
+    /* ----- where each friend goes ----- */
+
+    // How far apart friends sit along the band, as an angle (radians) around the big circle.
+    // With only a few friends they spread out more, so a friend coming back round never pops into view.
+    function radiansBetweenFriends() {
+      const usual = FACE_GAP / band.radius;
+      const count = Math.max(1, friendIds.length);
+      const spreadForFewFriends = (2 * band.fadeEnd) / count;
+      return Math.max(usual, spreadForFewFriends);
+    }
+
+    // how far a drag turns the wheel by one friend, so the faces move right along with your finger
+    function pixelsPerFriend() {
+      return radiansBetweenFriends() * band.radius;
+    }
+
+    // how many friends along the band a friend is from the middle (minus = to the left).
+    // The wheel goes round, so this is always within half a wheel either way.
+    function stepsFromMiddle(index) {
+      const count = friendIds.length;
+      let steps = (index - turn) % count;
+      if (steps > count / 2) {
+        steps -= count;
+      }
+      if (steps < -count / 2) {
+        steps += count;
+      }
+      return steps;
+    }
+
+    // the friend closest to the middle right now
+    function middleIndex() {
+      const count = friendIds.length;
+      return ((Math.round(turn) % count) + count) % count;
+    }
+
+    /* ----- drawing the friends ----- */
+
+    // Puts every friend at their spot along the band. The friend in the middle is biggest; friends
+    // further along get smaller as the band curves up, and fade out at its ends. As the wheel spins,
+    // they come back round from the other end. The dots along the bottom roll along with them.
+    function placeFriends() {
+      const count = friendIds.length;
+      if (count === 0 || !band) {
+        return;
+      }
+      const spacing = radiansBetweenFriends();
+      const buttons = ring.children;
+      for (let index = 0; index < buttons.length; index++) {
+        const button = buttons[index];
+        const angle = stepsFromMiddle(index) * spacing;
+        const awayFromMiddle = Math.abs(angle);
+        // past the ends of the band: out of sight
+        if (awayFromMiddle >= band.fadeEnd) {
+          button.style.opacity = '0';
+          button.style.pointerEvents = 'none';
+          continue;
+        }
+        const spot = pointOnCircle(angle, band.radius);
+        const middleness = Math.max(0, 1 - awayFromMiddle / band.curve);   // 1 in the middle, 0 at the ends
+        const size = END_SIZE + (MIDDLE_SIZE - END_SIZE) * middleness * middleness;
+        let opacity = 1;
+        if (awayFromMiddle > band.fadeStart) {
+          opacity = (band.fadeEnd - awayFromMiddle) / (band.fadeEnd - band.fadeStart);
+        }
+        button.style.transform = `translate3d(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px, 0) scale(${size.toFixed(3)})`;
+        button.style.opacity = opacity.toFixed(3);
+        button.style.zIndex = String(Math.round(middleness * 100));
+        // friends fading out at the ends are too faint to tap
+        button.style.pointerEvents = opacity > 0.4 ? '' : 'none';
+      }
+      const treadMovedSoFar = turn * spacing * treadDistance();
+      treadPath.style.strokeDashoffset = treadMovedSoFar.toFixed(1);
+      markPickedFriend();
+    }
+
+    // the friend in the middle gets a glowing ring in their color, and their name shows above
+    function markPickedFriend() {
+      const middle = middleIndex();
+      const buttons = [...ring.children];
+      buttons.forEach((button, index) => button.classList.toggle('front', index === middle));
+      if (friendIds[middle] !== pickedId) {
+        showPickedName();
+      }
+    }
+
+    // the picked friend's @username and how far away they are
+    function showPickedName() {
+      const id = friendIds[middleIndex()];
+      const user = id ? U(id) : null;
+      if (!user) {
+        nameLine.innerHTML = '';
+        pickedId = null;
+        return;
+      }
+      const here = myPositionNow();
+      const there = posOf(id);
+      const distance = here && there ? readableDistance(metersBetween(here, there)) + ' away' : '';
+      const liveDot = showsLive(id) ? '<span class="livetag">●</span> ' : '';
+      nameLine.innerHTML = `<b>@${esc(user.handle)}</b><span>${liveDot}${esc(distance)}</span>`;
+      // a new friend in the middle: their name fades in gently
+      const isNewFriend = id !== pickedId;
+      pickedId = id;
+      if (isNewFriend && !calm() && nameLine.animate) {
+        nameLine.animate([
+          { opacity: 0, transform: 'translateY(5px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], {
+          duration: 240,
+          easing: 'ease-out'
+        });
+      }
+    }
+
+    /* ----- spinning ----- */
+
+    function stopSpinning() {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+      clearTimeout(settleTimer);
+    }
+
+    // glides the wheel to a spot (a whole number puts a friend right in the middle), fast at first, gently at the end
+    function spinTo(target, whenDone, durationMs = SETTLE_MS) {
+      stopSpinning();
+      if (calm()) {
+        // people who turned off motion: no glide, it just moves
+        turn = target;
+        placeFriends();
+        if (whenDone) {
+          whenDone();
+        }
+        return;
+      }
+      const startTurn = turn;
+      const startTime = performance.now();
+      const step = now => {
+        const progress = Math.min(1, (now - startTime) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        turn = startTurn + (target - startTurn) * eased;
+        placeFriends();
+        if (progress < 1) {
+          animationFrame = requestAnimationFrame(step);
+          return;
+        }
+        animationFrame = 0;
+        if (whenDone) {
+          whenDone();
+        }
+      };
+      animationFrame = requestAnimationFrame(step);
+    }
+
+    function settleOnNearestFriend() {
+      spinTo(Math.round(turn));
+    }
+
+    // After a flick: one smooth glide that starts at your finger's speed, slows down,
+    // and comes to rest exactly on a friend (no stop-and-snap at the end).
+    function glideAfterFlick() {
+      // how far the wheel would roll on its own at that speed
+      const rollDistance = spinSpeed * FRAME_MS / (1 - SLOWDOWN);
+      let target = Math.round(turn + rollDistance);
+      // never glide back against the flick: land on the next friend in the flick's direction instead
+      const flickDirection = Math.sign(spinSpeed);
+      if ((target - turn) * flickDirection < 0) {
+        target += flickDirection;
+      }
+      // this kind of glide starts at 3 × distance ÷ time, so pick the time that matches the flick's speed
+      const distance = Math.abs(target - turn);
+      let glideMs = (3 * distance) / Math.abs(spinSpeed);
+      glideMs = Math.min(LONGEST_GLIDE_MS, Math.max(SETTLE_MS, glideMs));
+      spinTo(target, null, glideMs);
+    }
+
+    /* ----- going to a friend ----- */
+
+    // their pin gives a little bounce when you arrive
+    function bounceFriendPin(id) {
+      const marker = markers.get(id);
+      const element = marker ? marker.getElement() : null;
+      const face = element ? element.querySelector('.cpin .cp-face') : null;
+      if (!face) {
+        return;
+      }
+      face.classList.add('catch');
+      setTimeout(() => face.classList.remove('catch'), 500);
+    }
+
+    function goToFriend(id) {
+      // while placing a new pin, the map stays where the pin is
+      if (draft) {
+        toast('Finish placing your pin first.');
+        return;
+      }
+      const marker = markers.get(id);
+      const position = marker ? marker.getLatLng() : posOf(id);
+      if (!position) {
+        return;
+      }
+      // close any open card first, so everyone shows on the map again
+      if (pop) {
+        closePop(false);
+      }
+      document.dispatchEvent(new CustomEvent('pins:flying-to-friend'));
+      glideTo(position);
+      const LONGEST_FLIGHT_MS = 1800;
+      afterMove(() => bounceFriendPin(id), LONGEST_FLIGHT_MS);
+    }
+
+    // tap a friend: they glide to the middle (the short way) and the map flies to them
+    function tapFriend(button) {
+      const index = [...ring.children].indexOf(button);
+      if (index < 0) {
+        return;
+      }
+      const target = Math.round(turn) + Math.round(stepsFromMiddle(index));
+      spinTo(target);
+      goToFriend(button.dataset.id);
+    }
+
+    /* ----- see-through until you use it -----
+       Resting, the wheel is faint so the map shows through. Hovering over it brings it up clear and
+       bright (see style.css). Phones can't hover, so touching it does the same, for a moment after. */
+
+    function wakeUp() {
+      clearTimeout(sleepTimer);
+      wheel.classList.add('awake');
+    }
+
+    function fallAsleepSoon() {
+      clearTimeout(sleepTimer);
+      sleepTimer = setTimeout(() => wheel.classList.remove('awake'), AWAKE_MS);
+    }
+
+    /* ----- finger, mouse, trackpad and keyboard -----
+       Only the band and the faces catch the pointer; the clear space above the band lets the map through. */
+
+    // pressing down: get ready to spin (or to tap, if the press doesn't move)
+    wheel.addEventListener('pointerdown', event => {
+      if (friendIds.length === 0 || !band) {
+        return;
+      }
+      wakeUp();
+      stopSpinning();
+      spinSpeed = 0;
+      press = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startTurn: turn,
+        lastX: event.clientX,
+        lastTime: performance.now(),
+        moved: false,
+        friendButton: event.target.closest('.fw-friend'),
+        pixelsPerFriend: pixelsPerFriend()
+      };
+      // keep following this press even if the finger slides off the band
+      try {
+        event.target.setPointerCapture(event.pointerId);
+      } catch (error) {
+        // the press already ended, so there's nothing to follow
+      }
+    });
+
+    // dragging: the wheel turns with your finger (drag right and the friends move right)
+    wheel.addEventListener('pointermove', event => {
+      if (!press || event.pointerId !== press.pointerId) {
+        return;
+      }
+      const draggedSoFar = event.clientX - press.startX;
+      if (Math.abs(draggedSoFar) > TAP_DISTANCE) {
+        press.moved = true;
+        wheel.classList.add('spinning');
+      }
+      if (!press.moved) {
+        return;
+      }
+      turn = press.startTurn - draggedSoFar / press.pixelsPerFriend;
+      // how fast the finger is going, for the glide when you let go
+      const now = performance.now();
+      const elapsed = Math.max(1, now - press.lastTime);
+      spinSpeed = -(event.clientX - press.lastX) / press.pixelsPerFriend / elapsed;
+      press.lastX = event.clientX;
+      press.lastTime = now;
+      placeFriends();
+    });
+
+    // letting go: a tap goes to that friend; a flick glides on and comes to rest on a friend
+    function endPress(event) {
+      if (!press || event.pointerId !== press.pointerId) {
+        return;
+      }
+      const finishedPress = press;
+      press = null;
+      wheel.classList.remove('spinning');
+      fallAsleepSoon();
+      if (!finishedPress.moved) {
+        if (finishedPress.friendButton) {
+          tapFriend(finishedPress.friendButton);
+        } else {
+          settleOnNearestFriend();
+        }
+        return;
+      }
+      const heldStill = performance.now() - finishedPress.lastTime > FLICK_PAUSE_MS;
+      const tooSlowToFlick = Math.abs(spinSpeed) < STOPPED_SPEED;
+      if (heldStill || tooSlowToFlick) {
+        settleOnNearestFriend();
+        return;
+      }
+      glideAfterFlick();
+    }
+    wheel.addEventListener('pointerup', endPress);
+    wheel.addEventListener('pointercancel', endPress);
+    // (if the face being dragged gets rebuilt mid-drag, the press ends cleanly too)
+    wheel.addEventListener('lostpointercapture', endPress);
+
+    // a trackpad swipe or the mouse wheel over the band spins it too (and doesn't move the map underneath)
+    wheel.addEventListener('wheel', event => {
+      event.preventDefault();
+      if (friendIds.length === 0 || !band) {
+        return;
+      }
+      wakeUp();
+      fallAsleepSoon();
+      stopSpinning();
+      const pixelsPerStep = event.deltaMode === 1 ? 16 : 1;   // some mice count in lines, not pixels
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const amount = (sideways ? event.deltaX : event.deltaY) * pixelsPerStep;
+      turn += amount / pixelsPerFriend();
+      placeFriends();
+      settleTimer = setTimeout(settleOnNearestFriend, 160);
+    }, {
+      passive: false
+    });
+
+    // keyboard: the left and right arrows spin the wheel by one friend
+    wheel.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+        return;
+      }
+      event.preventDefault();
+      const direction = event.key === 'ArrowRight' ? 1 : -1;
+      spinTo(Math.round(turn) + direction, () => {
+        const middleButton = ring.children[middleIndex()];
+        if (middleButton) {
+          middleButton.focus({ preventScroll: true });
+        }
+      });
+    });
+
+    // Enter or Space on a friend (a click with no pointer). Taps are handled when the press ends.
+    wheel.addEventListener('click', event => {
+      const fromKeyboard = event.detail === 0;
+      if (!fromKeyboard) {
+        return;
+      }
+      const button = event.target.closest('.fw-friend');
+      if (button) {
+        tapFriend(button);
+      }
+    });
+
+    // rebuild when the people on the map change; keep the distance fresh; reshape the band to fit the screen
+    document.addEventListener('pins:pins-drawn', updateFriendWheel);
+    setInterval(() => {
+      if (!wheel.hidden) {
+        showPickedName();
+      }
+    }, NAME_REFRESH_MS);
+    addEventListener('resize', () => {
+      if (wheel.hidden) {
+        return;
+      }
+      shapeBand();
+      placeFriends();
+    });
+    updateFriendWheel();
   })();
 
   /* ---------- desktop zoom bar: a slim slider along the bottom of the screen ---------- */

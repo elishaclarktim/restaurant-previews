@@ -772,8 +772,10 @@ button {
   z-index: 2
 }
 
+/* no pointer on a big profile, or while the pin is off the screen (nothing to point at) */
 .pop.big .arrow,
-.pop:not([data-side]) .arrow {
+.pop:not([data-side]) .arrow,
+.pop[data-side=""] .arrow {
   display: none
 }
 
@@ -5344,7 +5346,10 @@ button.set-row:hover {
   position: absolute;
   left: 50%;
   top: 6px;
-  transform: translateX(-50%);
+  /* centered under the pin. (Done with translate, so the bubble can grow and shrink
+     from its top middle, right under the pin's point, and stay centered.) */
+  translate: -50% 0;
+  transform-origin: 50% 0;
   white-space: nowrap;
   max-width: 110px;
   overflow: hidden;
@@ -5512,6 +5517,13 @@ button.set-row:hover {
 
 .pins-small .cpin .cp-nm {
   opacity: 0
+}
+
+/* your own @username stays on while the map is near your pin, even zoomed out where other
+   names fade. Zoomed out, it's grown back up (--my-name-scale) so it stays readable. */
+.cpin.me.name-on .cp-nm {
+  opacity: 1;
+  scale: var(--my-name-scale, 1)
 }
 
 /* no room for a pin right here: it waits until you zoom in */
@@ -6382,4 +6394,262 @@ button.set-row:hover {
 /* the "i" is drawn dark, so flip it to light to show on the dark button */
 .mapboxgl-ctrl-attrib.mapboxgl-compact .mapboxgl-ctrl-attrib-button {
   filter: invert(1);
+}
+
+/* ---------- friend wheel (see "friend wheel" in app.js) ----------
+   A curved, see-through glass band floating over the bottom of the map, shaped like a smile
+   (a ")" turned on its side), with your friends' faces riding along it.
+   Phones: centered in the space left of the 3D and location buttons.
+   Computers: centered, just above the zoom bar.
+   app.js draws the band's curve to fit this box. Only the band and the faces catch taps;
+   the clear space above the band lets the map through. */
+.friend-wheel {
+  --fw-width: min(290px, calc(100vw - 100px));
+  position: fixed;
+  z-index: 1000;                                      /* over the map, under cards and windows */
+  left: calc((100% - 80px - env(safe-area-inset-right)) / 2);
+  bottom: calc(36px + var(--sab, 0px));               /* above the map's logo in the corner */
+  width: var(--fw-width);
+  /* tall enough for the curve: 62px (band + room) + (width - band) x tan(12deg) / 2, from BAND_CURVE in app.js */
+  height: calc(62px + (var(--fw-width) - 56px) * .1063);
+  transform: translateX(-50%);
+  pointer-events: none;
+  touch-action: none;                                 /* dragging spins the wheel, not the page */
+  user-select: none;
+  -webkit-user-select: none;
+  animation: fw-float-in .6s var(--ease)
+}
+
+.friend-wheel[hidden] {
+  display: none
+}
+
+/* See-through until you use it. Resting, the wheel is faint so the map shows through.
+   Hovering over it, touching it (app.js adds "awake" for a moment) or tabbing to it
+   brings it up clear and bright. */
+.friend-wheel {
+  --fw-awake: 0                                       /* 0 = resting and see-through, 1 = in use */
+}
+
+.friend-wheel:hover,
+.friend-wheel:focus-within,
+.friend-wheel.awake {
+  --fw-awake: 1
+}
+
+@media (min-width: 640px) {
+  .friend-wheel {
+    --fw-width: 340px;
+    left: 50%;
+    bottom: 76px                                      /* just above the zoom bar */
+  }
+}
+
+/* the wheel rises gently into place when it first shows */
+@keyframes fw-float-in {
+  from {
+    opacity: 0;
+    translate: 0 18px
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0
+  }
+}
+
+/* the soft shadow under the band, so it looks like it's floating */
+.fw-shadow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  translate: 0 9px;
+  filter: blur(12px);
+  pointer-events: none;
+  opacity: calc(.2 + .8 * var(--fw-awake));
+  transition: opacity .35s ease
+}
+
+.fw-shadow path {
+  fill: rgba(0, 0, 0, .45)
+}
+
+/* the glass itself, cut to the band's shape by app.js (with a shine along its top edge) */
+.fw-glass {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(255, 255, 255, .04);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  pointer-events: auto;
+  cursor: grab;
+  opacity: calc(.25 + .75 * var(--fw-awake));
+  transition: opacity .35s ease
+}
+
+.friend-wheel.spinning .fw-glass {
+  cursor: grabbing
+}
+
+/* light mode turns the blur off (it's slow), so the glass is a little darker there to stay readable */
+.light-map .fw-glass {
+  background-color: rgba(20, 22, 26, .5)
+}
+
+/* the band's bright edge, and the little dots along its bottom that roll as it spins */
+.fw-edge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: calc(.45 + .55 * var(--fw-awake));
+  transition: opacity .35s ease
+}
+
+.fw-outline {
+  fill: none;
+  stroke: rgba(255, 255, 255, .32);
+  stroke-width: 1.2
+}
+
+.fw-tread {
+  fill: none;
+  stroke: rgba(255, 255, 255, .3);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 0 12                              /* round dots, 12px apart */
+}
+
+/* the friends; app.js moves each one to its spot along the band */
+.fw-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(.6 + .4 * var(--fw-awake));
+  transition: opacity .35s ease
+}
+
+.fw-friend {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;                            /* centered on its spot */
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .75);
+  background: #2a2d33;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, .45);
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: transform, opacity;
+  transition: border-color .25s ease, box-shadow .25s ease, filter .2s ease
+}
+
+.fw-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden
+}
+
+.fw-face img,
+.fw-face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none
+}
+
+/* the picked friend in the middle: a glowing ring in their color */
+.fw-friend.front {
+  border-color: var(--c, #fff);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .14), 0 0 18px -2px var(--c, #fff), 0 7px 16px rgba(0, 0, 0, .5)
+}
+
+.fw-friend:hover,
+.fw-friend:focus-visible {
+  filter: brightness(1.12);
+  outline: none
+}
+
+/* sharing their live location: a slow pulse around them */
+.fw-friend.live::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--c, #ff3347);
+  pointer-events: none;
+  animation: fw-live-pulse 1.8s ease-out infinite
+}
+
+@keyframes fw-live-pulse {
+  from {
+    transform: scale(.9);
+    opacity: .8
+  }
+
+  to {
+    transform: scale(1.25);
+    opacity: 0
+  }
+}
+
+/* just above the middle of the band: the picked friend's @username, and how far away they are */
+.fw-name {
+  position: absolute;
+  left: 50%;
+  bottom: 70px;                                       /* app.js sets the exact spot */
+  translate: -50% 0;
+  max-width: 132px;
+  margin: 0;
+  padding: 4px 11px 5px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  background: rgba(14, 15, 17, .45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+  opacity: calc(.65 + .35 * var(--fw-awake));
+  transition: opacity .35s ease
+}
+
+.fw-name:empty {
+  display: none
+}
+
+.fw-name b {
+  max-width: 100%;
+  font: 700 13px/1.25 var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis
+}
+
+/* (only the distance line itself, so the red live dot inside it keeps its color) */
+.fw-name > span {
+  font: 500 11px/1.25 var(--font);
+  color: rgba(255, 255, 255, .78);
+  white-space: nowrap
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-wheel,
+  .fw-friend.live::before {
+    animation: none
+  }
 }

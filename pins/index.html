@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://api.mapbox.com">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=99">
+<link rel="stylesheet" href="style.css?v=100">
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
@@ -63,6 +63,16 @@
 <button id="btnLocate" class="locate" aria-label="My location" title="My location">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
 </button>
+
+<!-- your friends riding along a curved, see-through glass band (shaped like a smile):
+     spin it, tap a friend to fly to where they are (see "friend wheel" in app.js) -->
+<nav id="friendWheel" class="friend-wheel" aria-label="Friends wheel: use the left and right arrow keys to spin it" hidden>
+  <svg class="fw-shadow" aria-hidden="true"><path></path></svg>
+  <div class="fw-glass"></div>
+  <svg class="fw-edge" aria-hidden="true"><path class="fw-outline"></path><path class="fw-tread"></path></svg>
+  <div class="fw-ring"></div>
+  <p class="fw-name" aria-live="polite"></p>
+</nav>
 
 <section id="explore" class="explore" hidden aria-label="Explore">
   <header class="ex-top">
@@ -156,7 +166,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="map-key.js?v=99"></script>
+<script src="map-key.js?v=100"></script>
 <script>
   // With a Mapbox key (see map-key.js), load Mapbox's map library. Without one, load the free MapLibre library.
   if (window.PINS_MAPBOX_KEY) {
@@ -166,11 +176,11 @@
     document.write('<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"><\/script>');
   }
 </script>
-<script src="map3d.js?v=99"></script>
+<script src="map3d.js?v=100"></script>
 <script src="place-photos.js"></script>
 <script src="place-videos.js"></script>
 <script src="vendor/qrcode.min.js"></script>
-<script src="app.js?v=99"></script>
+<script src="app.js?v=100"></script>
 <script>
   // offline support and "Add to Home Screen" (needs https or localhost)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
