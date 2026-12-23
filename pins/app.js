@@ -1597,16 +1597,29 @@
     postPeek.hidden = true;
     document.body.appendChild(postPeek);
     let peekPlace = null;   // the place whose post is showing
+    // while true, the preview is pushed back onto the screen if its pin is near an edge.
+    // Once the pin is far enough inside the screen, the preview sits right above it from then on.
+    let peekKeptOnScreen = false;
+
+    // the clock time a post was taken, like "12:34 PM"
+    function clockTime(ts) {
+      return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
 
     function showPostPeek(c) {
       const post = c.last;
       peekPlace = c;
+      peekKeptOnScreen = true;
+      // the map turns to the time of day the post was taken: noon looks like day, late night like night
+      if (map.showLightFrom) {
+        map.showLightFrom({ lat: c.lat, lng: c.lng }, new Date(post.ts));
+      }
       const photo = post.photos[0];
       postPeek.innerHTML = `
         ${photo ? `<span class="pp-photo">${mini(photo)}</span>` : ''}
         <span class="pp-text">
           <b>📍 ${esc(c.name)}</b>
-          <small>${ago(post.ts)}${c.n > 1 ? ` · ${c.n} posts here` : ''}</small>
+          <small>${ago(post.ts)} · ${clockTime(post.ts)}${c.n > 1 ? ` · ${c.n} posts here` : ''}</small>
           ${post.caption ? `<span class="pp-cap">${esc(post.caption)}</span>` : ''}
         </span>`;
       postPeek.setAttribute('aria-label', `Post at ${c.name}. Tap to open it`);
@@ -1619,6 +1632,10 @@
     function hidePostPeek() {
       postPeek.hidden = true;
       peekPlace = null;
+      // the map goes back to the real time of day
+      if (map.showLightNow) {
+        map.showLightNow();
+      }
     }
 
     // sits just above the pin, and moves with the map
@@ -1627,8 +1644,30 @@
       const spot = map.latLngToContainerPoint([peekPlace.lat, peekPlace.lng]);
       const box = map.getContainer().getBoundingClientRect();
       const PIN_HEIGHT = 44;
-      postPeek.style.translate = `${box.left + spot.x - postPeek.offsetWidth / 2}px ` +
-        `${box.top + spot.y - PIN_HEIGHT - postPeek.offsetHeight - 8}px`;
+      // right above the pin
+      let left = box.left + spot.x - postPeek.offsetWidth / 2;
+      let top = box.top + spot.y - PIN_HEIGHT - postPeek.offsetHeight - 8;
+
+      // how far from each screen edge it has to stay (the side bar takes up the right edge)
+      const EDGE_GAP = 10;
+      const SIDE_BAR_ROOM = 84;
+      const leftmost = EDGE_GAP;
+      const rightmost = window.innerWidth - SIDE_BAR_ROOM - postPeek.offsetWidth;
+      const topmost = EDGE_GAP;
+      const bottommost = window.innerHeight - EDGE_GAP - postPeek.offsetHeight;
+      const fitsAbovePin = left >= leftmost && left <= rightmost && top >= topmost && top <= bottommost;
+
+      if (fitsAbovePin) {
+        // the pin is well on screen now: stay right above it from here on,
+        // even if the map is later dragged so it goes off the edge
+        peekKeptOnScreen = false;
+      }
+      if (peekKeptOnScreen) {
+        // the pin is near an edge: slide the preview back onto the screen
+        left = Math.min(Math.max(left, leftmost), rightmost);
+        top = Math.min(Math.max(top, topmost), bottommost);
+      }
+      postPeek.style.translate = `${left}px ${top}px`;
     }
     map.on('move', placePostPeek);
     // a quick tap somewhere else closes the preview,
@@ -4157,7 +4196,7 @@
     <div class="vp-media">${n
       ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
       : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}</div>
-    <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : ago(p.ts)}</time>
+    <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : `${ago(p.ts)} · ${clockTime(p.ts)}`}</time>
     ${socialBar(p)}
     ${p.caption ? `<p class="vp-cap">${hide ? '' : `<b>${esc(u.handle)}</b> `}${esc(p.caption)}</p>` : ''}
     ${commentsOf(p).length ? `<button class="vp-more" data-act="cmts" data-pid="${esc(p.id)}">View all ${commentsOf(p).length} comments</button>` : ''}

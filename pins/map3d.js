@@ -404,7 +404,10 @@
       const updateLight = () => {
         const chosen = window.PINS_MAPBOX_LIGHT || 'auto';
         let light = chosen;
-        if (chosen === 'auto') {
+        if (this.lightFromPast) {
+          // looking at an old post: the map shows the light from when it was taken (see showLightFrom)
+          light = lightForPlace(this.lightFromPast.place, this.lightFromPast.date);
+        } else if (chosen === 'auto') {
           light = lightForPlace(this.getCenter(), new Date());
         }
         if (light === this.currentLight) {
@@ -427,6 +430,28 @@
         updateLight();
       });
       setInterval(updateLight, LIGHT_CHECK_EVERY_MS);
+      // kept so showLightFrom and showLightNow can change the light right away
+      this.updateLight = updateLight;
+    }
+
+    /* shows the map lit like it was at one moment in one place:
+       a post taken at noon turns the map to day, one taken after dark turns it to night */
+    showLightFrom(place, date) {
+      this.lightFromPast = { place, date };
+      if (this.updateLight) {
+        this.updateLight();
+      }
+    }
+
+    // back to the real time of day where you're looking
+    showLightNow() {
+      if (!this.lightFromPast) {
+        return;
+      }
+      this.lightFromPast = null;
+      if (this.updateLight) {
+        this.updateLight();
+      }
     }
 
     /* smoothness check: count how many frames per second the map draws while it's moving */
