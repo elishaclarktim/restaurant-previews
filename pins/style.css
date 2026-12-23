@@ -7511,3 +7511,76 @@ body.map-moving #btn3d {
 body.map-moving .locate-btn {
   opacity: .3
 }
+
+/* ---------- friends in the side bar (flick up from your profile picture; see app.js) ---------- */
+.dock-friends {
+  display: none
+}
+
+/* the normal buttons step aside, except your own picture at the bottom */
+.dock.friends-mode .dk:not(#btnMe) {
+  display: none
+}
+
+.dock.friends-mode .dock-friends {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-height: 252px;            /* about as tall as the buttons it replaces; scroll for more */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 2px 0 6px;
+  touch-action: pan-y
+}
+
+.dock-friends::-webkit-scrollbar {
+  display: none
+}
+
+.df-friend {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .55);
+  background: transparent;
+  cursor: pointer;
+  /* each friend pops in a moment after the one above it */
+  animation: df-pop-in .32s cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--n) * 35ms)
+}
+
+.df-friend .av {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block
+}
+
+.df-friend:active {
+  transform: scale(.9)
+}
+
+/* a red dot for friends sharing their live pin */
+.df-live {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ff3347;
+  border: 2px solid #111
+}
+
+@keyframes df-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(.6)
+  }
+}

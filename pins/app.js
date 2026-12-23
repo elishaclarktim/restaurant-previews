@@ -7106,7 +7106,36 @@
         if (navigator.vibrate) navigator.vibrate(6);
       }
     };
+    let handledAt = 0; // when a press-and-slide last picked a button
+    // a quick flick up from your profile picture opens your friends list in the side bar
+    // (see "friends in the side bar" below); a slow slide still picks a button like before
+    const FLICK_UP_PIXELS = 30;
+    const FLICK_MS = 400;
+    let flickStart = null;
+    dock.addEventListener('pointermove', e => {
+      if (!flickStart) return;
+      const wentUp = flickStart.y - e.clientY;
+      const quickEnough = performance.now() - flickStart.time < FLICK_MS;
+      if (!quickEnough) {
+        flickStart = null;
+        return;
+      }
+      if (wentUp > FLICK_UP_PIXELS) {
+        flickStart = null;
+        mark(null);
+        dock.classList.remove('pressed');
+        handledAt = performance.now(); // so the tap at the end doesn't also open your profile
+        document.dispatchEvent(new CustomEvent('pins:friends-in-dock'));
+      }
+    });
+    dock.addEventListener('pointerup', () => {
+      flickStart = null;
+    });
     dock.addEventListener('pointerdown', e => {
+      const onMyPicture = e.target.closest('#btnMe') && !dock.classList.contains('friends-mode');
+      flickStart = onMyPicture ? { y: e.clientY, time: performance.now() } : null;
+      // the friends list scrolls and is tapped like a normal list
+      if (e.target.closest('.dock-friends')) return;
       if (e.pointerType === 'mouse') return; // mouse: ordinary hover and click
       e.preventDefault();
       clearTimeout(nap);
@@ -7119,7 +7148,6 @@
     dock.addEventListener('pointermove', e => {
       if (dock.classList.contains('pressed')) mark(pick(e.clientY));
     });
-    let handledAt = 0;
     const end = go => {
       if (!dock.classList.contains('pressed')) return;
       const b = on;
@@ -7138,6 +7166,70 @@
     dock.addEventListener('pointerup', () => end(true));
     dock.addEventListener('pointercancel', () => end(false));
   })();
+  /* ---------- friends in the side bar ----------
+     Flick up from your profile picture: the side bar's buttons make way for your friends' pictures.
+     Scroll through them, tap one to fly to where they are and see their card.
+     Tap the map (or your own picture again) to get the normal side bar back. */
+  (() => {
+    const dock = $('.dock');
+    const list = document.createElement('div');
+    list.className = 'dock-friends';
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', 'Your friends');
+    dock.insertBefore(list, $('#btnMe'));
+
+    // live friends first, then the closest
+    function friendsInOrder() {
+      const here = myPositionNow();
+      const howFar = id => {
+        const there = posOf(id);
+        return here && there ? metersBetween(here, there) : Infinity;
+      };
+      return S.friends
+        .filter(id => U(id) && !isBlocked(id))
+        .sort((a, b) => Number(showsLive(b)) - Number(showsLive(a)) || howFar(a) - howFar(b));
+    }
+
+    function showFriends() {
+      if (!S.me) return;
+      const friends = friendsInOrder();
+      if (!friends.length) {
+        toast('Add some friends to see them here.');
+        return;
+      }
+      list.innerHTML = friends.map((id, index) => {
+        const user = U(id);
+        const liveDot = showsLive(id) ? '<i class="df-live" aria-hidden="true"></i>' : '';
+        return `<button class="df-friend" role="listitem" data-friend="${esc(id)}" style="--n:${index}"
+          aria-label="Go to @${esc(user.handle)}" data-label="@${esc(user.handle)}">${avatar(user, 38)}${liveDot}</button>`;
+      }).join('');
+      list.scrollTop = 0;
+      dock.classList.add('friends-mode');
+    }
+
+    function hideFriends() {
+      dock.classList.remove('friends-mode');
+    }
+
+    document.addEventListener('pins:friends-in-dock', showFriends);
+    list.addEventListener('click', event => {
+      const button = event.target.closest('[data-friend]');
+      if (!button) return;
+      closeAllWindows('pop');
+      openPop(button.dataset.friend); // flies to them and opens their card
+    });
+    // your own picture takes you back to the normal side bar while the list is showing
+    $('#btnMe').addEventListener('click', event => {
+      if (!dock.classList.contains('friends-mode')) return;
+      event.stopImmediatePropagation();
+      hideFriends();
+    }, true);
+    map.on('click', hideFriends);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') hideFriends();
+    });
+  })();
+
   // the side dock: signed out it only has Trending, Reels and Search; with an account it grows the rest in
   function expandDock(animate) {
     const dock = $('.dock');
