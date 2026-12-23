@@ -1245,6 +1245,13 @@
       // Only change the map's size settings when they actually change. Each change makes the
       // browser restyle every pin, and this runs on every frame of a zoom.
       setMapStyleValue(el, '--ps', ps.toFixed(2));
+      // the small profile and business cards: full size zoomed in, smaller as you zoom out
+      const CARD_FULL_SIZE_ZOOM = 17;   // at this zoom and closer, cards are full size
+      const CARD_SMALLEST_ZOOM = 12;    // at this zoom and farther out, cards are as small as they get
+      const CARD_SMALLEST_SIZE = 0.72;
+      const zoomShare = (zf - CARD_SMALLEST_ZOOM) / (CARD_FULL_SIZE_ZOOM - CARD_SMALLEST_ZOOM);
+      const cardSize = CARD_SMALLEST_SIZE + (1 - CARD_SMALLEST_SIZE) * Math.max(0, Math.min(1, zoomShare));
+      setMapStyleValue(document.documentElement, '--card-scale', cardSize.toFixed(3));
       setMapStyleValue(el, '--ds', ds.toFixed(2));
       // your own @username is grown back up when the pins are small, so it stays readable
       const myNameScale = Math.max(1, MY_NAME_SMALLEST_SIZE / ps);
@@ -4194,6 +4201,9 @@
         side = pop.stuckSpot.side;
         x = hx + pop.stuckSpot.fromPinX;
         y = hy + pop.stuckSpot.fromPinY;
+        if (pop.stuckSpot.movedByHand) {
+          side = sideFacingPin(x, y, w, h, hx, hy);
+        }
       }
       return {
         x,
@@ -4205,6 +4215,102 @@
         ay: clamp(hy - y, 24, h - 24)
       };
     }
+
+    // which side of the pin a card is on, so its little pointer aims at the pin ('' when it covers the pin)
+    function sideFacingPin(x, y, w, h, pinX, pinY) {
+      if (x >= pinX) return 'right';
+      if (x + w <= pinX) return 'left';
+      if (y + h <= pinY) return 'above';
+      if (y >= pinY) return 'below';
+      return '';
+    }
+
+    /* drag the small profile card around the person's pin with your finger or the mouse.
+       It slides around the pin but never comes off it: its nearest edge always stays right next to the
+       pin (close enough for its little pointer to touch it), and it never covers the pin.
+       After you let go, the card stays in that spot next to the pin. */
+    const CARD_DRAG_START = 6;          // pixels the finger moves before it counts as a drag, not a tap
+    const CARD_FARTHEST_FROM_PIN = 60;  // the most space allowed between the card's edge and the pin
+    const CARD_CLOSEST_TO_PIN = 30;     // the least space, so the card doesn't cover the pin's face
+
+    // keeps a dragged card attached to its pin (the pin sits at 0,0; the card's corner at fromPinX, fromPinY)
+    function keepCardOnPin(spot, cardWidth, cardHeight) {
+      const left = spot.fromPinX;
+      const right = spot.fromPinX + cardWidth;
+      const top = spot.fromPinY;
+      const bottom = spot.fromPinY + cardHeight;
+      // how far the pin is outside the card, sideways and up or down (0 = in line with the card)
+      const outsideX = left > 0 ? left : right < 0 ? right : 0;
+      const outsideY = top > 0 ? top : bottom < 0 ? bottom : 0;
+      const space = Math.hypot(outsideX, outsideY);
+      if (space > CARD_FARTHEST_FROM_PIN || (space < CARD_CLOSEST_TO_PIN && space > 0)) {
+        // too far (or too close): slide the card straight toward (or away from) the pin
+        const wanted = space > CARD_FARTHEST_FROM_PIN ? CARD_FARTHEST_FROM_PIN : CARD_CLOSEST_TO_PIN;
+        const fix = wanted / space;
+        spot.fromPinX += outsideX * fix - outsideX;
+        spot.fromPinY += outsideY * fix - outsideY;
+        return;
+      }
+      if (space === 0) {
+        // the card is on top of the pin: push it off the nearest edge
+        const pushes = [
+          { x: CARD_CLOSEST_TO_PIN - left, y: 0 },      // move right, so the pin is on its left
+          { x: -CARD_CLOSEST_TO_PIN - right, y: 0 },    // move left
+          { x: 0, y: CARD_CLOSEST_TO_PIN - top },       // move down
+          { x: 0, y: -CARD_CLOSEST_TO_PIN - bottom }    // move up
+        ];
+        pushes.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+        spot.fromPinX += pushes[0].x;
+        spot.fromPinY += pushes[0].y;
+      }
+    }
+    let cardDrag = null;
+    popEl.addEventListener('pointerdown', event => {
+      const canDrag = pop && !pop.big && pop.stuckSpot && !event.target.closest('button, a, input, textarea');
+      if (!canDrag) {
+        return;
+      }
+      cardDrag = { startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY, moving: false };
+    });
+    popEl.addEventListener('pointermove', event => {
+      if (!cardDrag || !pop || !pop.stuckSpot) {
+        return;
+      }
+      if (!cardDrag.moving) {
+        const distance = Math.hypot(event.clientX - cardDrag.startX, event.clientY - cardDrag.startY);
+        if (distance < CARD_DRAG_START) {
+          return;
+        }
+        cardDrag.moving = true;
+        pop.settleUntil = 0;  // you've placed it yourself: no more automatic spot-finding
+        try {
+          popEl.setPointerCapture(event.pointerId);
+        } catch (error) {
+          // dragging still works without it
+        }
+      }
+      const spot = pop.stuckSpot;
+      spot.fromPinX += event.clientX - cardDrag.lastX;
+      spot.fromPinY += event.clientY - cardDrag.lastY;
+      cardDrag.lastX = event.clientX;
+      cardDrag.lastY = event.clientY;
+      spot.movedByHand = true;
+      const cardWidth = pop.mw || 310;
+      const cardHeight = Math.min(pop.mh || 200, innerHeight - 16);
+      keepCardOnPin(spot, cardWidth, cardHeight);
+      placePop();
+    });
+    function endCardDrag() {
+      if (cardDrag && cardDrag.moving) {
+        // a drag isn't a tap: don't open the profile when the finger lifts
+        popEl.addEventListener('click', event => event.stopPropagation(), { capture: true, once: true });
+        setTimeout(() => cardDrag = null, 0);
+        return;
+      }
+      cardDrag = null;
+    }
+    popEl.addEventListener('pointerup', endCardDrag);
+    popEl.addEventListener('pointercancel', endCardDrag);
 
     function placePop(animate) {
       if (!pop || popEl.hidden || closing || (animating && !animate)) return;

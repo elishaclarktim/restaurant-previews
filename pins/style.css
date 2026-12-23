@@ -627,7 +627,14 @@ button {
 }
 
 .pop.anim {
-  transition: translate .38s var(--ease), width .38s var(--ease), height .38s var(--ease), border-radius .38s var(--ease), opacity .15s
+  transition: translate .38s var(--ease), scale .38s var(--ease), width .38s var(--ease), height .38s var(--ease), border-radius .38s var(--ease), opacity .15s
+}
+
+/* the small profile and business cards shrink as you zoom out and grow back as you zoom in
+   (app.js sets --card-scale). They shrink toward the pin, since they grow from the pointer's side. */
+.pop:not(.big) {
+  scale: var(--card-scale, 1);
+  touch-action: none                  /* a finger on the card drags it instead of moving the map */
 }
 
 /* a small card follows its pin around as the map moves: keep it on its own layer so it glides smoothly */
