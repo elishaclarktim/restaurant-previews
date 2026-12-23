@@ -410,6 +410,11 @@
         } else if (chosen === 'auto') {
           light = lightForPlace(this.getCenter(), new Date());
         }
+        // the plain daytime look is too flat: during the day the map uses the warmer sunset look instead
+        const DAYTIME_LOOK = 'dusk';
+        if (light === 'day') {
+          light = DAYTIME_LOOK;
+        }
         if (light === this.currentLight) {
           return; // no change
         }
