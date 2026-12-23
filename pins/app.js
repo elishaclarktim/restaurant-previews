@@ -12,7 +12,7 @@
      ago(ts)  turns a timestamp into "5m ago", "2h ago" and so on.
      rng()    a repeatable random number generator for the demo data.
      jit()    nudges pins that share a place apart so each one can be tapped.
-     km(m)    formats a distance in meters as "250 m" or "1.4 km".
+     readableDistance(m)  formats a distance in meters as "350 ft", "2.3 mi" or "1,240 mi".
      fmt(n)   formats a count as "950", "1.2K" or "12K".
      hsh()    turns a string into a number, used to pick stable demo values.
      IC       the app's SVG icons, by name.
@@ -1683,6 +1683,8 @@
       });
       spreadPins();
       if (pop && !pop.big) placePop();
+      // keep each "how far away" line on screen up to date
+      refreshDistanceLines();
     }, 1000);
 
     /* ---------- location ---------- */
@@ -1843,13 +1845,14 @@
         see = canSee(id),
         st = stats(id),
         last = st.last;
-      if (!see) return `<div class="pc-priv">${storyAv(id, 84)}<b>@${esc(u.handle)}</b><span class="muted">${esc(nameOf(u))}</span>${postsOf(id)[0] ? `<span class="pc-last">📍 Last pinned near here · ${ago(postsOf(id)[0].ts)}</span>` : ''}
+      if (!see) return `<div class="pc-priv">${storyAv(id, 84)}<b>@${esc(u.handle)}</b><span class="muted">${esc(nameOf(u))}</span>${postsOf(id)[0] ? `<span class="pc-last">${distanceWords(id) || '📍 Last pinned near here'} · ${ago(postsOf(id)[0].ts)}</span>` : ''}
       <p class="pc-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Private account</p>
       <p class="pc-why">${S.incoming.includes(id) ? `${esc(first(id))} wants to be friends. Accept to see each other's pins and where you are.` : `Their pins, posts and location stay hidden until you're friends.`}</p></div>
     <div class="actions pc-act">${actionFor(id)}</div>
     ${S.me ? `<button class="link pc-block" data-act="block" data-id="${esc(id)}">Block</button>` : ''}`;
       return `<div class="pc-head">${storyAv(id, 46)}<div class="pc-id"><b>@${esc(u.handle)}</b>
       <span class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · <span class="livetag">● Live</span>' : ''}</span></div></div>
+    ${distanceLineHtml(id)}
     ${see ? `<div class="pc-stats"><button class="stat" data-act="stat" data-k="pins" data-id="${esc(id)}"><b>${st.n}</b> pins</button><button class="stat" data-act="stat" data-k="places" data-id="${esc(id)}"><b>${st.places}</b> places</button>${last ? `<span>${ago(last.ts)}</span>` : ''}</div>
       ${last ? `<div class="peek">${mini(last.photos[0])}<div class="peek-tx"><b>📍 ${esc(last.place)}</b>${last.caption ? `<p>${esc(last.caption)}</p>` : ''}</div></div>` : ''}`
     : `<div class="peek lock"><div class="mini none" aria-hidden="true">🔒</div><div class="peek-tx"><b>Private profile</b><p>${lockedText(id)}</p></div></div>`}
@@ -1869,6 +1872,7 @@
       <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
       <h2>@${esc(u.handle)}</h2>
       <div class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · <span class="livetag">● Live now</span>' : ''}</div>
+      ${see ? distanceLineHtml(id) : ''}
       ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
       ${see ? linkChips(u) : ''}
       ${see ? `<div class="stats">${statBtn('pins', id, st.n, 'Pins')}${socialStats(id)}</div>` : ''}
@@ -1951,8 +1955,97 @@
     }
     const grid = (posts, plain) =>
       `<div class="ex-grid${plain ? ' plain' : ''}">${posts.map((p, i) => exTile(p, plain ? 1 : i)).join('')}</div>`;
-    const km = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : m < 10000 ? `${(m / 1000).toFixed(1)} km` :
-      `${Math.round(m / 1000).toLocaleString()} km`;
+    /* ---------- how far away: distances in miles and feet ---------- */
+    const METERS_PER_MILE = 1609.344;
+    const FEET_PER_MILE = 5280;
+
+    // 100 → "330 ft", 1500 → "0.9 mi", 15000 → "9.3 mi", 2000000 → "1,243 mi"
+    function readableDistance(meters) {
+      const miles = meters / METERS_PER_MILE;
+      if (miles < 0.1) {
+        // under about 500 feet: say it in feet, rounded to the nearest 10
+        const feet = Math.round(miles * FEET_PER_MILE / 10) * 10;
+        return `${Math.max(feet, 10)} ft`;
+      }
+      if (miles < 10) {
+        return `${miles.toFixed(1)} mi`;
+      }
+      return `${Math.round(miles).toLocaleString('en-US')} mi`;
+    }
+
+    // for people who aren't your friends: only a rough range, so their real spot stays private
+    function distanceRange(meters) {
+      const miles = meters / METERS_PER_MILE;
+      if (miles < 1) {
+        return 'under 1 mi';
+      }
+      if (miles < 5) {
+        return '1–5 mi';
+      }
+      if (miles < 25) {
+        return '5–25 mi';
+      }
+      if (miles < 100) {
+        return '25–100 mi';
+      }
+      return '100+ mi';
+    }
+
+    // where you are right now: your phone's location if the app has it, otherwise your own pin
+    function myPositionNow() {
+      if (myGeo) {
+        return myGeo;
+      }
+      if (S.me) {
+        return posOf('me');
+      }
+      return null;
+    }
+
+    // the "how far away" words for someone's profile, or '' when it doesn't apply
+    function distanceWords(id) {
+      if (id === 'me') {
+        return '';
+      }
+      const myPosition = myPositionNow();
+      if (!myPosition) {
+        return '';
+      }
+      // a friend sharing their live pin: how far they are right now
+      if (showsLive(id)) {
+        const metersAway = metersBetween(myPosition, livePos(id));
+        return `<span class="livetag">●</span> <b>${readableDistance(metersAway)}</b> away right now`;
+      }
+      // everyone else: how far their last pin was
+      const lastPost = postsOf(id)[0];
+      if (!lastPost) {
+        return '';
+      }
+      const metersAway = metersBetween(myPosition, [lastPost.lat, lastPost.lng]);
+      if (!canSee(id)) {
+        return `📍 Last pinned ${distanceRange(metersAway)} away`;
+      }
+      return `📍 Last pin <b>${readableDistance(metersAway)}</b> away`;
+    }
+
+    // the "how far away" line on a profile. It keeps itself up to date (see refreshDistanceLines).
+    function distanceLineHtml(id) {
+      const words = distanceWords(id);
+      if (!words) {
+        return '';
+      }
+      return `<p class="pc-dist" data-distance-for="${esc(id)}">${words}</p>`;
+    }
+
+    // live friends (and you) keep moving, so every "how far away" line on screen is redone each second
+    function refreshDistanceLines() {
+      for (const line of document.querySelectorAll('[data-distance-for]')) {
+        const words = distanceWords(line.dataset.distanceFor);
+        if (line.innerHTML !== words) {
+          line.innerHTML = words;
+        }
+      }
+    }
 
     function here() {
       const c = map.getCenter(),
@@ -1997,7 +2090,7 @@
       return `${worldPlacesBox}${people.length ? `<h3 class="ex-h">Accounts</h3><div class="ex-list">${people.map(u => `<button class="ex-row" data-act="open" data-id="${esc(u === S.me ? 'me' : u.id)}">${avatar(u, 44)}
       <span><b>@${esc(u.handle)}</b><small>${esc(nameOf(u))}${u !== S.me && isFriend(u.id) ? ' · Friends' : ''}</small></span></button>`).join('')}</div>` : ''}
     ${pls.length ? `<h3 class="ex-h">Places</h3><div class="ex-list">${pls.map(c => `<button class="ex-row" data-act="explace" data-key="${esc(c.key)}">${mini(coverOf(c))}
-      <span><b>${esc(c.name)}</b><small>${c.n} pin${c.n > 1 ? 's' : ''} · ${km(map.distance(ll, [c.lat, c.lng]))} away</small></span></button>`).join('')}</div>` : ''}
+      <span><b>${esc(c.name)}</b><small>${c.n} pin${c.n > 1 ? 's' : ''} · ${readableDistance(map.distance(ll, [c.lat, c.lng]))} away</small></span></button>`).join('')}</div>` : ''}
     ${exList.length ? `<h3 class="ex-h">Posts</h3>${grid(exList, true)}` : ''}
     `;
     }
@@ -2204,7 +2297,7 @@
       exList = [...nearPosts, ...worldPosts];
       const rank = (list, far) => `<div class="tr-list">${list.map((c, i) => `<button class="tr-row" data-act="explace" data-key="${esc(c.key)}">
       <span class="tr-n">${i + 1}</span>${mini(coverOf(c))}
-      <span class="tr-tx"><b>${esc(c.name)}</b><small>${c.week.size} ${c.week.size === 1 ? 'person' : 'people'} pinned in this week${far ? '' : ` · ${km(map.distance(ll, [c.lat, c.lng]))}`}</small></span>
+      <span class="tr-tx"><b>${esc(c.name)}</b><small>${c.week.size} ${c.week.size === 1 ? 'person' : 'people'} pinned in this week${far ? '' : ` · ${readableDistance(map.distance(ll, [c.lat, c.lng]))}`}</small></span>
       ${i < 3 ? '<span class="tr-hot" aria-label="Hot">🔥</span>' : ''}</button>`).join('')}</div>`;
       return `<section class="tr-sec"><h3 class="ex-h">Trending near you</h3><p class="ex-sub">Within 50 km of ${you ? 'you' : 'the map'}</p>
       ${near.length ? rank(near) + grid(nearPosts, true) : '<p class="ex-none">Nothing trending nearby this week.</p>'}</section>
@@ -7409,7 +7502,7 @@
           bubble.dataset.content = content;
         }
         // hover (or a screen reader) tells who and how far
-        let label = `@${U(personId).handle}, ${km(group.face.distance)} away`;
+        let label = `@${U(personId).handle}, ${readableDistance(group.face.distance)} away`;
         if (group.people.length > 1) {
           label += ` (and ${group.people.length - 1} more that way)`;
         }

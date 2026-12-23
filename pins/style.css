@@ -6351,3 +6351,19 @@ button.set-row:hover {
   opacity: 0 !important;
   pointer-events: none;
 }
+
+/* ---------- how far away someone is (on their profile card and widened profile) ---------- */
+.pc-dist {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.pc-dist b {
+  color: var(--white);
+  font-weight: 600;
+}
+
+.prof .pc-dist {
+  margin-top: 6px;
+}
