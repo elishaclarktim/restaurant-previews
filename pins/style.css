@@ -6327,3 +6327,27 @@ button.set-row:hover {
   place-items: center;
   text-decoration: none;
 }
+
+/* ---------- looking at one person's profile: only their pins stay on the map ----------
+   (see showOnlyOnePersonsPins in app.js). The red "busy spot" glows and counts, your blue
+   location dot and a searched spot fade away, and come back when the profile closes. */
+.pins-marker.heat,
+.pins-marker .hot,
+.pins-marker .you,
+.pins-marker .searched-spot-dot {
+  transition: opacity .3s;
+}
+
+.one-person-map .pins-marker .hot,
+.one-person-map .pins-marker .you,
+.one-person-map .pins-marker .searched-spot-dot {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the map engine sets some markers' see-through amount itself (for example, ones behind a 3D building),
+   so the glow needs !important to win over that */
+.one-person-map .pins-marker.heat {
+  opacity: 0 !important;
+  pointer-events: none;
+}

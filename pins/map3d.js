@@ -549,6 +549,8 @@
           'circle-color': dotColor,
           'circle-stroke-width': 2,
           'circle-stroke-color': '#ffffff',
+          'circle-opacity': this.businessesHidden ? 0 : 1,
+          'circle-stroke-opacity': this.businessesHidden ? 0 : 1,
           ...(USE_MAPBOX ? { 'circle-emissive-strength': 1 } : {})   // glow, so night lighting doesn't darken the dots
         }
       });
@@ -569,15 +571,31 @@
           'text-color': dotColor,
           'text-halo-color': '#0e0f11',
           'text-halo-width': 1.5,
+          'text-opacity': this.businessesHidden ? 0 : 1,
           ...(USE_MAPBOX ? { 'text-emissive-strength': 1 } : {})     // same for the names
         }
       });
+    }
+
+    // fades the business dots out or back in (they step aside while you look at one person's pins)
+    setBusinessesVisible(visible) {
+      this.businessesHidden = !visible;
+      if (!this.gl.getLayer('pins-business-dots')) {
+        return; // not drawn yet: addBusinessLayers starts them hidden or shown to match
+      }
+      const opacity = visible ? 1 : 0;
+      this.gl.setPaintProperty('pins-business-dots', 'circle-opacity', opacity);
+      this.gl.setPaintProperty('pins-business-dots', 'circle-stroke-opacity', opacity);
+      this.gl.setPaintProperty('pins-business-names', 'text-opacity', opacity);
     }
 
     // the business drawn at a screen point (dot or name), if there is one
     businessAt(screenPoint) {
       if (!this.gl.getLayer('pins-business-dots')) {
         return null;
+      }
+      if (this.businessesHidden) {
+        return null; // faded out: nothing to tap
       }
       // look in a small square around the finger, so the dot doesn't have to be hit exactly
       const reach = 10;

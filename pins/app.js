@@ -1520,6 +1520,13 @@
       setTimeout(go, wait);
     }
 
+    // while you look at one person's profile, the map shows only their pins. Everything else steps aside:
+    // the red "busy spot" glows and counts, the business dots, your own location dot and a searched spot.
+    function showOnlyOnePersonsPins(turnOn) {
+      document.documentElement.classList.toggle('one-person-map', turnOn);
+      map.setBusinessesVisible(!turnOn);
+    }
+
     function showPlaces(id) {
       if (placeMode === id) return;
       if (placeMode) hidePlaces(false);
@@ -1529,6 +1536,7 @@
         tok = ++placeTok;
       placeHold = null;
       placeMode = id;
+      showOnlyOnePersonsPins(true);
       placeBack = {
         center: map.getCenter(),
         zoom: map.getZoom()
@@ -1597,6 +1605,7 @@
           if (r) r.classList.remove('away');
         });
         drawPins();
+        showOnlyOnePersonsPins(false);
         return;
       }
       placeHold = id; // everyone else stays off until they drop back in together
@@ -1606,6 +1615,7 @@
       const land = () => {
         if (tok !== placeTok || placeMode) return;
         placeHold = null;
+        showOnlyOnePersonsPins(false);
         bringBack(id, map.getSize().divideBy(2));
       };
       // if you haven't moved the map since their places landed, glide back to where you were
