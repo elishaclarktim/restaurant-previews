@@ -655,7 +655,12 @@
       const fitOptions = {
         padding: { top: topLeft[1], left: topLeft[0], bottom: bottomRight[1], right: bottomRight[0] },
         duration: (options.duration ?? 1) * 1000,
-        essential: true
+        essential: true,
+        // keep the camera's tilt and direction as they are. Without these two lines, the map
+        // flattens to 2D and turns back to north every time it glides to fit some pins
+        // (like when you open someone's profile).
+        pitch: this.gl.getPitch(),
+        bearing: this.gl.getBearing()
       };
       if (options.maxZoom !== undefined) {
         fitOptions.maxZoom = options.maxZoom - ZOOM_OFFSET;
