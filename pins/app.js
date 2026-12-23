@@ -6472,11 +6472,15 @@
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
     () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), $(
       '#btnPin'), dx, dy, () => hideSheet()), () => springBack($('#sheet')),
-    () => view && view.v === 'compose'); $('#exClose').onclick = () => tuckExplore(); exBody.addEventListener('click',
-    onAct); $('#btnLocate').onclick = () => myGeo ? map.flyTo(myGeo, 15) : locateOnce(p => map.flyTo(p, 15)); map.on(
-    'click', () => {
-      if (!exEl.hidden) closeExplore(true);
-    }); map.on('click', () => {
+    () => view && view.v === 'compose');
+  $('#exClose').onclick = () => tuckExplore();
+  exBody.addEventListener('click', onAct);
+  // (there's no "my location" arrow button anymore: the Pin in button sits in that corner now,
+  //  and your profile button already takes you to where you are)
+  map.on('click', () => {
+    if (!exEl.hidden) closeExplore(true);
+  });
+  map.on('click', () => {
     if (draft) return;
     // tapped into a cluster of dots earlier: tapping the map again takes you back out to where you were
     if (clusterBack && !(pop && pop.big)) {
@@ -7698,8 +7702,10 @@
      finger, the mouse, a trackpad swipe, the mouse wheel or the arrow keys. Tap a friend to fly to
      where they are. Friends sharing their live location come first. */
   (() => {
+    // switched off for now: change this to true to bring the friend wheel back
+    const FRIEND_WHEEL_TURNED_ON = false;
     const wheel = $('#friendWheel');
-    if (!wheel) {
+    if (!wheel || !FRIEND_WHEEL_TURNED_ON) {
       return;
     }
     const glass = wheel.querySelector('.fw-glass');

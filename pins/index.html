@@ -18,22 +18,12 @@
 <link rel="preconnect" href="https://api.mapbox.com">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=100">
+<link rel="stylesheet" href="style.css?v=101">
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
 
-<header class="top">
-  <div class="brand">
-    <svg class="logo" viewBox="0 0 24 40" aria-hidden="true"><path d="M12 19v19.5" fill="none" stroke="#cfd3d8" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="11" r="10" fill="#ff3347"/><circle cx="8.4" cy="7.4" r="3.2" fill="#fff" opacity=".55"/></svg>
-    pins
-  </div>
-</header>
-
 <nav class="dock guest" aria-label="Main">
-  <button id="btnPin" class="dk pin acct" aria-label="Pin in" data-label="Pin in">
-    <svg viewBox="0 0 34 46" aria-hidden="true"><path d="M17 44.5S32 27.4 32 16.5a15 15 0 0 0-30 0C2 27.4 17 44.5 17 44.5Z"/><path class="plus" d="M17 11v11M11.5 16.5h11"/></svg>
-  </button>
   <button id="btnTrending" class="dk" aria-label="Trending" data-label="Trending">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z"/></svg>
   </button>
@@ -59,9 +49,10 @@
   </div>
   <button class="zb-btn" data-z="1" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
 </div>
-<button id="btn3d" class="locate tilt on" aria-label="Turn 3D off" aria-pressed="true" title="3D view">3D</button>
-<button id="btnLocate" class="locate" aria-label="My location" title="My location">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
+<button id="btn3d" class="map-button tilt on" aria-label="Turn 3D off" aria-pressed="true" title="3D view">3D</button>
+<!-- Pin in: drop a pin right where you are. It's the app's pin logo, in a clear glass circle. -->
+<button id="btnPin" class="pin-it" aria-label="Pin in: drop a pin where you are" title="Pin in">
+  <svg viewBox="0 0 24 40" aria-hidden="true"><path d="M12 19v19.5" fill="none" stroke="#cfd3d8" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="11" r="10" fill="#ff3347"/><circle cx="8.4" cy="7.4" r="3.2" fill="#fff" opacity=".55"/></svg>
 </button>
 
 <!-- your friends riding along a curved, see-through glass band (shaped like a smile):
@@ -166,7 +157,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="map-key.js?v=100"></script>
+<script src="map-key.js?v=101"></script>
 <script>
   // With a Mapbox key (see map-key.js), load Mapbox's map library. Without one, load the free MapLibre library.
   if (window.PINS_MAPBOX_KEY) {
@@ -176,11 +167,11 @@
     document.write('<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"><\/script>');
   }
 </script>
-<script src="map3d.js?v=100"></script>
+<script src="map3d.js?v=101"></script>
 <script src="place-photos.js"></script>
 <script src="place-videos.js"></script>
 <script src="vendor/qrcode.min.js"></script>
-<script src="app.js?v=100"></script>
+<script src="app.js?v=101"></script>
 <script>
   // offline support and "Add to Home Screen" (needs https or localhost)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
