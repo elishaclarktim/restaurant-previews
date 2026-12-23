@@ -339,6 +339,59 @@
       // every marker on the map, so ones past the horizon can be hidden as the camera moves
       this.markersOnMap = new Set();
       this.gl.on('move', () => this.hideMarkersPastHorizon());
+
+      this.keepDragsNearby();
+    }
+
+    /* On a tilted map, a swipe that starts near the top of the screen grabs ground that is miles away,
+       and one that ends up there throws the map miles away too. So while your finger drags the map,
+       each step can only move it about as far as a normal swipe in the middle of the screen would. */
+    keepDragsNearby() {
+      const MOST_PIXELS_PER_STEP = 70;    // the farthest one step of a drag can go, measured at the middle of the screen
+      const MAPBOX_TILE_SIZE = 512;
+      const EARTH_AROUND_METERS = 40075016.686;
+      let lastCenter = null;
+      let lastZoom = null;
+
+      // where the map was before the next step (the first step of a drag already counts,
+      // so this is kept up to date whenever the map settles, not only when a move starts)
+      const remember = () => {
+        lastCenter = this.gl.getCenter();
+        lastZoom = this.gl.getZoom();
+      };
+      this.gl.on('load', remember);
+      this.gl.on('moveend', remember);
+      this.gl.on('move', glEvent => {
+        const center = this.gl.getCenter();
+        const zoom = this.gl.getZoom();
+        const previousCenter = lastCenter;
+        const previousZoom = lastZoom;
+        lastCenter = center;
+        lastZoom = zoom;
+        // only a finger or mouse dragging the map (not flying, zooming or the app moving it)
+        const isUserDrag = glEvent.originalEvent && this.gl.dragPan.isActive();
+        const zoomStayedTheSame = previousZoom !== null && Math.abs(zoom - previousZoom) < 0.01;
+        if (!isUserDrag || !previousCenter || !zoomStayedTheSame) {
+          return;
+        }
+        // how many meters one pixel covers at the middle of the screen
+        const metersPerPixel = EARTH_AROUND_METERS * Math.cos(center.lat * Math.PI / 180) /
+          (MAPBOX_TILE_SIZE * Math.pow(2, zoom));
+        const mostMeters = metersPerPixel * MOST_PIXELS_PER_STEP;
+        const movedMeters = previousCenter.distanceTo(center);
+        if (movedMeters <= mostMeters) {
+          return;
+        }
+        // too far: go only part of the way, in the same direction
+        const part = mostMeters / movedMeters;
+        const limited = new mapLibrary.LngLat(
+          previousCenter.lng + (center.lng - previousCenter.lng) * part,
+          previousCenter.lat + (center.lat - previousCenter.lat) * part
+        );
+        this.gl.transform.center = limited; // changes where the map is without stopping your drag
+        lastCenter = limited;
+        this.gl.triggerRepaint();
+      });
     }
 
     /* lighting that matches the real time of day where you're looking (Mapbox only).

@@ -1667,9 +1667,12 @@
       const slid = Math.hypot(event.clientX - start.x, event.clientY - start.y);
       const mapStayedStill = mapPosition() === start.mapWas;
       const wasTap = slid < TAP_MOVE_LIMIT && mapStayedStill;
-      const tappedPeekOrPin = event.target.closest('.post-peek, .plpin');
+      // taps inside the open post (or its comments) don't count: the little window waits behind it
+      const tappedPeekOrPin = event.target.closest('.post-peek, .plpin, #viewer, .comments');
       if (wasTap && !tappedPeekOrPin) {
         hidePostPeek();
+        // the map tap that closed it shouldn't also close the person's profile (see the map's click handler)
+        postPeek.dataset.closedAt = String(performance.now());
       }
     });
 
@@ -1697,7 +1700,9 @@
       });
     }
     function tappedGoToPin(event) {
-      const line = event.target.closest('[data-go-to-pin-of]');
+      const target = event.target;
+      if (!(target instanceof Element)) return; // a key pressed with nothing focused
+      const line = target.closest('[data-go-to-pin-of]');
       if (!line) return;
       const pressedKey = event.type === 'keydown';
       if (pressedKey && event.key !== 'Enter' && event.key !== ' ') return;
@@ -1708,11 +1713,24 @@
     document.addEventListener('click', tappedGoToPin, true);
     document.addEventListener('keydown', tappedGoToPin, true);
 
+    // tapping the little window opens the post full screen, growing out of it.
+    // The little window stays on its pin, so closing the post shrinks back into it.
     postPeek.addEventListener('click', () => {
       const post = peekPlace && peekPlace.last;
-      hidePostPeek();
-      if (post) openViewer(post.id, null);
+      if (post) openViewer(post.id, postPeek);
     });
+
+    // closing a post that was opened from a pin's little window: the little window moves to the pin
+    // of the post you ended on (the map is already there), ready for the post to shrink into it
+    function peekAtPostForClosing(postId) {
+      const post = postById(postId);
+      if (!post || placeMode !== post.userId) return;
+      const rows = placeRows(postsOf(post.userId).filter(shown));
+      const row = rows.find(place => place.last.id === post.id) ||
+        rows.find(place => place.name === post.place);
+      if (row && row !== peekPlace) showPostPeek(row);
+      placePostPeek();
+    }
     // floats up and fades away
     const leapAway = (el, delay = 0) => el && el.animate([{
       transform: 'translateY(0) scale(1)',
@@ -2171,6 +2189,41 @@
       return `<span class="livetag">● ${words}</span>`;
     }
 
+    /* "Places you liked": the restaurants and places you gave a 👍. Only on your own profile,
+       so nobody else can see them. Tap one to fly there and open its card. */
+    function likedPlacesList() {
+      const votes = S.businessVotes || {};
+      const details = S.businessVoteInfo || {};
+      const liked = [];
+      for (const key of Object.keys(votes)) {
+        if (votes[key] !== 'up') continue;
+        // older votes only have "name|lat|lng" saved
+        const [name, lat, lng] = key.split('|');
+        const place = details[key] || { name, lat: Number(lat), lng: Number(lng) };
+        liked.push({ key, ...place });
+      }
+      // newest first
+      liked.sort((a, b) => (b.likedAt || 0) - (a.likedAt || 0));
+      return liked;
+    }
+
+    function likedPlacesHtml() {
+      const liked = likedPlacesList();
+      if (!liked.length) return '';
+      const myPosition = myPositionNow();
+      const rows = liked.map(place => {
+        const kind = place.kind ? esc(place.kind.charAt(0).toUpperCase() + place.kind.slice(1)) : 'Place';
+        const howFar = myPosition
+          ? ` · ${readableDistance(metersBetween(myPosition, [place.lat, place.lng]))}`
+          : '';
+        return `<button class="liked-place" data-act="likedplace" data-key="${esc(place.key)}">
+          <span class="lp-thumb" aria-hidden="true">👍</span>
+          <span><b>${esc(place.name)}</b><small>${kind}${howFar}</small></span></button>`;
+      }).join('');
+      return `<h3>Places you liked <small class="only-you">🔒 Only you can see this</small></h3>
+        <div class="liked-places">${rows}</div>`;
+    }
+
     /* ---------- profile: widened view ---------- */
     function profileFull(id) {
       const u = U(id),
@@ -2189,6 +2242,7 @@
       ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
       ${see ? linkChips(u) : ''}
       ${see ? `<div class="stats">${statBtn('pins', id, st.n, 'Pins')}${socialStats(id)}</div>` : ''}
+      ${me ? likedPlacesHtml() : ''}
       ${me ? `<label class="switch"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''}>
           <span><b>Live pin</b><small>${u.live ? 'On. Your friends can see your pin move with you.' : 'Off. Turn on to let friends see where you are right now.'}</small></span></label>
         ${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
@@ -4224,6 +4278,12 @@
       const scope = viewing.mode === 'explore' ? (exEl.hidden ? null : exBody) : (popEl.hidden ? null : popBody);
       const tile = cur && scope && scope.querySelector(`.tile[data-pid="${CSS.escape(cur.id.slice(3))}"]`);
       viewer.classList.add('closing');
+      // opened from a pin's little post window: shrink back into that window
+      if (viewing.openedFrom === postPeek) {
+        if (cur) peekAtPostForClosing(cur.id.slice(3));
+        shrinkViewerAway(viewerWindow, postPeek, done);
+        return;
+      }
       if (!src || !tile) {
         shrinkViewerAway(viewerWindow, viewing.openedFrom, done);
         return;
@@ -7537,6 +7597,13 @@
       case 'dmback':
         closeThreadToRow();
         break;
+      case 'likedplace': {
+        const place = likedPlacesList().find(liked => liked.key === b.dataset.key);
+        if (!place) break;
+        closePop(true);
+        document.dispatchEvent(new CustomEvent('pins:open-business', { detail: place }));
+        break;
+      }
       case 'expost':
         openViewer(b.dataset.pid, b, 'explore');
         break;
@@ -7565,9 +7632,13 @@
         openSheet('place', b.dataset.key);
         break;
       }
-      case 'edit':
+      case 'edit': {
+        // opened from your profile: closing Edit profile goes back to it, not out to the map
+        const fromMyProfile = Boolean(pop && pop.id === 'me');
         openSheet('edit');
+        view.backToMyProfile = fromMyProfile;
         break;
+      }
       case 'friends':
         if (pop) {
           pop.friends = !pop.friends;
@@ -8017,7 +8088,15 @@
     }
   });
 
-  $('#sheetClose').onclick = () => view && view.v === 'compose' ? tuckPin() : closeSheet(); $('#popClose').onclick =
+  $('#sheetClose').onclick = () => {
+    if (view && view.v === 'compose') return tuckPin();
+    const goBackToMyProfile = view && view.v === 'edit' && view.backToMyProfile;
+    closeSheet();
+    if (goBackToMyProfile) {
+      openPop('me', true);
+      growOutOfButton(popEl, $('#btnMe'));
+    }
+  }; $('#popClose').onclick =
 () => pop && pop.id === 'me' && pop.big ? tuckProfile() : closePop(true); growBtn.onclick = () => pop && setPopBig(!pop
     .big); scrim.onclick = () => setPopBig(false); document.addEventListener('keydown', e => {
     if (story && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && document.activeElement !== $('#stIn'))
@@ -8079,6 +8158,7 @@
     if (pop && pop.id === 'me' && pop.big) return tuckProfile();
     closeAllWindows('pop');
     openPop('me', true);
+    growOutOfButton(popEl, $('#btnMe'));
   }; $('#btnTrending').onclick = () => exToggle('trending'); $('#btnDM').onclick = () => exToggle('dm'); $('#btnAlerts')
   .onclick = () => exToggle('alerts'); $('#btnSearch').onclick = () => exToggle('search'); $('#btnReels').onclick =
 () => {
@@ -8086,6 +8166,73 @@
     closeAllWindows('reels');
     openReels();
   };
+
+  // a window pops out of the side bar button that opened it, fast and smooth (see "grow-out" in style.css)
+  function growOutOfButton(windowEl, button) {
+    if (calm()) return;
+    requestAnimationFrame(() => {
+      const buttonBox = button.getBoundingClientRect();
+      const windowBox = windowEl.getBoundingClientRect();
+      const originX = buttonBox.left + buttonBox.width / 2 - windowBox.left;
+      const originY = buttonBox.top + buttonBox.height / 2 - windowBox.top;
+      windowEl.style.transformOrigin = `${originX}px ${originY}px`;
+      windowEl.classList.remove('in', 'grow-out');
+      void windowEl.offsetWidth; // restart the animation
+      windowEl.classList.add('grow-out');
+      windowEl.addEventListener('animationend', () => windowEl.classList.remove('grow-out'), { once: true });
+    });
+  }
+
+  /* While you scroll inside a side bar window, the other side bar buttons slide into that window's
+     button and the bar shrinks around it, so you can see more. A second after you stop, they come back. */
+  (() => {
+    const dock = $('.dock');
+    const COME_BACK_AFTER_MS = 1200;
+    let comeBackTimer = null;
+
+    // which button the scrolling window belongs to
+    function buttonForScrolling(scroller) {
+      if (scroller === exBody) return $(EX_BTN[exMode] || '#btnSearch');
+      if (scroller === rwGrid) return $('#btnReels');
+      if (scroller === popBody && pop && pop.id === 'me' && pop.big) return $('#btnMe');
+      return null;
+    }
+
+    function collapseInto(button) {
+      const dockBox = dock.getBoundingClientRect();
+      const buttonBox = button.getBoundingClientRect();
+      const buttonMiddle = buttonBox.top + buttonBox.height / 2;
+      for (const other of dock.querySelectorAll('.dk')) {
+        const otherBox = other.getBoundingClientRect();
+        const otherMiddle = otherBox.top + otherBox.height / 2;
+        other.style.setProperty('--tuck-y', `${buttonMiddle - otherMiddle}px`);
+        other.classList.toggle('stays', other === button);
+      }
+      // the glass bar shrinks to fit around just that one button
+      const GLASS_AROUND = 6;
+      const cutTop = Math.max(0, buttonBox.top - dockBox.top - GLASS_AROUND);
+      const cutBottom = Math.max(0, dockBox.bottom - buttonBox.bottom - GLASS_AROUND);
+      dock.style.setProperty('--cut-top', `${cutTop}px`);
+      dock.style.setProperty('--cut-bottom', `${cutBottom}px`);
+      dock.classList.add('collapsed');
+    }
+
+    function comeBack() {
+      dock.classList.remove('collapsed');
+    }
+
+    function windowScrolled(event) {
+      const button = buttonForScrolling(event.currentTarget);
+      if (!button) return;
+      if (!dock.classList.contains('collapsed')) collapseInto(button);
+      clearTimeout(comeBackTimer);
+      comeBackTimer = setTimeout(comeBack, COME_BACK_AFTER_MS);
+    }
+
+    for (const scroller of [exBody, rwGrid, popBody]) {
+      scroller.addEventListener('scroll', windowScrolled, { passive: true });
+    }
+  })();
 
   // every side bar window swipes away like Reels: drag it any way but up or down and it follows your
   // finger; let go far enough and it tucks back into its button
@@ -8147,8 +8294,21 @@
     el.style.opacity = (1 - Math.min(0.5, k * 0.8)).toFixed(3);
     if (backdrop && !backdrop.hidden) backdrop.style.opacity = Math.max(0, 1 - k * 3).toFixed(
     3); // the dimming clears quickly as you pull
-  }; sideSwipe(exEl, followFinger(exEl), (dx, dy) => tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), dx, dy, () =>
-    closeExplore()), () => springBack(exEl)); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
+  };
+  // swiping the Search / Messages / Trending / Alerts window away tucks it into its button.
+  // Inside a chat, a swipe to the right only leaves that chat (back to all your messages);
+  // swipe again to close the whole window.
+  function swipedExploreAway(dx, dy) {
+    const swipedRight = dx > 0 && Math.abs(dx) > Math.abs(dy);
+    const inAChat = exMode === 'dm' && dmPeer;
+    if (inAChat && swipedRight) {
+      springBack(exEl);
+      closeThreadToRow();
+      return;
+    }
+    tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), dx, dy, () => closeExplore());
+  }
+  sideSwipe(exEl, followFinger(exEl), swipedExploreAway, () => springBack(exEl)); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
     () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), $(
       '#btnPin'), dx, dy, () => hideSheet()), () => springBack($('#sheet')),
@@ -8157,8 +8317,14 @@
   exBody.addEventListener('click', onAct);
   // (there's no "my location" arrow button anymore: the Pin in button sits in that corner now,
   //  and your profile button already takes you to where you are)
+  // tapping the map outside a side bar window closes it
   map.on('click', () => {
     if (!exEl.hidden) closeExplore(true);
+    const reelsWindowOpen = !rwEl.hidden && rlEl.hidden; // not while a reel plays full screen
+    if (reelsWindowOpen) tuckReels();
+    if (!pnEl.hidden) closePanel(true);
+    const myBigProfileOpen = pop && pop.id === 'me' && pop.big;
+    if (myBigProfileOpen) tuckProfile();
   });
   // when the map was just turning or moving, the "click" at the end of it isn't a real tap
   const JUST_MOVED_MS = 250;
@@ -8170,6 +8336,12 @@
     if (draft) return;
     const mapJustMoved = performance.now() - lastMapMoveTime < JUST_MOVED_MS;
     if (mapJustMoved) return;
+    // a pin's post window was open: this tap only closed that. The next tap closes the profile.
+    const SAME_TAP_MS = 600;
+    const postWindow = document.querySelector('.post-peek');
+    const postWindowJustClosed = postWindow &&
+      performance.now() - Number(postWindow.dataset.closedAt || 0) < SAME_TAP_MS;
+    if (postWindowJustClosed) return;
     // tapped into a cluster of dots earlier: tapping the map again takes you back out to where you were
     if (clusterBack && !(pop && pop.big)) {
       const back = clusterBack;
@@ -8621,9 +8793,21 @@
       } else {
         S.businessVotes[key] = choice;
       }
+      // remember the place's details too, so "Places you liked" on your profile can open its card again
+      S.businessVoteInfo = S.businessVoteInfo || {};
+      S.businessVoteInfo[key] = { ...cardBusiness, likedAt: Date.now() };
       save();
       renderCard();
     }
+
+    // "Places you liked" on your profile asks for a business card to open (see likedPlacesHtml)
+    document.addEventListener('pins:open-business', event => {
+      const business = event.detail;
+      const spot = [Number(business.lat), Number(business.lng)];
+      const CLOSE_UP_ZOOM = 16.5;
+      map.flyTo(spot, Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 1.2 });
+      map.once('moveend', () => openCard(business));
+    });
 
     // how many posts were pinned within a short walk of the business
     function pinsNear(business) {

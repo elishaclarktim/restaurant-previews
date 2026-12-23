@@ -1,6 +1,6 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v67';
+const CACHE = 'pins-v68';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
   'map3d.js', 'map-key.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
