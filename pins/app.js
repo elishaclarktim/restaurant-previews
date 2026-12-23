@@ -796,6 +796,37 @@
       st.demo = 4;
     }
     if (S.demo < 4) addWorld(S);
+
+    // more sample pins: your first few friends each get 4 or 5 posts at different spots around
+    // Virginia Beach, so opening their profile shows several pins dropping onto the map
+    function addFriendPins(st) {
+      const random = rng(55);
+      const PINS_EACH = [5, 4, 4];
+      st.friends.slice(0, PINS_EACH.length).forEach((friendId, friendNumber) => {
+        const alreadyThere = new Set(st.posts.filter(p => p.userId === friendId).map(p => p.place));
+        const choices = VB_PLACES.filter(([name]) => !alreadyThere.has(name));
+        // shuffle the places, then take the first few
+        const shuffled = choices
+          .map(place => ({ place, order: random() }))
+          .sort((a, b) => a.order - b.order)
+          .map(item => item.place);
+        shuffled.slice(0, PINS_EACH[friendNumber]).forEach(([name, lat, lng], postNumber) => {
+          const photos = PLACE_PHOTOS[name.toLowerCase()] || [];
+          st.posts.push({
+            id: uid(),
+            userId: friendId,
+            place: name,
+            lat: lat + (random() - 0.5) * 0.002,
+            lng: lng + (random() - 0.5) * 0.002,
+            caption: CAPTIONS[Math.floor(random() * CAPTIONS.length)],
+            photos: photos.length ? [photos[0].src] : [],
+            ts: Date.now() - (postNumber * 3 + 1 + random() * 2) * 24 * HOUR
+          });
+        });
+      });
+      st.demo = 5;
+    }
+    if (S.demo < 5) addFriendPins(S);
     // big cities with a crowd of pins: the sign-up screen opens over one of them at random
     const SHOWCASE = [ // { city, view: [lat, lng, zoom], spots: [place, lat, lng] }
       {
@@ -1530,15 +1561,88 @@
     }
     const PL_EASE = 'cubic-bezier(.2,.8,.2,1)';
 
+    // a place someone pinned in: just the Pins logo pin. Tap it to see the post.
     function placeIcon(c) {
-      const src = c.last.photos[0];
       return L.divIcon({
         className: 'pinwrap',
         iconSize: [0, 0],
         iconAnchor: [0, 0],
-        html: `<div class="plpin"><span class="needle"></span><span class="phead">${mini(src)}</span>${c.n > 1 ? `<b class="pl-n">${c.n}</b>` : ''}<span class="pl-nm">${esc(c.name)}</span></div>`
+        html: `<div class="plpin logo-pin" aria-label="A pin. Tap to see the post">${LOGO_SVG}</div>`
       });
     }
+
+    // a pin falls out of the sky onto its spot, squashes as it lands, bounces once and settles
+    function pinLatLng(id) {
+      const marker = markers.get(id);
+      return marker ? marker.getLatLng() : null;
+    }
+
+    function slamPinDown(el, delay) {
+      if (!el) return;
+      const fallFrom = -(el.getBoundingClientRect().top + 80);  // just above the top of the screen
+      el.animate([
+        { transform: `translateY(${fallFrom}px) scale(.9, 1.15)`, easing: 'cubic-bezier(.5, 0, 1, .6)' },
+        { transform: 'translateY(0) scale(.88, 1.2)', offset: 0.55 },
+        { transform: 'translateY(0) scale(1.4, .6)', offset: 0.6, easing: 'cubic-bezier(.2, .8, .3, 1)' },
+        { transform: 'translateY(-6px) scale(.95, 1.08)', offset: 0.8, easing: 'ease-in' },
+        { transform: 'translateY(0) scale(1)' }
+      ], { duration: 700, delay, fill: 'backwards' });
+    }
+
+    /* ---------- tapping one of their pins: a small preview of that post pops up above it ----------
+       Tap the preview to open their posts full screen. */
+    const postPeek = document.createElement('button');
+    postPeek.type = 'button';
+    postPeek.className = 'post-peek';
+    postPeek.hidden = true;
+    document.body.appendChild(postPeek);
+    let peekPlace = null;   // the place whose post is showing
+
+    function showPostPeek(c) {
+      const post = c.last;
+      peekPlace = c;
+      const photo = post.photos[0];
+      postPeek.innerHTML = `
+        ${photo ? `<span class="pp-photo">${mini(photo)}</span>` : ''}
+        <span class="pp-text">
+          <b>📍 ${esc(c.name)}</b>
+          <small>${ago(post.ts)}${c.n > 1 ? ` · ${c.n} posts here` : ''}</small>
+          ${post.caption ? `<span class="pp-cap">${esc(post.caption)}</span>` : ''}
+        </span>`;
+      postPeek.setAttribute('aria-label', `Post at ${c.name}. Tap to open it`);
+      postPeek.hidden = false;
+      placePostPeek();
+      postPeek.animate([{ opacity: 0, scale: '.85' }, { opacity: 1, scale: '1' }],
+        { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+
+    function hidePostPeek() {
+      postPeek.hidden = true;
+      peekPlace = null;
+    }
+
+    // sits just above the pin, and moves with the map
+    function placePostPeek() {
+      if (!peekPlace || postPeek.hidden) return;
+      const spot = map.latLngToContainerPoint([peekPlace.lat, peekPlace.lng]);
+      const box = map.getContainer().getBoundingClientRect();
+      const PIN_HEIGHT = 44;
+      postPeek.style.translate = `${box.left + spot.x - postPeek.offsetWidth / 2}px ` +
+        `${box.top + spot.y - PIN_HEIGHT - postPeek.offsetHeight - 8}px`;
+    }
+    map.on('move', placePostPeek);
+    // tapping anywhere else closes the preview
+    document.addEventListener('pointerdown', event => {
+      if (!postPeek.hidden && !event.target.closest('.post-peek, .plpin')) {
+        hidePostPeek();
+      }
+    });
+
+    postPeek.addEventListener('click', () => {
+      const post = peekPlace && peekPlace.last;
+      hidePostPeek();
+      if (post) openViewer(post.id, null);
+    });
     // floats up and fades away
     const leapAway = (el, delay = 0) => el && el.animate([{
       transform: 'translateY(0) scale(1)',
@@ -1658,14 +1762,19 @@
               riseOnHover: true,
               title: c.name
             })
-            .on('click', e => {
-              centerAt(e.target.getLatLng(), 30);
-              openViewer(c.last.id, null, 'explore');
-            }).addTo(placeLayer);
+            .on('click', () => showPostPeek(c))
+            .addTo(placeLayer);
           made.push(m);
         });
         spreadPins();
-        if (anim) requestAnimationFrame(() => made.forEach(m => dropIn(inner(m), ripple(m, from, 0.8, 480))));
+        // the pins slam onto the map one after another, quickly, closest to the person first
+        const SLAM_GAP_MS = 140;
+        const closestFirst = made
+          .map(m => ({ m, distance: map.distance(m.getLatLng(), pinLatLng(id) || m.getLatLng()) }))
+          .sort((a, b) => a.distance - b.distance);
+        if (anim) {
+          requestAnimationFrame(() => closestFirst.forEach((item, index) => slamPinDown(inner(item.m), index * SLAM_GAP_MS)));
+        }
         placeFit = {
           center: map.getCenter(),
           zoom: map.getZoom()
@@ -1702,6 +1811,7 @@
 
     function hidePlaces(animate = true) {
       if (!placeMode) return;
+      hidePostPeek();
       const id = placeMode,
         tok = ++placeTok;
       placeMode = null;
@@ -3973,7 +4083,7 @@
     // posts opened from Trending, Search or a list: the map behind glides to where each one was pinned,
     // so closing the windows leaves you right there
     function followPost(pid) {
-      if (!viewing || (viewing.mode !== 'explore' && viewing.mode !== 'list')) return;
+      if (!viewing) return;
       const p = postById(pid);
       if (!p || p.lat == null || viewer.dataset.at === pid) return;
       viewer.dataset.at = pid;

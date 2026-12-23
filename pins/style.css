@@ -7261,3 +7261,77 @@ button.cover-pick {
 .pop:not(.big) {
   z-index: 1100
 }
+
+/* ---------- someone's places, while their profile is open: plain Pins logo pins ---------- */
+.plpin.logo-pin::after {
+  display: none
+}
+
+.plpin.logo-pin svg {
+  position: absolute;
+  left: -11px;
+  top: -36px;
+  width: 22px;
+  height: 36px;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45))
+}
+
+/* the small post preview that pops up above a pin you tap */
+.post-peek {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1100;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 260px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  background: rgba(14, 15, 17, .92);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
+  cursor: pointer;
+  will-change: translate
+}
+
+.post-peek .pp-photo {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  overflow: hidden
+}
+
+.post-peek .pp-photo .mini {
+  width: 100%;
+  height: 100%
+}
+
+.post-peek .pp-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0
+}
+
+.post-peek b {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis
+}
+
+.post-peek small {
+  color: var(--muted);
+  font-size: 12px
+}
+
+.post-peek .pp-cap {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis
+}
