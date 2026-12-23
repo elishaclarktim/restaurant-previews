@@ -1631,12 +1631,57 @@
         `${box.top + spot.y - PIN_HEIGHT - postPeek.offsetHeight - 8}px`;
     }
     map.on('move', placePostPeek);
-    // tapping anywhere else closes the preview
+    // a quick tap somewhere else closes the preview,
+    // but dragging or pinching the map keeps it up, stuck to its pin
+    const TAP_MOVE_LIMIT = 8; // pixels a finger can slide and still count as a tap
+    let pressStart = null;
     document.addEventListener('pointerdown', event => {
-      if (!postPeek.hidden && !event.target.closest('.post-peek, .plpin')) {
+      pressStart = { x: event.clientX, y: event.clientY };
+    });
+    document.addEventListener('pointerup', event => {
+      if (postPeek.hidden || !pressStart) return;
+      const slid = Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y);
+      const wasTap = slid < TAP_MOVE_LIMIT;
+      const tappedPeekOrPin = event.target.closest('.post-peek, .plpin');
+      if (wasTap && !tappedPeekOrPin) {
         hidePostPeek();
       }
     });
+
+    /* tapping "Last pin 18 mi away" on a profile: the map flies to that pin and its post preview pops up.
+       If the big profile is open, it shrinks back to the small card first so the map can be seen. */
+    function goToTheirPin(id) {
+      const live = showsLive(id);
+      const lastPost = postsOf(id).filter(shown)[0];
+      const spot = live ? livePos(id) : lastPost && [lastPost.lat, lastPost.lng];
+      if (!spot) return;
+      const bigProfileOpen = popEl.classList.contains('big');
+      if (bigProfileOpen) {
+        document.getElementById('popGrow').click(); // the shrink button
+      }
+      const CLOSE_UP_ZOOM = 16;
+      map.flyTo(spot, Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 1.4 });
+      if (live) return;
+      // once there, open the little post window on that pin
+      map.once('moveend', () => {
+        if (placeMode !== id) return;
+        const rows = placeRows(postsOf(id).filter(shown));
+        const row = rows.find(place => place.last.id === lastPost.id) ||
+          rows.find(place => place.name === lastPost.place);
+        if (row) showPostPeek(row);
+      });
+    }
+    function tappedGoToPin(event) {
+      const line = event.target.closest('[data-go-to-pin-of]');
+      if (!line) return;
+      const pressedKey = event.type === 'keydown';
+      if (pressedKey && event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopPropagation();
+      goToTheirPin(line.dataset.goToPinOf);
+    }
+    document.addEventListener('click', tappedGoToPin, true);
+    document.addEventListener('keydown', tappedGoToPin, true);
 
     postPeek.addEventListener('click', () => {
       const post = peekPlace && peekPlace.last;
@@ -2276,6 +2321,11 @@
       const words = distanceWords(id);
       if (!words) {
         return '';
+      }
+      // tapping the line takes the map to that pin (only for people you can see)
+      if (canSee(id)) {
+        return `<p class="pc-dist tappable" role="button" tabindex="0" data-distance-for="${esc(id)}"
+          data-go-to-pin-of="${esc(id)}" aria-label="Show this pin on the map">${words}</p>`;
       }
       return `<p class="pc-dist" data-distance-for="${esc(id)}">${words}</p>`;
     }
@@ -2978,11 +3028,15 @@
     let stDrag = null;
     stFrame().addEventListener('pointerdown', e => {
       if (e.target.closest('.st-reply, .st-top')) return;
+      // a swipe that starts at the left edge of the screen slides the story off to the right instead
+      const LEFT_EDGE_WIDTH = 30;
       stDrag = {
         x: e.clientX,
         y: e.clientY,
+        dx: 0,
         dy: 0,
         on: false,
+        fromLeftEdge: e.clientX <= LEFT_EDGE_WIDTH,
         t: performance.now()
       };
     });
@@ -2994,6 +3048,24 @@
       if (!stDrag || !story) return;
       const dx = e.clientX - stDrag.x,
         dy = e.clientY - stDrag.y;
+      // from the left edge: the story follows your finger to the right and shrinks
+      if (stDrag.fromLeftEdge) {
+        if (!stDrag.on) {
+          const clearlyRight = dx > 12 && dx > Math.abs(dy) * 1.2;
+          if (!clearlyRight) return;
+          stDrag.on = true;
+          clearTimeout(stHold);
+          stHold = null;
+          stPause(true);
+        }
+        stDrag.dx = Math.max(0, dx);
+        const shrink = Math.min(1, stDrag.dx / (innerWidth * 0.8));
+        const frame = stFrame();
+        frame.style.transform = `translate(${stDrag.dx * 0.85}px, ${dy * 0.3}px) scale(${(1 - shrink * 0.4).toFixed(3)})`;
+        frame.style.borderRadius = `${Math.round(Math.min(28, stDrag.dx / 3))}px`;
+        stEl.style.backgroundColor = `rgba(0,0,0,${(0.92 * (1 - shrink)).toFixed(3)})`;
+        return;
+      }
       if (!stDrag.on) {
         if (dy < 12 || dy < Math.abs(dx) * 1.2) return;
         stDrag.on = true;
@@ -3012,8 +3084,10 @@
     function stDragEnd() {
       const d = stDrag;
       stDrag = null;
-      const fast = d.dy / Math.max(1, performance.now() - d.t) > 0.5;
-      if (d.dy > 90 || (fast && d.dy > 30)) return closeStory(true);
+      // how far the finger went: right for an edge swipe, down for a normal one
+      const distance = d.fromLeftEdge ? d.dx : d.dy;
+      const fast = distance / Math.max(1, performance.now() - d.t) > 0.5;
+      if (distance > 90 || (fast && distance > 30)) return closeStory(true);
       const f = stFrame(),
         from = f.style.transform; // not far enough: spring back
       f.style.transform = '';
@@ -4212,6 +4286,90 @@
       }
       swipeBack = null;
     }, { passive: true });
+    /* pull down to leave: at the top of the posts (the newest one), pulling down again
+       slides the window down with your finger, and letting go far enough closes it,
+       back to the profile or wherever the posts were opened from */
+    const PULL_DOWN_DISTANCE = 90;  // pixels down the finger has to pull to close
+    let pullDown = null;            // where the finger started, while a pull might close the posts
+    viewerBody.addEventListener('touchstart', event => {
+      const atTheTop = viewerBody.scrollTop <= 0;
+      if (event.touches.length !== 1 || !atTheTop) {
+        pullDown = null;
+        return;
+      }
+      const touch = event.touches[0];
+      pullDown = { x: touch.clientX, y: touch.clientY, following: false };
+    }, { passive: true });
+    viewerBody.addEventListener('touchmove', event => {
+      if (!pullDown) {
+        return;
+      }
+      const touch = event.touches[0];
+      const movedDown = touch.clientY - pullDown.y;
+      const movedSideways = Math.abs(touch.clientX - pullDown.x);
+      if (!pullDown.following) {
+        const clearlyDown = movedDown > 12 && movedDown > movedSideways * 1.5;
+        const notAPull = movedDown < -12 || movedSideways > 12;
+        if (notAPull) {
+          pullDown = null;  // scrolling to older posts or swiping photos: leave it alone
+          return;
+        }
+        if (!clearlyDown) {
+          return;
+        }
+        pullDown.following = true;
+      }
+      const slide = Math.max(0, movedDown);
+      const viewerWindow = viewer.querySelector('.vw-win');
+      viewerWindow.style.transition = 'none';
+      viewerWindow.style.transform = `translateY(${slide}px) scale(${Math.max(0.85, 1 - slide / 1500)})`;
+    }, { passive: true });
+    viewerBody.addEventListener('touchend', event => {
+      if (!pullDown) {
+        return;
+      }
+      const movedDown = event.changedTouches[0].clientY - pullDown.y;
+      const wasFollowing = pullDown.following;
+      pullDown = null;
+      if (wasFollowing && movedDown > PULL_DOWN_DISTANCE) {
+        closeViewer(true);
+      } else if (wasFollowing) {
+        springViewerBack();
+      }
+    }, { passive: true });
+    // on a computer: scrolling up again and again at the top closes it too
+    const WHEEL_UP_TO_CLOSE = 260;  // how much extra scrolling up at the top closes the posts
+    const NEW_SWIPE_GAP_MS = 300;   // a pause this long means a new swipe started
+    let wheelPastTop = 0;
+    let wheelResetTimer = null;
+    let lastWheelTime = 0;
+    let freshSwipeAtTop = false;    // only a new swipe made at the top counts, not leftover momentum
+    viewerBody.addEventListener('wheel', event => {
+      const now = performance.now();
+      const startedNewSwipe = now - lastWheelTime > NEW_SWIPE_GAP_MS;
+      lastWheelTime = now;
+      const atTheTop = viewerBody.scrollTop <= 0;
+      const scrollingUp = event.deltaY < 0;
+      if (!atTheTop || !scrollingUp) {
+        wheelPastTop = 0;
+        freshSwipeAtTop = false;
+        return;
+      }
+      if (startedNewSwipe) {
+        freshSwipeAtTop = true;
+      }
+      if (!freshSwipeAtTop) {
+        return;
+      }
+      wheelPastTop += -event.deltaY;
+      clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(() => { wheelPastTop = 0; }, 600);
+      if (wheelPastTop > WHEEL_UP_TO_CLOSE) {
+        wheelPastTop = 0;
+        closeViewer(true);
+      }
+    }, { passive: true });
+
     // not swiped far enough: the window slides back into place
     function springViewerBack() {
       const viewerWindow = viewer.querySelector('.vw-win');
@@ -4359,8 +4517,19 @@
 
     const POP_SETTLE_MS = 900;  // about how long the map takes to glide over to someone's pin
 
+    // remembers the last thing you tapped, so a profile can shrink back into it when it closes
+    let lastTapped = null;
+    document.addEventListener('pointerdown', event => {
+      lastTapped = event.target;
+    }, true);
+
     function openPop(id, big = false) {
       if (!U(id)) return;
+      // where the profile was opened from (a search result, a name in a list...), but not the map itself
+      const opener = lastTapped && (lastTapped.closest('button, a, [data-act], .row') || lastTapped);
+      const openerBox = opener && opener.isConnected && !popEl.contains(opener) && !opener.closest('#map')
+        ? opener.getBoundingClientRect()
+        : null;
       // lets the business card know to close (only one card shows at a time)
       document.dispatchEvent(new CustomEvent('pins:profile-opened'));
       closeExplore();
@@ -4375,7 +4544,9 @@
         dirty: true,
         // while the map glides over to the pin, the card keeps finding its best spot; after that it stays put
         settleUntil: performance.now() + POP_SETTLE_MS,
-        handSize: 1   // pinching the card makes it bigger or smaller
+        handSize: 1,  // pinching the card makes it bigger or smaller
+        // where it came from, for shrinking back into when it closes
+        openedFromBox: openerBox && openerBox.width > 0 ? openerBox : null
       };
       popEl.style.setProperty('--hand-scale', '1');
       drawPins();
@@ -4436,7 +4607,17 @@
         W = innerWidth,
         H = innerHeight;
       let target = null;
-      if (mk) {
+      // opened from a list or a button: shrink back into that spot
+      const fromBox = pop.openedFromBox;
+      if (fromBox) {
+        const size = Math.max(Math.min(fromBox.width, fromBox.height), 24);
+        target = {
+          x: fromBox.left + fromBox.width / 2 - size / 2,
+          y: fromBox.top + fromBox.height / 2 - size / 2,
+          d: size
+        };
+      }
+      if (mk && !target) {
         const pt = map.latLngToContainerPoint(mk.getLatLng()),
           sh = pinShift.get(pop.id) || [0, 0],
           ph = pinHead(pop.id);
@@ -4486,7 +4667,7 @@
     function setPopBig(big) {
       if (!pop || pop.big === big) return;
       if (big && !S.me && pop.id !== 'me') return toast('Create an account to see profiles.');
-      if (!big && !markers.has(pop.id)) return closePop();
+      if (!big && !markers.has(pop.id)) return closePop(true); // nothing to shrink to: glide away
       popEl.classList.remove('in');
       pop.big = big;
       renderPop();
@@ -7975,6 +8156,19 @@
   map.on('move', () => placePop());
   // your @username shows while the map is near your pin
   map.on('move', updateMyName);
+  // while the map is moving, the buttons fade back so the map feels full screen;
+  // a moment after it stops, they come back
+  const FADE_AFTER_MS = 120;   // tiny nudges don't flicker the buttons
+  const RETURN_AFTER_MS = 250; // wait a beat after the map stops
+  let fadeTimer = null;
+  map.on('movestart', () => {
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => document.body.classList.add('map-moving'), FADE_AFTER_MS);
+  });
+  map.on('moveend', () => {
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => document.body.classList.remove('map-moving'), RETURN_AFTER_MS);
+  });
   map.on('zoomstart', () => {
     zooming = true;
   });
