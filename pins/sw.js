@@ -1,6 +1,6 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v34';
+const CACHE = 'pins-v38';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
   'map3d.js', 'map-key.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
@@ -19,6 +19,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.pathname.includes('/img/videos/')) return; // videos stream with range requests: leave them to the browser
   if (url.hostname === 'photon.komoot.io') return; // place search answers are always fresh, never cached
+  if (url.pathname.includes('/interpreter')) return; // business website lookups (Overpass) go straight to the internet
   if (url.hostname.endsWith('mapbox.com')) return; // Mapbox's map is never cached (their rules), straight to the internet
   const photo = url.origin === location.origin && url.pathname.includes('/img/');
   // map tile files only (a zoom/x/y path ending in .pbf or .png). The map style and its

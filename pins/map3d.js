@@ -293,7 +293,7 @@
             show3dLandmarks: !startInLightMode,             // landmark models (Eiffel Tower...): off in light mode
             // fewer labels and icons to load and place = a smoother map.
             // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
-            showPointOfInterestLabels: false,               // shop, restaurant and park icons
+            showPointOfInterestLabels: true,                // shop and restaurant icons: tap one to see its website
             showTransitLabels: false,                       // train and bus stop labels
             showPedestrianRoads: false                      // footpaths and walkways
           }
@@ -459,7 +459,67 @@
 
     // hear a MapLibre event once, the first time the app asks for it
     startListening(name) {
+      if (name === 'click') {
+        this.gl.on('click', glEvent => this.handleMapClick(glEvent));
+        return;
+      }
       this.gl.on(name, glEvent => this.fire(name, this.convertEvent(glEvent)));
+    }
+
+    /* businesses: tapping a shop or restaurant on the map */
+
+    // the app gives a function to call with { name, kind, lat, lng } when a business is tapped.
+    // If that function returns false, the tap is treated as a normal map tap instead.
+    onBusinessTap(handler) {
+      this.businessTapHandler = handler;
+      // show a pointing hand over businesses on a computer
+      this.gl.on('mousemove', glEvent => {
+        const business = this.businessAt(glEvent.point);
+        this.gl.getCanvas().style.cursor = business ? 'pointer' : '';
+      });
+    }
+
+    // the business (shop, restaurant, park...) drawn at a screen point, if there is one
+    businessAt(screenPoint) {
+      let features = [];
+      if (USE_MAPBOX) {
+        // Mapbox groups its business icons into a set called "poi"
+        features = this.gl.queryRenderedFeatures(screenPoint, {
+          target: { featuresetId: 'poi', importId: 'basemap' }
+        });
+      } else {
+        features = this.gl.queryRenderedFeatures(screenPoint)
+          .filter(feature => feature.sourceLayer === 'poi');
+      }
+      const feature = features.find(found => found.properties && found.properties.name);
+      if (!feature) {
+        return null;
+      }
+      const info = feature.properties;
+      const [lng, lat] = feature.geometry.type === 'Point' ? feature.geometry.coordinates : [null, null];
+      return {
+        name: info.name,
+        kind: info.class || info.group || info.subclass || '',
+        lat,
+        lng
+      };
+    }
+
+    handleMapClick(glEvent) {
+      if (this.businessTapHandler) {
+        const business = this.businessAt(glEvent.point);
+        if (business) {
+          if (business.lat === null) {
+            business.lat = glEvent.lngLat.lat;
+            business.lng = glEvent.lngLat.lng;
+          }
+          const handled = this.businessTapHandler(business);
+          if (handled !== false) {
+            return; // the business window opened, so this isn't a normal map tap
+          }
+        }
+      }
+      this.fire('click', this.convertEvent(glEvent));
     }
 
     // turn a MapLibre event into the shape the app expects (latlng instead of lngLat)
