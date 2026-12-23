@@ -6651,3 +6651,28 @@ button.set-row:hover {
     animation: none
   }
 }
+
+/* ---------- side bar icons: colored in solid white ----------
+   The icons are drawn as outlines; these rules fill them in white.
+   Lines that sit on top of a filled shape (the fold on the Messages plane, the stripes and
+   play button on Reels) are drawn dark, so they still show, like cut-outs. */
+#btnTrending svg path,
+#btnAlerts svg path,
+#btnDM svg path:last-child,
+#btnReels svg rect {
+  fill: currentColor
+}
+
+#btnDM svg path:first-child,
+#btnReels svg path {
+  stroke: #24272c
+}
+
+#btnReels svg path:last-child {
+  fill: #24272c
+}
+
+/* a filled-in magnifying glass would just be a white ball, so it gets a bolder line instead */
+#btnSearch svg {
+  stroke-width: 3
+}
