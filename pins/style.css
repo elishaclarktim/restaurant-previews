@@ -6367,3 +6367,19 @@ button.set-row:hover {
 .prof .pc-dist {
   margin-top: 6px;
 }
+
+/* ---------- Mapbox's map credit: a small dark (i) button in the corner ----------
+   Mapbox and OpenStreetMap require the credit; tapping the (i) shows it in full. */
+.mapboxgl-ctrl-attrib.mapboxgl-compact {
+  background: rgba(0, 0, 0, .55);
+  color: #a6abb0;
+}
+
+.mapboxgl-ctrl-attrib.mapboxgl-compact a {
+  color: #d0d3d6;
+}
+
+/* the "i" is drawn dark, so flip it to light to show on the dark button */
+.mapboxgl-ctrl-attrib.mapboxgl-compact .mapboxgl-ctrl-attrib-button {
+  filter: invert(1);
+}

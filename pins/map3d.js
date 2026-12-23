@@ -275,7 +275,9 @@
         pitch: TILTED_PITCH,
         maxPitch: 75,
         pixelRatio: startInLightMode ? 1 : Math.min(window.devicePixelRatio || 1, MAX_MAP_SHARPNESS),
-        attributionControl: { compact: true },
+        // the map's credit line (Mapbox and OpenStreetMap require it) as a small (i) button: tap it to read it.
+        // Mapbox only takes true or false here, so for Mapbox the small button is added just below instead.
+        attributionControl: USE_MAPBOX ? false : { compact: true },
 
         // keep the map filled in while zooming, instead of showing black gaps:
         fadeDuration: 0,                              // show new map pieces right away, no fade-in
@@ -300,6 +302,11 @@
           }
         }
       });
+
+      // Mapbox's credit as a small (i) button in the corner (the Mapbox logo must stay; that's their rule)
+      if (USE_MAPBOX) {
+        this.gl.addControl(new mapLibrary.AttributionControl({ compact: true }), 'bottom-right');
+      }
 
       // the app switches mouse wheel zooming off and handles the trackpad itself
       this.scrollWheelZoom = {
