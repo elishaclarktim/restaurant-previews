@@ -5224,7 +5224,7 @@
     <div class="av-edit">
       <div class="av-crop" id="avCrop" tabindex="0" aria-label="Profile photo preview. Drag or use the arrow keys to move it; pinch, or press plus and minus, to zoom.">${hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`}</div>
       <div class="av-ctrls">
-        <span class="av-btns"><label class="btn primary">${hasPhoto(u) ? 'Change photo' : 'Choose photo'}<input type="file" id="avIn" class="vh" accept="image/*"></label>
+        <span class="av-btns"><button type="button" class="btn primary" data-act="photomenu" data-kind="avatar">${hasPhoto(u) ? 'Change photo' : 'Choose photo'}</button>
         <button type="button" class="btn" data-act="avremove" id="avRemove" ${hasPhoto(u) ? '' : 'hidden'}>Remove</button></span>
         <small class="muted" id="avHint">${hasPhoto(u) ? 'Drag the photo to reposition it.' : 'Pick a photo from your camera roll, files or computer.'}</small>
       </div>
@@ -5250,10 +5250,10 @@
   function coverPickerHtml(u) {
     pendingCover = undefined;
     const coverPhoto = u.cover ? ` style="background-image:url('${esc(u.cover)}')"` : '';
-    return `<label class="cover-pick${u.cover ? ' has-photo' : ''}" id="coverPreview"${coverPhoto}>
+    return `<button type="button" class="cover-pick${u.cover ? ' has-photo' : ''}" id="coverPreview"${coverPhoto}
+      data-act="photomenu" data-kind="cover">
       <span class="cover-pick-btn">${CAMERA_ROLL_ICON}<span id="coverPickText">${u.cover ? 'Change cover photo' : 'Add a cover photo'}</span></span>
-      <input type="file" id="coverIn" class="vh" accept="image/*">
-    </label>
+    </button>
     <button type="button" class="link cover-remove" data-act="coverremove" id="coverRemove" ${u.cover ? '' : 'hidden'}>Remove cover photo</button>`;
   }
 
@@ -5269,6 +5269,118 @@
     $('#coverPickText').textContent = photo ? 'Change cover photo' : 'Add a cover photo';
     $('#coverRemove').hidden = !photo;
   }
+
+  /* ---------- photo menu: slides up from the bottom when you change your profile photo or cover photo ----------
+     Shows your current photo, then: Choose from library, Import from Facebook, Take photo, and
+     Remove current photo (in red). At the bottom, a note that profile photos are public. */
+  const photoMenu = document.createElement('div');
+  photoMenu.className = 'photo-menu';
+  photoMenu.hidden = true;
+  photoMenu.innerHTML = `
+    <div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="Change photo">
+      <div class="photo-menu-current"></div>
+      <button type="button" data-photo-choice="library">Choose from library</button>
+      <button type="button" data-photo-choice="facebook">Import from Facebook</button>
+      <button type="button" data-photo-choice="camera">Take photo</button>
+      <button type="button" class="photo-menu-remove" data-photo-choice="remove">Remove current photo</button>
+      <p class="photo-menu-note"></p>
+    </div>
+    <input type="file" class="vh" id="photoMenuLibrary" accept="image/*">
+    <input type="file" class="vh" id="photoMenuCamera" accept="image/*" capture="user">`;
+  document.body.appendChild(photoMenu);
+  let photoMenuKind = 'avatar';  // 'avatar' (profile photo) or 'cover' (cover photo)
+
+  function openPhotoMenu(kind) {
+    photoMenuKind = kind;
+    const isCover = kind === 'cover';
+    // what's there now (including a photo picked but not saved yet)
+    let currentPhoto = '';
+    if (isCover) {
+      currentPhoto = pendingCover !== undefined ? pendingCover : (S.me && S.me.cover) || '';
+    } else if (av.img) {
+      currentPhoto = cropToDataURL();
+    } else if (!av.removed && S.me && hasPhoto(S.me)) {
+      currentPhoto = S.me.photo;
+    }
+    const current = photoMenu.querySelector('.photo-menu-current');
+    current.className = 'photo-menu-current ' + (isCover ? 'is-cover' : 'is-avatar');
+    if (currentPhoto) {
+      current.innerHTML = `<img src="${esc(currentPhoto)}" alt="Your current ${isCover ? 'cover' : 'profile'} photo">`;
+    } else {
+      current.innerHTML = isCover ? '<span>No cover photo yet</span>' : `<span class="av-ph">${SIL}</span>`;
+    }
+    photoMenu.querySelector('.photo-menu-remove').hidden = !currentPhoto;
+    photoMenu.querySelector('.photo-menu-note').textContent = isCover
+      ? 'Your cover photo is public. Anyone can see it, on Pins and anywhere your profile is shared.'
+      : 'Your profile photo is public. Anyone can see it, on Pins and anywhere your profile is shared.';
+    photoMenu.hidden = false;
+    photoMenu.classList.remove('closing');
+  }
+
+  function closePhotoMenu() {
+    if (photoMenu.hidden) {
+      return;
+    }
+    photoMenu.classList.add('closing');
+    setTimeout(() => {
+      photoMenu.hidden = true;
+      photoMenu.classList.remove('closing');
+    }, 220);
+  }
+
+  // a photo picked from the library or the camera goes to the profile photo or the cover
+  function usePickedPhoto(file) {
+    if (photoMenuKind === 'cover') {
+      shrink(file)
+        .then(showPendingCover)
+        .catch(() => toast('Couldn’t open that photo. Try another one.'));
+    } else {
+      readAvatar(file);
+    }
+  }
+
+  photoMenu.addEventListener('click', event => {
+    // tapping the dark space above the menu closes it
+    if (event.target === photoMenu) {
+      closePhotoMenu();
+      return;
+    }
+    const choiceButton = event.target.closest('[data-photo-choice]');
+    if (!choiceButton) {
+      return;
+    }
+    const choice = choiceButton.dataset.photoChoice;
+    if (choice === 'library') {
+      $('#photoMenuLibrary').click();
+    } else if (choice === 'camera') {
+      $('#photoMenuCamera').click();
+    } else if (choice === 'facebook') {
+      toast('Importing from Facebook is coming soon.');
+    } else if (choice === 'remove') {
+      if (photoMenuKind === 'cover') {
+        showPendingCover('');
+      } else {
+        $('#avRemove').click();
+      }
+    }
+    closePhotoMenu();
+  });
+
+  for (const input of photoMenu.querySelectorAll('input[type="file"]')) {
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      input.value = '';
+      if (file) {
+        usePickedPhoto(file);
+      }
+    });
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      closePhotoMenu();
+    }
+  });
 
   const VIEWS = {
     onboard: () => profileForm(true) + (Object.keys(savedAccounts()).length ?
@@ -6387,6 +6499,9 @@
         break;
       case 'coverremove':
         showPendingCover('');
+        break;
+      case 'photomenu':
+        openPhotoMenu(b.dataset.kind);
         break;
       case 'avremove':
         av = {

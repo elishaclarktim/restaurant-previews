@@ -6779,3 +6779,121 @@ button.set-row:hover {
   border-color: var(--white);
   color: #0f1114;
 }
+
+/* ---------- photo menu: slides up from the bottom (see "photo menu" in app.js) ---------- */
+.photo-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 1950;                      /* above every window */
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, .45);
+  animation: fadein .2s ease
+}
+
+.photo-menu-panel {
+  width: min(480px, 100%);
+  max-height: 48vh;                   /* less than half the screen */
+  overflow-y: auto;
+  padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: #17181b;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-bottom: 0;
+  display: grid;
+  gap: 4px;
+  animation: photo-menu-up .28s cubic-bezier(.2, .8, .2, 1)
+}
+
+@keyframes photo-menu-up {
+  from {
+    transform: translateY(100%)
+  }
+}
+
+.photo-menu.closing {
+  opacity: 0;
+  transition: opacity .2s ease
+}
+
+.photo-menu.closing .photo-menu-panel {
+  transform: translateY(100%);
+  transition: transform .2s ease-in
+}
+
+/* your current photo, above the choices */
+.photo-menu-current {
+  justify-self: center;
+  margin-bottom: 8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #2a2c30;
+  color: var(--muted);
+  font-size: 13px
+}
+
+.photo-menu-current.is-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%
+}
+
+.photo-menu-current.is-avatar .av-ph {
+  font-size: 0
+}
+
+.photo-menu-current.is-avatar .av-ph svg {
+  width: 76px;
+  height: 76px
+}
+
+.photo-menu-current.is-cover {
+  width: 100%;
+  height: 84px;
+  border-radius: 14px
+}
+
+.photo-menu-current img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover
+}
+
+.photo-menu-panel>button {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--white);
+  font: 600 16px var(--font);
+  text-align: left;
+  cursor: pointer
+}
+
+.photo-menu-panel>button:hover,
+.photo-menu-panel>button:active {
+  background: rgba(255, 255, 255, .06)
+}
+
+/* "Remove current photo": bold, blood red */
+.photo-menu-panel>.photo-menu-remove {
+  color: #c1121f;
+  font-weight: 800
+}
+
+.photo-menu-note {
+  margin: 8px 14px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4
+}
+
+/* the cover photo box in Edit profile is a button now */
+button.cover-pick {
+  width: 100%;
+  color: inherit;
+  font: inherit
+}
