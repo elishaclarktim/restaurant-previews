@@ -1245,12 +1245,22 @@
       // Only change the map's size settings when they actually change. Each change makes the
       // browser restyle every pin, and this runs on every frame of a zoom.
       setMapStyleValue(el, '--ps', ps.toFixed(2));
-      // the small profile and business cards: full size zoomed in, smaller as you zoom out
-      const CARD_FULL_SIZE_ZOOM = 17;   // at this zoom and closer, cards are full size
-      const CARD_SMALLEST_ZOOM = 12;    // at this zoom and farther out, cards are as small as they get
-      const CARD_SMALLEST_SIZE = 0.72;
-      const zoomShare = (zf - CARD_SMALLEST_ZOOM) / (CARD_FULL_SIZE_ZOOM - CARD_SMALLEST_ZOOM);
-      const cardSize = CARD_SMALLEST_SIZE + (1 - CARD_SMALLEST_SIZE) * Math.max(0, Math.min(1, zoomShare));
+      // the small profile and business cards follow the zoom:
+      // they keep getting smaller the farther out you zoom, they're full size at the zoom where
+      // buildings start to show, and they grow a little more as you zoom in past that
+      const CARD_FULL_SIZE_ZOOM = 16;   // about where buildings start to show
+      const CARD_SMALLEST_ZOOM = 8;     // at this zoom and farther out, cards are as small as they get
+      const CARD_SMALLEST_SIZE = 0.5;
+      const CARD_CLOSEST_ZOOM = 19;     // at this zoom and closer, cards are as big as they get
+      const CARD_BIGGEST_SIZE = 1.15;
+      let cardSize;
+      if (zf <= CARD_FULL_SIZE_ZOOM) {
+        const shareOfWayIn = Math.max(0, (zf - CARD_SMALLEST_ZOOM) / (CARD_FULL_SIZE_ZOOM - CARD_SMALLEST_ZOOM));
+        cardSize = CARD_SMALLEST_SIZE + (1 - CARD_SMALLEST_SIZE) * shareOfWayIn;
+      } else {
+        const shareOfWayIn = Math.min(1, (zf - CARD_FULL_SIZE_ZOOM) / (CARD_CLOSEST_ZOOM - CARD_FULL_SIZE_ZOOM));
+        cardSize = 1 + (CARD_BIGGEST_SIZE - 1) * shareOfWayIn;
+      }
       setMapStyleValue(document.documentElement, '--card-scale', cardSize.toFixed(3));
       setMapStyleValue(el, '--ds', ds.toFixed(2));
       // your own @username is grown back up when the pins are small, so it stays readable
@@ -1825,7 +1835,14 @@
         p => {
           const firstFix = !markers.has('me') || !myGeo;
           setYou([p.coords.latitude, p.coords.longitude]);
-          if (firstFix) drawPins();
+          if (firstFix) {
+            drawPins();
+            // your profile shows "● Live now" as soon as your location comes in
+            if (pop && pop.id === 'me') {
+              renderPop();
+              placePop();
+            }
+          }
         },
         err => {
           toast(geoWhy(err) + ' Your live pin is off for now.');
@@ -1956,13 +1973,22 @@
     <div class="actions pc-act">${actionFor(id)}</div>
     ${S.me ? `<button class="link pc-block" data-act="block" data-id="${esc(id)}">Block</button>` : ''}`;
       return `<div class="pc-head">${storyAv(id, 46)}<div class="pc-id"><b>@${esc(u.handle)}</b>
-      <span class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · <span class="livetag">● Live</span>' : ''}</span></div></div>
+      <span class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · ' + liveTagHtml(id, 'Live') : ''}</span></div></div>
     ${distanceLineHtml(id)}
     ${see ? `<div class="pc-stats"><button class="stat" data-act="stat" data-k="pins" data-id="${esc(id)}"><b>${st.n}</b> pins</button><button class="stat" data-act="stat" data-k="places" data-id="${esc(id)}"><b>${st.places}</b> places</button>${last ? `<span>${ago(last.ts)}</span>` : ''}</div>
       ${last ? `<div class="peek">${mini(last.photos[0])}<div class="peek-tx"><b>📍 ${esc(last.place)}</b>${last.caption ? `<p>${esc(last.caption)}</p>` : ''}</div></div>` : ''}`
     : `<div class="peek lock"><div class="mini none" aria-hidden="true">🔒</div><div class="peek-tx"><b>Private profile</b><p>${lockedText(id)}</p></div></div>`}
     ${me ? '' : `<div class="actions">${actionFor(id)}</div>`}
     <button class="more" data-act="grow">${me ? 'Open my profile' : 'View profile'} <span aria-hidden="true">↗</span></button>`;
+    }
+
+    // the red "● Live" tag. On your own profile you can tap it to turn your live pin off.
+    function liveTagHtml(id, words) {
+      if (id === 'me') {
+        return `<button type="button" class="livetag live-off-btn" data-act="livemenu"
+          aria-label="You're live. Tap to turn off your live pin">● ${words}</button>`;
+      }
+      return `<span class="livetag">● ${words}</span>`;
     }
 
     /* ---------- profile: widened view ---------- */
@@ -1978,7 +2004,7 @@
     <div class="prof">
       <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
       <h2>@${esc(u.handle)}</h2>
-      <div class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · <span class="livetag">● Live now</span>' : ''}</div>
+      <div class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · ' + liveTagHtml(id, 'Live now') : ''}</div>
       ${see ? distanceLineHtml(id) : ''}
       ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
       ${see ? linkChips(u) : ''}
@@ -3997,8 +4023,10 @@
         big: big || !markers.has(id),
         dirty: true,
         // while the map glides over to the pin, the card keeps finding its best spot; after that it stays put
-        settleUntil: performance.now() + POP_SETTLE_MS
+        settleUntil: performance.now() + POP_SETTLE_MS,
+        handSize: 1   // pinching the card makes it bigger or smaller
       };
+      popEl.style.setProperty('--hand-scale', '1');
       drawPins();
       renderPop();
       if (!pop.big && S.me && canSee(id)) showPlaces(id);
@@ -4265,7 +4293,37 @@
       }
     }
     let cardDrag = null;
+
+    /* pinch the small profile card with two fingers (or pinch on a trackpad) to make it bigger or smaller.
+       That size is on top of the zoom-based size, and lasts until the card closes. */
+    const CARD_SMALLEST_HAND_SIZE = 0.7;
+    const CARD_BIGGEST_HAND_SIZE = 1.8;
+    const fingersOnCard = new Map();   // finger id → where it is
+    let cardPinch = null;              // how far apart the fingers were, and the card's size, when the pinch began
+
+    function setCardHandSize(size) {
+      if (!pop) {
+        return;
+      }
+      pop.handSize = Math.min(CARD_BIGGEST_HAND_SIZE, Math.max(CARD_SMALLEST_HAND_SIZE, size));
+      popEl.style.setProperty('--hand-scale', pop.handSize.toFixed(3));
+    }
+
+    function distanceBetweenCardFingers() {
+      const [first, second] = [...fingersOnCard.values()];
+      return Math.hypot(first.x - second.x, first.y - second.y);
+    }
+
     popEl.addEventListener('pointerdown', event => {
+      if (pop && !pop.big) {
+        fingersOnCard.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (fingersOnCard.size === 2) {
+          // second finger down: this is a pinch, not a drag
+          cardDrag = null;
+          cardPinch = { distance: distanceBetweenCardFingers(), size: pop.handSize || 1 };
+          return;
+        }
+      }
       const canDrag = pop && !pop.big && pop.stuckSpot && !event.target.closest('button, a, input, textarea');
       if (!canDrag) {
         return;
@@ -4273,6 +4331,15 @@
       cardDrag = { startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY, moving: false };
     });
     popEl.addEventListener('pointermove', event => {
+      const finger = fingersOnCard.get(event.pointerId);
+      if (finger) {
+        finger.x = event.clientX;
+        finger.y = event.clientY;
+      }
+      if (cardPinch && fingersOnCard.size >= 2) {
+        setCardHandSize(cardPinch.size * distanceBetweenCardFingers() / cardPinch.distance);
+        return;
+      }
       if (!cardDrag || !pop || !pop.stuckSpot) {
         return;
       }
@@ -4300,7 +4367,11 @@
       keepCardOnPin(spot, cardWidth, cardHeight);
       placePop();
     });
-    function endCardDrag() {
+    function endCardDrag(event) {
+      fingersOnCard.delete(event.pointerId);
+      if (fingersOnCard.size < 2) {
+        cardPinch = null;
+      }
       if (cardDrag && cardDrag.moving) {
         // a drag isn't a tap: don't open the profile when the finger lifts
         popEl.addEventListener('click', event => event.stopPropagation(), { capture: true, once: true });
@@ -4311,6 +4382,15 @@
     }
     popEl.addEventListener('pointerup', endCardDrag);
     popEl.addEventListener('pointercancel', endCardDrag);
+    // a trackpad pinch over the card (the browser sends it as a wheel with Ctrl held)
+    popEl.addEventListener('wheel', event => {
+      if (!pop || pop.big || !event.ctrlKey) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setCardHandSize((pop.handSize || 1) * (1 - event.deltaY * 0.01));
+    }, { passive: false });
 
     function placePop(animate) {
       if (!pop || popEl.hidden || closing || (animating && !animate)) return;
@@ -6978,6 +7058,9 @@
       case 'coverremove':
         showPendingCover('');
         break;
+      case 'livemenu':
+        openLiveMenu();
+        break;
       case 'photomenu':
         openPhotoMenu(b.dataset.kind);
         break;
@@ -7010,6 +7093,51 @@
     }
   }
 
+  // turns your live pin on (friends see you move) or off (they see your last pin)
+  function setMyLivePin(turnOn) {
+    S.me.live = turnOn;
+    if (turnOn) {
+      startWatch();
+    } else {
+      stopWatch();
+      if (following === 'me') following = null;
+    }
+    refresh();
+  }
+
+  // tapping "● Live now" on your profile: a small menu slides up to turn it off
+  function openLiveMenu() {
+    const menu = document.createElement('div');
+    menu.className = 'photo-menu';
+    menu.innerHTML = `
+      <div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="Live pin">
+        <p class="live-menu-title"><span class="livetag">●</span> You're live</p>
+        <button type="button" class="photo-menu-remove" data-live-choice="off">Turn off live pin</button>
+        <button type="button" data-live-choice="keep">Keep it on</button>
+        <p class="photo-menu-note">When it's off, friends see your last pin instead of where you are right now.</p>
+      </div>`;
+    document.body.appendChild(menu);
+    const closeMenu = () => {
+      menu.classList.add('closing');
+      setTimeout(() => menu.remove(), 220);
+    };
+    menu.addEventListener('click', event => {
+      if (event.target === menu) {
+        closeMenu();
+        return;
+      }
+      const choice = event.target.closest('[data-live-choice]');
+      if (!choice) {
+        return;
+      }
+      if (choice.dataset.liveChoice === 'off') {
+        setMyLivePin(false);
+        toast('Your live pin is off.');
+      }
+      closeMenu();
+    });
+  }
+
   function onChange(e) {
     if (e.target.id === 'storyFile') {
       addStoryFile(e.target.files[0]);
@@ -7017,13 +7145,7 @@
       return;
     }
     if (e.target.id === 'liveToggle') {
-      S.me.live = e.target.checked;
-      if (S.me.live) startWatch();
-      else {
-        stopWatch();
-        if (following === 'me') following = null;
-      }
-      refresh();
+      setMyLivePin(e.target.checked);
     }
     if (e.target.id === 'photoIn') addPhotos(e.target.files).then(() => {
       e.target.value = '';

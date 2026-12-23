@@ -633,7 +633,8 @@ button {
 /* the small profile and business cards shrink as you zoom out and grow back as you zoom in
    (app.js sets --card-scale). They shrink toward the pin, since they grow from the pointer's side. */
 .pop:not(.big) {
-  scale: var(--card-scale, 1);
+  /* the zoom-based size, times the size you pinched it to (--hand-scale) */
+  scale: calc(var(--card-scale, 1) * var(--hand-scale, 1));
   touch-action: none                  /* a finger on the card drags it instead of moving the map */
 }
 
@@ -7035,4 +7036,21 @@ button.cover-pick {
 
 .notify-ask-buttons button+button {
   border-left: 1px solid rgba(255, 255, 255, .14)
+}
+
+/* on your own profile, "● Live now" is a button: tap it to turn your live pin off */
+.live-off-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px
+}
+
+.live-menu-title {
+  margin: 0 14px 6px;
+  font-weight: 700;
+  font-size: 16px
 }
