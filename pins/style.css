@@ -7348,3 +7348,30 @@ body.map-moving .zbar {
 .pc-dist.tappable:hover {
   text-decoration-color: currentColor
 }
+
+/* ---------- horizon: a plain dot, "+5 friends" and how far the closest one is ---------- */
+.hz-bubble {
+  gap: 7px;
+  padding: 6px 11px 6px 8px
+}
+
+/* the dot: red with a thin white ring and a soft glow, like a pin seen from far away */
+.hz-pin-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: #ff3347;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 8px rgba(255, 51, 71, .7)
+}
+
+.hz-text {
+  color: rgba(255, 255, 255, .85);
+  font-weight: 600
+}
+
+.hz-count {
+  color: #fff;
+  font-weight: 800
+}

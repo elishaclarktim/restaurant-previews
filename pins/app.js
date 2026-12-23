@@ -9189,7 +9189,8 @@
       if (!horizonIsOnScreen) {
         return [];
       }
-      const center = map.getCenter();
+      // distances are measured from you (or from the middle of the map if we don't know where you are)
+      const measureFrom = myPositionNow() || map.getCenter();
       const outOfSight = [];
 
       for (const [id, marker] of markers) {
@@ -9219,7 +9220,7 @@
         x = Math.max(EDGE_MARGIN, Math.min(width - EDGE_MARGIN, x));
         const y = horizonY - 20; // standing on the horizon line
 
-        const distance = map.distance(center, position);
+        const distance = map.distance(measureFrom, position);
         outOfSight.push({ id, x, y, distance });
       }
       return outOfSight;
@@ -9258,22 +9259,16 @@
       return bubble && !bubble.isLeaving ? 1 : 0;
     }
 
-    // the inside of a bubble: a face and "+N"
+    // the inside of a bubble: a plain dot, how many friends are that way (if more than one),
+    // and how far the closest of them is, like "● +5 friends · 12 mi"
     function bubbleHtml(group) {
-      const person = group.face;
-      const user = U(person.id);
-      const photo = picOf(user);
-      let face;
-      if (photo) {
-        face = `<img src="${esc(photo)}" alt="">`;
-      } else if (isFriend(person.id)) {
-        face = SIL;
-      } else {
-        face = '<i class="hz-dot"></i>'; // not friends: private, so no picture
-      }
-      const othersCount = group.people.length - 1;
-      const more = othersCount > 0 ? `<span class="hz-more">+${othersCount}</span>` : '';
-      return `<span class="hz-face" style="--c:${esc(user.color)}">${face}</span>${more}`;
+      const howMany = group.people.length;
+      const distances = group.people.map(person => person.distance);
+      const closestDistance = Math.min(...distances);
+      const everyoneIsAFriend = group.people.every(person => isFriend(person.id));
+      const word = everyoneIsAFriend ? 'friends' : 'people';
+      const countText = howMany > 1 ? `<b class="hz-count">+${howMany} ${word}</b> · ` : '';
+      return `<i class="hz-pin-dot"></i><span class="hz-text">${countText}${readableDistance(closestDistance)}</span>`;
     }
 
     /* Smooth movement.
@@ -9302,7 +9297,12 @@
     }
 
     function placeBubble(bubble) {
-      bubble.style.transform = `translate(${bubble.currentX}px, ${bubble.currentY}px) translate(-50%, -50%)`;
+      // keep the whole bubble on screen, however wide its words make it
+      const SIDE_GAP = 8;
+      const halfWidth = bubble.offsetWidth / 2;
+      const screenWidth = container.clientWidth;
+      const x = Math.max(halfWidth + SIDE_GAP, Math.min(screenWidth - halfWidth - SIDE_GAP, bubble.currentX));
+      bubble.style.transform = `translate(${x}px, ${bubble.currentY}px) translate(-50%, -50%)`;
     }
 
     // fade a bubble out, then take it off the screen
