@@ -2273,7 +2273,11 @@
       if (zoom === undefined) {
         zoom = ZOOM_FOR_OTHER_PLACES;
       }
-      return { name, detail, lat, lng, zoom };
+      // a city, a neighborhood, a street or an address is in town; so is anything with a city in its address.
+      // A country, state or county (its middle is often empty land), or a park out in the country, is not.
+      const townKinds = ['city', 'district', 'locality', 'street', 'house'];
+      const inTown = townKinds.includes(info.type) || Boolean(info.city);
+      return { name, detail, lat, lng, zoom, inTown };
     }
 
     // "restaurant" → "Restaurant", "fast_food" → "Fast food"; plain areas get no label
@@ -2318,17 +2322,61 @@
       }
       const rows = places.map(place => `
         <button class="ex-row" data-act="goplace" data-lat="${place.lat}" data-lng="${place.lng}"
-          data-zoom="${place.zoom}" data-name="${esc(place.name)}">
+          data-zoom="${place.zoom}" data-in-town="${place.inTown}" data-name="${esc(place.name)}">
           <span class="ex-pin">${PLACE_PIN_ICON}</span>
           <span><b>${esc(place.name)}</b><small>${esc(place.detail)}</small></span>
         </button>`);
       box.innerHTML = `<h3 class="ex-h">Places in the world</h3><div class="ex-list">${rows.join('')}</div>`;
     }
 
-    // fly the map to a place you picked, then tilt and turn a little so you see it in 3D
-    let searchedSpotMarker = null;
-    function goToWorldPlace(lat, lng, zoom, name) {
+    // after the flight lands, the map keeps zooming in to this app zoom, where buildings start to show
+    const BUILDINGS_SHOW_ZOOM = 16.5;
+    // how far around a spot to look for the nearest city or town (kilometers)
+    const NEAREST_CITY_SEARCH_KM = [50, 150, 500];
+
+    // finds the closest city (or, if there's none close, town) to a spot; null if nothing is found
+    async function findNearestCity(lat, lng) {
+      for (const radiusKm of NEAREST_CITY_SEARCH_KM) {
+        const address = new URL('https://photon.komoot.io/reverse');
+        address.searchParams.set('lat', lat.toFixed(4));
+        address.searchParams.set('lon', lng.toFixed(4));
+        address.searchParams.set('radius', radiusKm);
+        address.searchParams.set('limit', 1);
+        address.searchParams.set('lang', 'en');
+        address.searchParams.append('osm_tag', 'place:city');
+        address.searchParams.append('osm_tag', 'place:town');
+        try {
+          const response = await fetch(address);
+          const answer = await response.json();
+          const city = answer.features[0];
+          if (city) {
+            const [cityLng, cityLat] = city.geometry.coordinates;
+            return { name: city.properties.name, lat: cityLat, lng: cityLng };
+          }
+        } catch (error) {
+          return null; // no connection: just go to the spot itself
+        }
+      }
+      return null;
+    }
+
+    // a place you picked that isn't in a town (a country, a state, a park, open land)
+    // takes you to the nearest city instead
+    async function goToWorldPlace(lat, lng, zoom, name, inTown) {
       closeExplore(true);
+      if (!inTown) {
+        const city = await findNearestCity(lat, lng);
+        if (city) {
+          flyToWorldPlace(city.lat, city.lng, ZOOM_FOR_PLACE_TYPE.city, `${name} · nearest city: ${city.name}`);
+          return;
+        }
+      }
+      flyToWorldPlace(lat, lng, zoom, name);
+    }
+
+    // fly the map to a place, then zoom in until buildings show, tilting and turning a little so you see it in 3D
+    let searchedSpotMarker = null;
+    function flyToWorldPlace(lat, lng, zoom, name) {
       if (searchedSpotMarker) {
         map.removeLayer(searchedSpotMarker);
       }
@@ -2347,12 +2395,9 @@
       const flightSeconds = Math.min(7, 2.5 + distanceKm / 2500);
       map.flyTo([lat, lng], zoom, { duration: flightSeconds });
       map.once('moveend', () => {
-        const isCloseUp = zoom >= 14;
-        if (!isCloseUp) {
-          return;
-        }
-        // a slow look around once you arrive
+        // once it stops, it keeps going in close enough to see buildings, with a slow look around
         map.moveCamera({
+          zoom: Math.max(zoom, BUILDINGS_SHOW_ZOOM),
           pitch: 60,
           bearing: map.getBearing() + 25,
           duration: 2500
@@ -3602,6 +3647,46 @@
         done();
       });
     }
+
+    /* swipe right to leave: on full-screen posts (your pins, someone's pins, a list), a swipe to the right
+       closes the posts and puts you back where you came from (the profile or list), as long as you're on a
+       post's first photo, on a post with no photos, or you started the swipe at the left edge of the screen.
+       (On a later photo, a swipe right just goes back one photo, like before.) */
+    const SWIPE_BACK_DISTANCE = 70;  // pixels to the right the finger has to travel
+    const LEFT_EDGE_WIDTH = 30;      // a swipe starting this close to the left edge always closes
+    let swipeBack = null;            // where the finger started, while a swipe might be a "swipe back"
+    viewer.addEventListener('touchstart', event => {
+      if (event.touches.length !== 1) {
+        swipeBack = null;
+        return;
+      }
+      const touch = event.touches[0];
+      const photoStrip = event.target.closest('.vp-photos');
+      const onFirstPhoto = !photoStrip || photoStrip.scrollLeft <= 2;
+      const fromLeftEdge = touch.clientX <= LEFT_EDGE_WIDTH;
+      if (!onFirstPhoto && !fromLeftEdge) {
+        swipeBack = null;
+        return;
+      }
+      swipeBack = { x: touch.clientX, y: touch.clientY };
+    }, { passive: true });
+    viewer.addEventListener('touchend', event => {
+      if (!swipeBack) {
+        return;
+      }
+      const touch = event.changedTouches[0];
+      const movedRight = touch.clientX - swipeBack.x;
+      const movedUpOrDown = Math.abs(touch.clientY - swipeBack.y);
+      swipeBack = null;
+      // far enough to the right, and mostly sideways (not a scroll up or down)
+      const isSwipeRight = movedRight > SWIPE_BACK_DISTANCE && movedRight > movedUpOrDown * 1.5;
+      if (isSwipeRight) {
+        closeViewer(true);
+      }
+    }, { passive: true });
+    viewer.addEventListener('touchcancel', () => {
+      swipeBack = null;
+    }, { passive: true });
 
     function slidePhotos(btn, dir) {
       const s = btn.closest('.vp-media').querySelector('.vp-photos');
@@ -5995,7 +6080,8 @@
           Number(b.dataset.lat),
           Number(b.dataset.lng),
           Number(b.dataset.zoom),
-          b.dataset.name
+          b.dataset.name,
+          b.dataset.inTown === 'true'
         );
         break;
       case 'explace': {
