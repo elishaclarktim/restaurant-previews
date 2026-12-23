@@ -2242,23 +2242,18 @@
       ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
       ${see ? linkChips(u) : ''}
       ${see ? `<div class="stats">${statBtn('pins', id, st.n, 'Pins')}${socialStats(id)}</div>` : ''}
-      ${me ? likedPlacesHtml() : ''}
+      ${me && pop && pop.statList ? statListHtml(pop.statList) : ''}
       ${me ? `<label class="switch"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''}>
           <span><b>Live pin</b><small>${u.live ? 'On. Your friends can see your pin move with you.' : 'Off. Turn on to let friends see where you are right now.'}</small></span></label>
         ${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
         <div class="reqs">${S.incoming.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button>
           <button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button></div>`).join('')}
           ${S.outgoing.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button><span class="muted">Requested</span></div>`).join('')}</div>` : ''}
-        <h3>Friends</h3>
-        ${S.friends.length ? `<button class="fstack" data-act="friends" aria-expanded="${!!pop.friends}">
-          <span class="fs-avs">${S.friends.slice(0, 3).map(f => avatar(U(f), 34)).join('')}</span>
-          <span class="fs-tx"><b>${S.friends.length} ${S.friends.length === 1 ? 'friend' : 'friends'}</b><small>${S.friends.slice(0, 2).map(f => esc(first(f))).join(', ')}${S.friends.length > 2 ? ` and ${S.friends.length - 2} more` : ''}</small></span>
-          <svg class="fs-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        ${pop.friends ? `<div class="fs-list">${S.friends.map(f => `<button class="ex-row" data-act="open" data-id="${esc(f)}">${avatar(U(f), 40)}<span><b>@${esc(U(f).handle)}</b><small>${esc(nameOf(U(f)))}${showsLive(f) ? ' · <span class="livetag">● Live</span>' : ''}</small></span></button>`).join('')}</div>` : ''}`
-        : '<p class="muted">No friends yet. Tap a pin on the map to send a request.</p>'}` : ''}
+        ${S.friends.length ? '' : '<p class="muted">No friends yet. Tap a pin on the map to send a request.</p>'}` : ''}
       ${see ? `<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
     </div>
     ${see ? `<div class="grid">${posts.map(postTile).join('') || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
+    ${me ? `<div class="prof liked-under-pins">${likedPlacesHtml()}</div>` : ''}
     ${me ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : (S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : '')}`;
     }
     const lastStat = (st, id) => st.last ?
@@ -2266,11 +2261,34 @@
       '';
     const socialStats = id => {
       const c = socialCounts(id),
-        b = (k, n, label) => id === 'me' ? statBtn(k, id, fmt(n), label) :
+        b = (k, n, label) => id === 'me' ? dropStatBtn(k, fmt(n), label) :
         `<span class="stat"><b>${fmt(n)}</b>${label}</span>`;
       return b('followers', c.followers, c.followers === 1 ? 'Follower' : 'Followers') + b('following', c.following,
         'Following') + b('friends', c.friends, c.friends === 1 ? 'Friend' : 'Friends');
     };
+    // on your own profile, Followers / Following / Friends drop a list down right under them
+    const dropStatBtn = (k, n, label) => {
+      const isOpen = Boolean(pop && pop.statList === k);
+      return `<button class="stat drop-stat${isOpen ? ' open' : ''}" data-act="stat" data-k="${k}" data-id="me"
+        aria-expanded="${isOpen}"><b>${n}</b><span>${label}<svg class="stat-chev" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 9l6 6 6-6"/></svg></span></button>`;
+    };
+    // the dropped-down list: each person's round picture and their name next to it
+    function statListHtml(k) {
+      const peopleFor = {
+        followers: () => followersOf('me'),
+        following: () => followingOf('me'),
+        friends: () => S.friends.filter(f => !isBlocked(f))
+      };
+      const people = (peopleFor[k] ? peopleFor[k]() : []).filter(f => U(f));
+      if (!people.length) {
+        return `<div class="friends-list"><p class="muted">No one here yet.</p></div>`;
+      }
+      return `<div class="friends-list">${people.map((f, index) =>
+        `<button class="friend-row" data-act="open" data-id="${esc(f)}" style="--n:${index}">${avatar(U(f), 36)}<span><b>@${esc(U(f).handle)}</b>${showsLive(f) ? ' <span class="livetag">● Live</span>' : ''}</span></button>`
+      ).join('')}</div>`;
+    }
     const statBtn = (k, id, n, label) =>
       `<button class="stat" data-act="stat" data-k="${k}" data-id="${esc(id)}"><b>${n}</b>${label}</button>`;
     const LINKS = [
@@ -7734,11 +7752,22 @@
       case 'friends':
         if (pop) {
           pop.friends = !pop.friends;
+          const keepScroll = popBody.scrollTop;
           renderPop();
+          popBody.scrollTop = keepScroll;
         }
         break;
       case 'stat': {
         const k = b.dataset.k;
+        const dropsDown = ['followers', 'following', 'friends'].includes(k) && pop && pop.id === 'me';
+        if (dropsDown) {
+          // tap again to fold it back up; tapping another one swaps the list
+          pop.statList = pop.statList === k ? null : k;
+          const keepScroll = popBody.scrollTop;
+          renderPop();
+          popBody.scrollTop = keepScroll;
+          break;
+        }
         if (k === 'pins' || k === 'last') {
           const l = postsOf(id)[0];
           if (l) openViewer(l.id, null);

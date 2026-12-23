@@ -7584,3 +7584,109 @@ body.map-moving .locate-btn {
     transform: translateY(14px) scale(.6)
   }
 }
+
+/* ---------- Friends on your profile: a plain heading that drops down a list ---------- */
+.friends-drop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 18px 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 650 16px/1.2 var(--font);
+  cursor: pointer
+}
+
+.friends-drop small {
+  color: var(--muted);
+  font-weight: 600;
+  margin-left: 4px
+}
+
+.fd-chev {
+  width: 18px;
+  height: 18px;
+  transition: transform .25s cubic-bezier(.2, .8, .2, 1)
+}
+
+/* the arrow flips up while the list is open */
+.friends-drop[aria-expanded="true"] .fd-chev {
+  transform: rotate(180deg)
+}
+
+.friends-list {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 8px;
+  overflow: hidden
+}
+
+/* each friend: just their round picture and their name next to it, no box around it */
+.friend-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* the list drops down one friend after another */
+  animation: friend-drop-in .28s cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--n) * 30ms)
+}
+
+.friend-row .av {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover
+}
+
+.friend-row b {
+  font-weight: 650
+}
+
+.friend-row:hover b {
+  text-decoration: underline
+}
+
+@keyframes friend-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px)
+  }
+}
+
+/* "Places you liked" sits under your pins */
+.liked-under-pins {
+  padding-top: 4px
+}
+
+/* Followers / Following / Friends on your profile: a small arrow shows they drop down */
+.drop-stat span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px
+}
+
+.stat-chev {
+  width: 12px;
+  height: 12px;
+  transition: transform .25s cubic-bezier(.2, .8, .2, 1)
+}
+
+.drop-stat.open .stat-chev {
+  transform: rotate(180deg)
+}
+
+.drop-stat.open b {
+  color: #ff3347
+}
+
+/* the list sits right under the stats row */
+.stats + .friends-list {
+  margin-top: 8px
+}
