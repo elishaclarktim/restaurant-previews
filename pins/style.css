@@ -1207,7 +1207,19 @@ button {
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scrollbar-width: none
+  scrollbar-width: none;
+  /* swiping sideways through photos stays inside the post (it doesn't drag the page) */
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y
+}
+
+/* each swipe stops on the very next photo and snaps there right away;
+   each photo gets its own layer on the graphics chip so sliding stays smooth */
+.vp-photos .ph {
+  scroll-snap-stop: always;
+  transform: translateZ(0);
+  backface-visibility: hidden
 }
 
 .vp-photos::-webkit-scrollbar {
@@ -1229,50 +1241,34 @@ button {
   font-size: 20px
 }
 
-.vp-count {
+/* little dots along the bottom of the photos: one per photo, the one you're on is bright */
+.vp-dots {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 3px 10px;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 5px 8px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, .6);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600
+  background: rgba(0, 0, 0, .28)
 }
 
-.vp-nav {
-  position: absolute;
-  top: 50%;
-  margin-top: -16px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+.vp-dots button {
+  width: 6px;
+  height: 6px;
+  padding: 0;
   border: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 255, 255, .88);
-  color: #0f1114;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
-  opacity: .85;
-  transition: opacity .15s
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .5);
+  transition: background-color .2s, transform .2s;
+  cursor: pointer
 }
 
-.vp-nav:hover {
-  opacity: 1
-}
-
-.vp-nav svg {
-  width: 16px;
-  height: 16px
-}
-
-.vp-nav.prev {
-  left: 10px
-}
-
-.vp-nav.next {
-  right: 10px
+/* the photo you're on */
+.vp-dots button.on {
+  background: #fff;
+  transform: scale(1.25)
 }
 
 .vp-cap {
@@ -6675,4 +6671,107 @@ button.set-row:hover {
 /* a filled-in magnifying glass would just be a white ball, so it gets a bolder line instead */
 #btnSearch svg {
   stroke-width: 3
+}
+
+/* ---------- see-through profiles ----------
+   A widened profile is dark glass: the map shows through behind it, softly blurred.
+   The dimming behind it is lighter too. */
+.pop.big {
+  background: rgba(12, 13, 15, .62)
+}
+
+.scrim {
+  background: rgba(0, 0, 0, .28)
+}
+
+/* the fade at the bottom of the cover blends into the see-through glass instead of solid black */
+.pop.big .cover::after {
+  background: linear-gradient(to bottom, transparent 45%, rgba(12, 13, 15, .55))
+}
+
+/* ---------- cover photos ---------- */
+/* your cover photo fills the top of your profile */
+.cover.has-photo {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat
+}
+
+/* the cover photo in Edit profile: a wide box you tap to pick a photo */
+.cover-pick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 120px;
+  border-radius: 16px;
+  border: 1px dashed #4a5058;
+  background: rgba(255, 255, 255, .04) center / cover no-repeat;
+  cursor: pointer;
+  overflow: hidden
+}
+
+.cover-pick.has-photo {
+  border-style: solid;
+  border-color: rgba(255, 255, 255, .12)
+}
+
+.cover-pick-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px
+}
+
+.cover-pick-btn svg {
+  width: 18px;
+  height: 18px
+}
+
+.cover-remove {
+  justify-self: start;
+  margin-top: -6px;
+  font-size: 13px
+}
+
+/* ---------- "Add photos" when pinning in ----------
+   One big tap area instead of the browser's "Choose Files" button. On a phone, tapping it opens
+   your photos (recents, favorites and albums); on a computer it opens your files. */
+.photo-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px
+}
+
+.photo-pick-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, .08)
+}
+
+.photo-pick-icon svg {
+  width: 24px;
+  height: 24px
+}
+
+.photo-pick b {
+  display: block;
+  font-size: 15px
+}
+
+.photo-pick small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12.5px
 }

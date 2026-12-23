@@ -1949,7 +1949,9 @@
         see = canSee(id),
         st = stats(id),
         posts = postsOf(id);
-      return `<div class="cover" style="--c:${esc(u.color)}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
+      // your own cover photo if you've added one, otherwise a glow in your color
+      const coverPhoto = u.cover ? `;background-image:url('${esc(u.cover)}')` : '';
+      return `<div class="cover${u.cover ? ' has-photo' : ''}" style="--c:${esc(u.color)}${coverPhoto}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
     <div class="prof">
       <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
       <h2>@${esc(u.handle)}</h2>
@@ -3504,9 +3506,7 @@
       return `<article class="vpost" id="vp-${esc(p.id)}">
     <header>${head}</header>
     <div class="vp-media">${n
-      ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? `<span class="vp-count">1 / ${n}</span>
-        <button class="vp-nav prev" data-act="pprev" aria-label="Previous photo">${CHEV('M15 18l-6-6 6-6')}</button>
-        <button class="vp-nav next" data-act="pnext" aria-label="Next photo">${CHEV('M9 18l6-6-6-6')}</button>` : ''}`
+      ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
       : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}</div>
     ${socialBar(p)}
     ${p.caption ? `<p class="vp-cap">${hide ? '' : `<b>${esc(u.handle)}</b> `}${esc(p.caption)}</p>` : ''}
@@ -3514,6 +3514,18 @@
     <p class="vp-date">Pinned ${when}</p>
     ${credits(p.photos)}
   </article>`;
+    }
+
+    // little dots along the bottom of a post's photos: one per photo, the one you're on is bright.
+    // Tapping a dot jumps to that photo (handy with a mouse).
+    function photoDots(count) {
+      let dots = '';
+      for (let index = 0; index < count; index++) {
+        const isFirst = index === 0;
+        dots += `<button class="${isFirst ? 'on' : ''}" data-act="pdot" data-index="${index}"` +
+          ` aria-label="Photo ${index + 1} of ${count}"></button>`;
+      }
+      return `<div class="vp-dots">${dots}</div>`;
     }
 
     function credits(photos) {
@@ -3558,7 +3570,8 @@
       viewing = {
         uid: p.userId,
         pid,
-        mode
+        mode,
+        openedFrom: tile || null  // the photo tile it grew out of, so closing can shrink back into it
       };
       const posts = mode === 'list' ? viewList : mode === 'explore' ? (exList.some(x => x.id === pid) ? exList :
         explorePosts()) : postsOf(p.userId);
@@ -3616,11 +3629,14 @@
 
     function closeViewer(animate) {
       if (!viewing || viewer.dataset.busy === 'closing') return;
+      const viewerWindow = viewer.querySelector('.vw-win');
       const done = () => {
         viewing = null;
         viewer.hidden = true;
         viewer.classList.remove('closing', 'opening');
         viewerBody.innerHTML = '';
+        viewerWindow.style.transform = '';
+        viewerWindow.style.transition = '';
         delete viewer.dataset.busy;
       };
       if (!animate || calm()) return done();
@@ -3634,7 +3650,10 @@
       const scope = viewing.mode === 'explore' ? (exEl.hidden ? null : exBody) : (popEl.hidden ? null : popBody);
       const tile = cur && scope && scope.querySelector(`.tile[data-pid="${CSS.escape(cur.id.slice(3))}"]`);
       viewer.classList.add('closing');
-      if (!src || !tile) return void setTimeout(done, 220);
+      if (!src || !tile) {
+        shrinkViewerAway(viewerWindow, viewing.openedFrom, done);
+        return;
+      }
       tile.scrollIntoView({
         block: 'nearest'
       });
@@ -3668,7 +3687,32 @@
         swipeBack = null;
         return;
       }
-      swipeBack = { x: touch.clientX, y: touch.clientY };
+      swipeBack = { x: touch.clientX, y: touch.clientY, following: false };
+    }, { passive: true });
+    // while the finger swipes right, the posts window slides along with it and shrinks a little
+    viewer.addEventListener('touchmove', event => {
+      if (!swipeBack) {
+        return;
+      }
+      const touch = event.touches[0];
+      const movedRight = touch.clientX - swipeBack.x;
+      const movedUpOrDown = Math.abs(touch.clientY - swipeBack.y);
+      if (!swipeBack.following) {
+        const clearlySideways = movedRight > 12 && movedRight > movedUpOrDown * 1.5;
+        const clearlyScrolling = movedUpOrDown > 12 || movedRight < -12;
+        if (clearlyScrolling) {
+          swipeBack = null;  // scrolling up and down, or swiping to the next photo: leave it alone
+          return;
+        }
+        if (!clearlySideways) {
+          return;
+        }
+        swipeBack.following = true;
+      }
+      const slide = Math.max(0, movedRight);
+      const viewerWindow = viewer.querySelector('.vw-win');
+      viewerWindow.style.transition = 'none';
+      viewerWindow.style.transform = `translateX(${slide}px) scale(${Math.max(0.85, 1 - slide / 1500)})`;
     }, { passive: true });
     viewer.addEventListener('touchend', event => {
       if (!swipeBack) {
@@ -3677,30 +3721,80 @@
       const touch = event.changedTouches[0];
       const movedRight = touch.clientX - swipeBack.x;
       const movedUpOrDown = Math.abs(touch.clientY - swipeBack.y);
+      const wasFollowing = swipeBack.following;
       swipeBack = null;
       // far enough to the right, and mostly sideways (not a scroll up or down)
       const isSwipeRight = movedRight > SWIPE_BACK_DISTANCE && movedRight > movedUpOrDown * 1.5;
       if (isSwipeRight) {
         closeViewer(true);
+      } else if (wasFollowing) {
+        springViewerBack();
       }
     }, { passive: true });
     viewer.addEventListener('touchcancel', () => {
+      if (swipeBack && swipeBack.following) {
+        springViewerBack();
+      }
       swipeBack = null;
     }, { passive: true });
+    // not swiped far enough: the window slides back into place
+    function springViewerBack() {
+      const viewerWindow = viewer.querySelector('.vw-win');
+      viewerWindow.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)';
+      viewerWindow.style.transform = '';
+    }
 
-    function slidePhotos(btn, dir) {
-      const s = btn.closest('.vp-media').querySelector('.vp-photos');
-      s.scrollBy({
-        left: dir * s.clientWidth,
+    // no photo tile to fly back into: the whole window shrinks and glides back toward where it came from
+    // (the tile it was opened from if that's still on screen, otherwise it shrinks down in place)
+    function shrinkViewerAway(viewerWindow, openedFrom, whenDone) {
+      const SHRINK_MS = 320;
+      const windowBox = viewerWindow.getBoundingClientRect();
+      let moveX = 0;
+      let moveY = 0;
+      let scale = 0.6;
+      const fromBox = openedFrom && openedFrom.isConnected ? openedFrom.getBoundingClientRect() : null;
+      if (fromBox && fromBox.width > 0) {
+        moveX = fromBox.left + fromBox.width / 2 - (windowBox.left + windowBox.width / 2);
+        moveY = fromBox.top + fromBox.height / 2 - (windowBox.top + windowBox.height / 2);
+        scale = Math.max(0.1, fromBox.width / windowBox.width);
+      }
+      // carry on from wherever the finger left it
+      const startTransform = viewerWindow.style.transform || 'none';
+      viewerWindow.animate([
+        { transform: startTransform, opacity: 1 },
+        { transform: `translate(${moveX}px, ${moveY}px) scale(${scale})`, opacity: 0 }
+      ], { duration: SHRINK_MS, easing: 'cubic-bezier(.3, .7, .2, 1)', fill: 'forwards' })
+        .onfinish = animation => {
+          whenDone();
+          viewerWindow.getAnimations().forEach(running => running.cancel());
+        };
+    }
+
+    // tapping a dot slides to that photo
+    function slideToPhoto(dot) {
+      const strip = dot.closest('.vp-media').querySelector('.vp-photos');
+      const index = Number(dot.dataset.index);
+      strip.scrollTo({
+        left: index * strip.clientWidth,
         behavior: 'smooth'
       });
     }
-    // keep the "1 / 3" counter in step while swiping through a post's photos
-    viewerBody.addEventListener('scroll', e => {
-      const s = e.target;
-      if (!s.classList || !s.classList.contains('vp-photos')) return;
-      const c = s.parentElement.querySelector('.vp-count');
-      if (c) c.textContent = `${Math.round(s.scrollLeft / s.clientWidth) + 1} / ${s.children.length}`;
+    // keep the bright dot on the photo you're looking at while you swipe (once per screen frame at most)
+    viewerBody.addEventListener('scroll', event => {
+      const strip = event.target;
+      if (!strip.classList || !strip.classList.contains('vp-photos')) {
+        return;
+      }
+      if (strip.dotsUpdateWaiting) {
+        return;
+      }
+      strip.dotsUpdateWaiting = true;
+      requestAnimationFrame(() => {
+        strip.dotsUpdateWaiting = false;
+        const photoIndex = Math.round(strip.scrollLeft / strip.clientWidth);
+        const dots = strip.parentElement.querySelectorAll('.vp-dots button');
+        dots.forEach((dot, index) => dot.classList.toggle('on', index === photoIndex));
+      });
     }, true);
 
     const popEl = $('#pop'),
@@ -5118,6 +5212,7 @@
     <p>Make your pin. Every place you pin in becomes a post on your profile, and only friends you accept can see it.</p>
     <p class="muted">This prototype is filled with sample people in Virginia Beach and Miami so you can try everything.</p>` : '<h2>Edit profile</h2>'}
   <form id="profileForm" class="form">
+    ${isNew ? '' : coverPickerHtml(u)}
     <div class="av-edit">
       <div class="av-crop" id="avCrop" tabindex="0" aria-label="Profile photo preview. Drag or use arrow keys to position it.">${hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`}</div>
       <div class="av-ctrls">
@@ -5135,6 +5230,37 @@
     <fieldset class="links-f"><legend>Links</legend>${LINKS.map(([k, label]) => `<label class="lk"><span>${label}</span><input name="lk_${k}" maxlength="${k === 'website' ? 120 : 40}" value="${esc((u.links || {})[k] || '')}" placeholder="${k === 'website' ? 'https://…' : 'username'}" autocapitalize="off" spellcheck="false"${k === 'website' ? ' inputmode="url"' : ''}></label>`).join('')}</fieldset>`}
     <button class="btn primary big">${isNew ? 'Create my pin' : 'Save'}</button>
   </form>`;
+  }
+
+  // a picture of a stack of photos, for the "Add photos" and cover photo buttons
+  const CAMERA_ROLL_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
+    '<rect x="3" y="5" width="15" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v10"/>' +
+    '<circle cx="8.5" cy="10" r="1.5" fill="currentColor" stroke="none"/><path d="M3 16l4.5-4 4 3.5 2.5-2 4 3.5"/></svg>';
+
+  // the cover photo at the top of Edit profile: tap it to pick a new one from your photos
+  let pendingCover;  // a new cover picked but not saved yet ('' means "remove it"); undefined = no change
+  function coverPickerHtml(u) {
+    pendingCover = undefined;
+    const coverPhoto = u.cover ? ` style="background-image:url('${esc(u.cover)}')"` : '';
+    return `<label class="cover-pick${u.cover ? ' has-photo' : ''}" id="coverPreview"${coverPhoto}>
+      <span class="cover-pick-btn">${CAMERA_ROLL_ICON}<span id="coverPickText">${u.cover ? 'Change cover photo' : 'Add a cover photo'}</span></span>
+      <input type="file" id="coverIn" class="vh" accept="image/*">
+    </label>
+    <button type="button" class="link cover-remove" data-act="coverremove" id="coverRemove" ${u.cover ? '' : 'hidden'}>Remove cover photo</button>`;
+  }
+
+  // shows a picked (or removed) cover in Edit profile; it's saved when you tap Save
+  function showPendingCover(photo) {
+    pendingCover = photo;
+    const preview = $('#coverPreview');
+    if (!preview) {
+      return;
+    }
+    preview.style.backgroundImage = photo ? `url('${photo}')` : '';
+    preview.classList.toggle('has-photo', Boolean(photo));
+    $('#coverPickText').textContent = photo ? 'Change cover photo' : 'Add a cover photo';
+    $('#coverRemove').hidden = !photo;
   }
 
   const VIEWS = {
@@ -5160,7 +5286,11 @@
         <label>Where are you?<input name="place" id="placeIn" list="placeList" required maxlength="60" placeholder="Restaurant, bar, beach…" autocomplete="off"></label>
         <datalist id="placeList">${places().map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>
         <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
-        <label class="file">Add photos (up to 4)<input type="file" id="photoIn" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>
+        <label class="file photo-pick">
+          <span class="photo-pick-icon" aria-hidden="true">${CAMERA_ROLL_ICON}</span>
+          <span><b>Add photos</b><small>Tap to pick from your recent photos, favorites or albums (up to 4)</small></span>
+          <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
+        </label>
         <div class="photos" id="draftPhotos"></div>
         <button class="btn primary big">Pin me in here</button>
       </form>`;
@@ -6091,11 +6221,8 @@
         openSheet('place', b.dataset.key);
         break;
       }
-      case 'pprev':
-        slidePhotos(b, -1);
-        break;
-      case 'pnext':
-        slidePhotos(b, 1);
+      case 'pdot':
+        slideToPhoto(b);
         break;
       case 'place': {
         const c = places().find(x => x.key === b.dataset.key);
@@ -6251,6 +6378,9 @@
         pinScale();
         refresh();
         break;
+      case 'coverremove':
+        showPendingCover('');
+        break;
       case 'avremove':
         av = {
           img: null,
@@ -6311,6 +6441,13 @@
       const f = e.target.files[0];
       e.target.value = '';
       readAvatar(f);
+    }
+    if (e.target.id === 'coverIn' && e.target.files[0]) {
+      const coverFile = e.target.files[0];
+      e.target.value = '';
+      shrink(coverFile)
+        .then(showPendingCover)
+        .catch(() => toast('Couldn’t open that photo. Try another one.'));
     }
   }); body.addEventListener('pointerdown', e => {
     const c = e.target.closest('#avCrop');
@@ -6386,6 +6523,12 @@
       }
       if (av.removed && !av.img) delete S.me.photo;
       else if (av.img && av.changed) S.me.photo = cropToDataURL();
+      // the cover photo: a new one, or removed
+      if (pendingCover === '') {
+        delete S.me.cover;
+      } else if (pendingCover) {
+        S.me.cover = pendingCover;
+      }
       if (isNew) return landNewAccount(e.target);
       hideSheet();
       refresh();
