@@ -8183,57 +8183,6 @@
     });
   }
 
-  /* While you scroll inside a side bar window, the other side bar buttons slide into that window's
-     button and the bar shrinks around it, so you can see more. A second after you stop, they come back. */
-  (() => {
-    const dock = $('.dock');
-    const COME_BACK_AFTER_MS = 1200;
-    let comeBackTimer = null;
-
-    // which button the scrolling window belongs to
-    function buttonForScrolling(scroller) {
-      if (scroller === exBody) return $(EX_BTN[exMode] || '#btnSearch');
-      if (scroller === rwGrid) return $('#btnReels');
-      if (scroller === popBody && pop && pop.id === 'me' && pop.big) return $('#btnMe');
-      return null;
-    }
-
-    function collapseInto(button) {
-      const dockBox = dock.getBoundingClientRect();
-      const buttonBox = button.getBoundingClientRect();
-      const buttonMiddle = buttonBox.top + buttonBox.height / 2;
-      for (const other of dock.querySelectorAll('.dk')) {
-        const otherBox = other.getBoundingClientRect();
-        const otherMiddle = otherBox.top + otherBox.height / 2;
-        other.style.setProperty('--tuck-y', `${buttonMiddle - otherMiddle}px`);
-        other.classList.toggle('stays', other === button);
-      }
-      // the glass bar shrinks to fit around just that one button
-      const GLASS_AROUND = 6;
-      const cutTop = Math.max(0, buttonBox.top - dockBox.top - GLASS_AROUND);
-      const cutBottom = Math.max(0, dockBox.bottom - buttonBox.bottom - GLASS_AROUND);
-      dock.style.setProperty('--cut-top', `${cutTop}px`);
-      dock.style.setProperty('--cut-bottom', `${cutBottom}px`);
-      dock.classList.add('collapsed');
-    }
-
-    function comeBack() {
-      dock.classList.remove('collapsed');
-    }
-
-    function windowScrolled(event) {
-      const button = buttonForScrolling(event.currentTarget);
-      if (!button) return;
-      if (!dock.classList.contains('collapsed')) collapseInto(button);
-      clearTimeout(comeBackTimer);
-      comeBackTimer = setTimeout(comeBack, COME_BACK_AFTER_MS);
-    }
-
-    for (const scroller of [exBody, rwGrid, popBody]) {
-      scroller.addEventListener('scroll', windowScrolled, { passive: true });
-    }
-  })();
-
   // every side bar window swipes away like Reels: drag it any way but up or down and it follows your
   // finger; let go far enough and it tucks back into its button
   function tuckInto(el, btn, dx, dy, done, backdrop) {
