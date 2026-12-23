@@ -7154,3 +7154,110 @@ button.cover-pick {
   width: 26px;
   height: 26px
 }
+
+/* ---------- Pin in button: in the middle of the bottom of the screen ---------- */
+.pin-it {
+  right: auto;
+  left: 50%;
+  translate: -50% 0
+}
+
+/* on computers the zoom bar moves over to the bottom right, out of the pin button's way */
+@media (min-width:640px) {
+  .zbar {
+    left: auto;
+    right: calc(52px + env(safe-area-inset-right));  /* leaves room for the map credit (i) in the corner */
+    transform: none
+  }
+}
+
+/* ---------- posts: time under the photo, ⋯ menu in the top right ---------- */
+.vp-when {
+  display: block;
+  margin: 10px 16px 0;
+  color: var(--muted);
+  font-size: 12.5px
+}
+
+.vpost header .vp-menu {
+  margin-left: auto;
+  background: transparent
+}
+
+.vp-menu svg {
+  width: 20px;
+  height: 20px
+}
+
+/* on phones, the photo strip is moved by app.js so the smallest swipe changes photos */
+@media (pointer:coarse) {
+  .vp-photos {
+    scroll-snap-type: none;
+    touch-action: pan-y
+  }
+}
+
+/* ---------- comments slide all the way up from the bottom of the screen ---------- */
+@keyframes slide-up-from-bottom {
+  from {
+    transform: translateY(100%)
+  }
+}
+
+@keyframes slide-down-to-bottom {
+  to {
+    transform: translateY(100%)
+  }
+}
+
+.cmts.cm-in .cm-win {
+  animation: slide-up-from-bottom .32s cubic-bezier(.2, .8, .2, 1)
+}
+
+.cmts.cm-out .cm-win {
+  animation: slide-down-to-bottom .2s ease-in forwards
+}
+
+/* ---------- who liked a post ---------- */
+.likes-list {
+  display: grid;
+  gap: 2px
+}
+
+.photo-menu-panel .likes-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  font-weight: 500
+}
+
+.likes-row b {
+  display: block;
+  font-size: 15px
+}
+
+.likes-row small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400
+}
+
+/* the like button can be held down: no text selection popping up */
+.sb-like {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none
+}
+
+/* Edit post */
+.edit-post h3 {
+  margin: 0 0 4px;
+  font-size: 17px
+}
+
+/* the side bar stays on top of small profile and business cards when the map carries them under it
+   (a widened profile still sits above the side bar's dimmed backdrop, as before) */
+.pop:not(.big) {
+  z-index: 1100
+}

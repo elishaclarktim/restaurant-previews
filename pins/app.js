@@ -3510,10 +3510,198 @@
       return `<div class="soc ${cls}" data-pid="${esc(p.id)}">
     <button class="sb-like${liked ? ' on' : ''}" data-act="like" data-pid="${esc(p.id)}" aria-pressed="${liked}" aria-label="Like">${IC.heart}<span>${fmt(likeCount(p))}</span></button>
     <button data-act="cmts" data-pid="${esc(p.id)}" aria-label="Comments">${IC.cmt}<span>${fmt(commentsOf(p).length)}</span></button>
-    <button data-act="share" data-pid="${esc(p.id)}" aria-label="Share">${IC.share}<span>${fmt(shareCount(p))}</span></button>
-    ${p.userId === 'me' && !cls ? `<button class="sb-arch" data-act="archive" data-pid="${esc(p.id)}" aria-label="Archive this post">${IC.archive}<span>Archive</span></button>` : ''}</div>`;
+    <button data-act="share" data-pid="${esc(p.id)}" aria-label="Share">${IC.share}<span>${fmt(shareCount(p))}</span></button></div>`;
     }
     const postById = pid => S.posts.find(x => x.id === pid);
+
+    /* ---------- menus that slide up from the bottom ----------
+       Used for a post's ⋯ menu and the list of who liked a post. */
+    function openSlideUpMenu(innerHtml, label) {
+      const menu = document.createElement('div');
+      menu.className = 'photo-menu';
+      menu.innerHTML = `<div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="${esc(label)}">${innerHtml}</div>`;
+      document.body.appendChild(menu);
+      const close = () => {
+        menu.classList.add('closing');
+        setTimeout(() => menu.remove(), 220);
+      };
+      // tapping the dark space above it closes it
+      menu.addEventListener('click', event => {
+        if (event.target === menu) {
+          close();
+        }
+      });
+      return { menu, close };
+    }
+
+    // a post's ⋯ menu: what you can do with it
+    function openPostMenu(pid) {
+      const p = postById(pid);
+      if (!p) return;
+      const mine = p.userId === 'me';
+      const choices = mine ? [
+        ['edit', 'Edit post'],
+        ['share', 'Share'],
+        ['copylink', 'Copy link'],
+        ['map', 'Show on map'],
+        ['archive', 'Archive'],
+        ['delete', 'Delete post', true]
+      ] : [
+        ['share', 'Share'],
+        ['copylink', 'Copy link'],
+        ['map', 'Show on map'],
+        ['report', 'Report post', true]
+      ];
+      const buttons = choices.map(([key, label, red]) =>
+        `<button type="button" class="${red ? 'photo-menu-remove' : ''}" data-post-choice="${key}">${label}</button>`).join('');
+      const { menu, close } = openSlideUpMenu(buttons, 'Post options');
+      menu.addEventListener('click', async event => {
+        const choice = event.target.closest('[data-post-choice]');
+        if (!choice) return;
+        close();
+        const key = choice.dataset.postChoice;
+        if (key === 'edit') {
+          openEditPost(pid);
+        } else if (key === 'share') {
+          sharePost(pid);
+        } else if (key === 'copylink') {
+          try {
+            await navigator.clipboard.writeText(`${baseUrl()}#p-${p.id}`);
+            toast('Link copied');
+          } catch (error) {
+            toast('Couldn’t copy the link on this device.');
+          }
+        } else if (key === 'map') {
+          closeViewer();
+          closePop();
+          glideTo([p.lat, p.lng]);
+        } else if (key === 'archive') {
+          p.archived = true;
+          save();
+          closeViewer();
+          refresh();
+          toast('Archived. Find it in Settings and activity › Archive.');
+        } else if (key === 'delete') {
+          if (!confirm('Delete this post? This can’t be undone.')) return;
+          S.posts = S.posts.filter(post => post.id !== pid);
+          save();
+          closeViewer();
+          refresh();
+          toast('Post deleted');
+        } else if (key === 'report') {
+          toast('Thanks. We’ll take a look at this post.');
+        }
+      });
+    }
+
+    // Edit post: change where it was and the caption
+    function openEditPost(pid) {
+      const p = postById(pid);
+      if (!p) return;
+      const { menu, close } = openSlideUpMenu(`
+        <form class="form edit-post">
+          <h3>Edit post</h3>
+          <label>Where<input name="place" required maxlength="60" value="${esc(p.place)}"></label>
+          <label>Caption<textarea name="caption" maxlength="300" rows="3">${esc(p.caption || '')}</textarea></label>
+          <div class="cover-crop-buttons">
+            <button type="button" class="btn" data-edit-cancel>Cancel</button>
+            <button class="btn primary">Save</button>
+          </div>
+        </form>`, 'Edit post');
+      const form = menu.querySelector('form');
+      menu.querySelector('[data-edit-cancel]').addEventListener('click', close);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const place = form.place.value.trim();
+        if (!place) return;
+        p.place = place;
+        p.caption = form.caption.value.trim();
+        save();
+        refresh();
+        // show the change in the post that's open
+        const openPost = document.getElementById('vp-' + p.id);
+        if (openPost) openPost.outerHTML = bigPost(p);
+        close();
+        toast('Post updated');
+      });
+    }
+
+    // who liked a post. FOR NOW the names are sample people (the count is made up too);
+    // once Pins has a server, these would be the real people who tapped like.
+    function likersOf(p) {
+      const total = likeCount(p);
+      const people = S.users
+        .filter(u => u.id !== p.userId && !isBlocked(u.id))
+        .sort((a, b) => hsh(p.id + a.id) - hsh(p.id + b.id));
+      const iLiked = Boolean(S.likes[p.id]);
+      const others = people.slice(0, Math.max(0, total - (iLiked ? 1 : 0)));
+      const shown = iLiked && S.me ? [S.me, ...others] : others;
+      return { shown, total };
+    }
+
+    // hold the ♥ button: a list of who liked it slides up
+    function openLikesList(pid) {
+      const p = postById(pid);
+      if (!p) return;
+      const { shown, total } = likersOf(p);
+      const rows = shown.map(u => `
+        <button type="button" class="likes-row" data-liker="${esc(u.id || 'me')}">
+          ${avatar(u, 40)}<span><b>@${esc(u.handle)}</b><small>${esc(nameOf(u))}</small></span>
+        </button>`).join('');
+      const more = total > shown.length ? `<p class="photo-menu-note">and ${fmt(total - shown.length)} others</p>` : '';
+      const { menu, close } = openSlideUpMenu(`
+        <p class="live-menu-title">♥ ${fmt(total)} ${total === 1 ? 'like' : 'likes'}</p>
+        <div class="likes-list">${rows || '<p class="photo-menu-note">No likes yet.</p>'}</div>${more}`, 'Likes');
+      // tap someone to see their profile
+      menu.addEventListener('click', event => {
+        const row = event.target.closest('[data-liker]');
+        if (!row) return;
+        close();
+        closeViewer();
+        openPop(row.dataset.liker, true);
+      });
+    }
+
+    // holding the ♥ button (instead of tapping it) opens the likes list
+    const HOLD_FOR_LIKES_MS = 450;
+    let likeHold = null;
+    document.addEventListener('pointerdown', event => {
+      const likeButton = event.target.closest('.sb-like');
+      if (!likeButton) return;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      likeHold = {
+        startX,
+        startY,
+        opened: false,
+        timer: setTimeout(() => {
+          likeHold.opened = true;
+          if (navigator.vibrate) navigator.vibrate(10);
+          openLikesList(likeButton.dataset.pid);
+        }, HOLD_FOR_LIKES_MS)
+      };
+    });
+    document.addEventListener('pointermove', event => {
+      if (likeHold && Math.hypot(event.clientX - likeHold.startX, event.clientY - likeHold.startY) > 10) {
+        clearTimeout(likeHold.timer);  // moved: it's a scroll, not a hold
+      }
+    });
+    document.addEventListener('pointerup', () => {
+      if (!likeHold) return;
+      clearTimeout(likeHold.timer);
+      if (likeHold.opened) {
+        // the hold opened the list: don't also like the post when the finger lifts
+        document.addEventListener('click', event => {
+          event.stopPropagation();
+          event.preventDefault();
+        }, { capture: true, once: true });
+      }
+      likeHold = null;
+    });
+    // no "copy / look up" menu when holding the like button on a phone
+    document.addEventListener('contextmenu', event => {
+      if (event.target.closest('.sb-like')) event.preventDefault();
+    });
 
     function updateSocial(pid) {
       const p = postById(pid);
@@ -3669,14 +3857,15 @@
       });
       const head = hide ?
         `<span class="vp-who">${avatar(null, 36)}</span><span class="vp-id"><span class="vp-name anon">Private account</span>
-      <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span><time>${when === 'this week' ? 'This week' : 'Earlier'}</time>` :
+      <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span>${postMenuButton(p)}` :
         `<button class="vp-who" data-act="vback" aria-label="Back to ${esc(nameOf(u))}'s profile">${avatar(u, 36)}</button><span class="vp-id"><button class="vp-name" data-act="vback">${esc(nameOf(u))}</button>
-      <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span><time>${ago(p.ts)}</time>`;
+      <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span>${postMenuButton(p)}`;
       return `<article class="vpost" id="vp-${esc(p.id)}">
     <header>${head}</header>
     <div class="vp-media">${n
       ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
       : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}</div>
+    <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : ago(p.ts)}</time>
     ${socialBar(p)}
     ${p.caption ? `<p class="vp-cap">${hide ? '' : `<b>${esc(u.handle)}</b> `}${esc(p.caption)}</p>` : ''}
     ${commentsOf(p).length ? `<button class="vp-more" data-act="cmts" data-pid="${esc(p.id)}">View all ${commentsOf(p).length} comments</button>` : ''}
@@ -3695,6 +3884,13 @@
           ` aria-label="Photo ${index + 1} of ${count}"></button>`;
       }
       return `<div class="vp-dots">${dots}</div>`;
+    }
+
+    // the ⋯ button in a post's top right corner (see openPostMenu)
+    function postMenuButton(p) {
+      return `<button class="ic vp-menu" data-act="postmenu" data-pid="${esc(p.id)}" aria-label="More options for this post">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+      </button>`;
     }
 
     function credits(photos) {
@@ -3938,6 +4134,51 @@
           viewerWindow.getAnimations().forEach(running => running.cancel());
         };
     }
+
+    /* swiping through a post's photos: the photos follow your finger, and the smallest swipe
+       (more than a few pixels) goes to the next or previous photo. No more getting stuck on the same one. */
+    const PHOTO_SWIPE_MIN = 12;   // pixels sideways that count as a swipe to the next photo
+    let photoSwipe = null;
+    viewerBody.addEventListener('touchstart', event => {
+      const strip = event.target.closest('.vp-photos');
+      if (!strip || event.touches.length !== 1 || strip.children.length < 2) {
+        photoSwipe = null;
+        return;
+      }
+      const touch = event.touches[0];
+      const index = Math.round(strip.scrollLeft / strip.clientWidth);
+      photoSwipe = { strip, startX: touch.clientX, startY: touch.clientY, index, sideways: null, movedX: 0 };
+    }, { passive: true });
+    viewerBody.addEventListener('touchmove', event => {
+      if (!photoSwipe) return;
+      const touch = event.touches[0];
+      const movedX = touch.clientX - photoSwipe.startX;
+      const movedY = touch.clientY - photoSwipe.startY;
+      if (photoSwipe.sideways === null && Math.hypot(movedX, movedY) > 6) {
+        photoSwipe.sideways = Math.abs(movedX) > Math.abs(movedY);
+      }
+      if (!photoSwipe.sideways) return;
+      const { strip, index } = photoSwipe;
+      const lastIndex = strip.children.length - 1;
+      // on the first photo, a swipe right is for closing the posts (see "swipe right to leave")
+      if (index === 0 && movedX > 0) return;
+      if (index === lastIndex && movedX < 0) return;
+      photoSwipe.movedX = movedX;
+      strip.scrollLeft = index * strip.clientWidth - movedX;  // follow the finger
+    }, { passive: true });
+    viewerBody.addEventListener('touchend', () => {
+      if (!photoSwipe || !photoSwipe.sideways) {
+        photoSwipe = null;
+        return;
+      }
+      const { strip, index, movedX } = photoSwipe;
+      photoSwipe = null;
+      let goTo = index;
+      if (movedX <= -PHOTO_SWIPE_MIN) goTo = index + 1;
+      if (movedX >= PHOTO_SWIPE_MIN) goTo = index - 1;
+      goTo = Math.max(0, Math.min(strip.children.length - 1, goTo));
+      strip.scrollTo({ left: goTo * strip.clientWidth, behavior: 'smooth' });
+    }, { passive: true });
 
     // tapping a dot slides to that photo
     function slideToPhoto(dot) {
@@ -4240,7 +4481,10 @@
         h,
         side,
         ax: clamp(hx - x, 24, w - 24),
-        ay: clamp(hy - y, 24, h - 24)
+        ay: clamp(hy - y, 24, h - 24),
+        // where the pin is, measured from the card's corner (the card grows and shrinks toward this point)
+        pinX: hx - x,
+        pinY: hy - y
       };
     }
 
@@ -4425,6 +4669,12 @@
       if (b.side) {
         s.setProperty('--ax', b.ax + 'px');
         s.setProperty('--ay', b.ay + 'px');
+      }
+      // A small card shrinks and grows (with the zoom, or a pinch) toward the pin itself, so it stays
+      // attached and never jumps, even when its pointer switches sides near the edge of the screen.
+      if (!pop.big && b.pinX !== undefined) {
+        s.transformOrigin = `${b.pinX}px ${b.pinY}px`;
+      } else if (b.side) {
         s.transformOrigin = {
           right: `0 ${b.ay}px`,
           left: `100% ${b.ay}px`,
@@ -6291,7 +6541,8 @@
       popSlam(m.left + pt.x, m.top + pt.y, 90, open);
     };
     // travel over to your area at a normal pace, then zoom in quickly, then drop the pin
-    const Z_IN = 18,
+    const NEARBY_FOR_PIN_IN_METERS = 3000;  // closer than this: no zooming out to get there
+    const Z_IN = Math.max(18, map.getZoom()),
       zArea = Math.min(map.getZoom(), 14),
       d = map.distance(map.getCenter(), start);
     const zoomIn = () => {
@@ -6308,7 +6559,7 @@
         animate: false
       });
       open();
-    } else if (d < 30) zoomIn(); // already there: just zoom in
+    } else if (d < NEARBY_FOR_PIN_IN_METERS) zoomIn(); // nearby: just glide over and zoom in, no zooming out first
     else {
       map.once('moveend', () => setTimeout(zoomIn, 350)); // arrive, pause briefly, then zoom in
       map.flyTo(start, zArea, {
@@ -6331,23 +6582,16 @@
     pin.innerHTML = LOGO_SVG;
     pin.style.cssText = `left:${x - 13}px;top:${y - 43}px`;
     document.body.append(pin);
-    const up = lift + 46,
-      T = 900,
-      hit = 0.62;
+    // the pin falls out of the sky: it starts above the top of the screen and drops straight down
+    // onto your spot, speeding up as it falls, then squashes, bounces once and settles
+    const aboveTheScreen = -(y + 80);
+    const T = 1000,
+      hit = 0.55;
     const a = pin.animate([{
-        transform: `translateY(${-lift}px) scale(.5)`,
-        opacity: 0
-      }, {
-        transform: `translateY(${-up}px) scale(1.32)`,
+        transform: `translateY(${aboveTheScreen}px) scale(.9,1.15)`,
         opacity: 1,
-        offset: .26,
-        easing: 'cubic-bezier(.3,0,.4,1)'
-      }, {
-        transform: `translateY(${-up + 8}px) scale(1.2)`,
-        opacity: 1,
-        offset: .4,
-        easing: 'cubic-bezier(.75,0,1,.6)'
-      }, // wind-up
+        easing: 'cubic-bezier(.5,0,1,.6)'   // falling: slow at first, faster and faster
+      },
       {
         transform: 'translateY(0) scale(.88,1.22)',
         opacity: 1,
@@ -7117,6 +7361,9 @@
         break;
       case 'cmts':
         openComments(b.dataset.pid);
+        break;
+      case 'postmenu':
+        openPostMenu(b.dataset.pid);
         break;
       case 'share':
         sharePost(b.dataset.pid);
@@ -7911,13 +8158,8 @@
       card.dataset.side = side;
       card.style.setProperty('--ax', pointerX + 'px');
       card.style.setProperty('--ay', pointerY + 'px');
-      const growFrom = {
-        right: `0 ${pointerY}px`,
-        left: `100% ${pointerY}px`,
-        above: `${pointerX}px 100%`,
-        below: `${pointerX}px 0`
-      };
-      card.style.transformOrigin = growFrom[side];
+      // it shrinks and grows toward the dot itself, so it never jumps
+      card.style.transformOrigin = `${dot.x - left}px ${dot.y - top}px`;
     }
 
     /* ----- logo ----- */
