@@ -627,7 +627,12 @@ button {
 }
 
 .pop.anim {
-  transition: left .38s var(--ease), top .38s var(--ease), width .38s var(--ease), height .38s var(--ease), border-radius .38s var(--ease), opacity .15s
+  transition: translate .38s var(--ease), width .38s var(--ease), height .38s var(--ease), border-radius .38s var(--ease), opacity .15s
+}
+
+/* a small card follows its pin around as the map moves: keep it on its own layer so it glides smoothly */
+.pop:not(.big) {
+  will-change: translate
 }
 
 .pop.in {
@@ -6963,4 +6968,64 @@ button.cover-pick {
 
 .cover-crop-buttons .btn {
   min-width: 110px
+}
+
+/* ---------- "Pins would like to send you notifications" (see "phone notifications" in app.js) ----------
+   Looks like the phone's own question box. */
+.notify-ask {
+  position: fixed;
+  inset: 0;
+  z-index: 1970;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, .4);
+  animation: fadein .2s ease
+}
+
+.notify-ask-box {
+  width: min(280px, 100%);
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(40, 41, 45, .96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  text-align: center;
+  animation: popin .25s var(--ease)
+}
+
+.notify-ask-text {
+  padding: 18px 16px 16px
+}
+
+.notify-ask-text b {
+  display: block;
+  font-size: 16px;
+  line-height: 1.3
+}
+
+.notify-ask-text p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #c9ccd1
+}
+
+.notify-ask-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid rgba(255, 255, 255, .14)
+}
+
+.notify-ask-buttons button {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #0a84ff;
+  font: 500 16px var(--font);
+  cursor: pointer
+}
+
+.notify-ask-buttons button+button {
+  border-left: 1px solid rgba(255, 255, 255, .14)
 }

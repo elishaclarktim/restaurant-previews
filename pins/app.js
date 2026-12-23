@@ -1224,12 +1224,16 @@
       const z = Math.round(map.getZoom()),
         el = map.getContainer();
       const [hs, nl] = z < 10 ? [0, 0] : z >= 17 ? [13, 24] : PIN_SIZES[z];
-      // pins stay about the same size at every zoom: a little bigger as you zoom out (so you can still
-      // see them), a little smaller as you zoom in (follows the zoom frame by frame, even mid-pinch)
-      const PIN_SIZE_AT_ZOOM_14 = 1;
-      const PIN_SIZE_CHANGE_PER_ZOOM = 0.03;
-      const zf = map.getZoom(),
-        ps = Math.max(0.85, Math.min(1.12, PIN_SIZE_AT_ZOOM_14 - (zf - 14) * PIN_SIZE_CHANGE_PER_ZOOM));
+      // pins get a little smaller as you zoom in, and a little bigger as you zoom out, but only until
+      // the zoom where the business dots disappear: from there out, they stay that size
+      // (follows the zoom frame by frame, even mid-pinch)
+      const PIN_STOPS_GROWING_ZOOM = 15;  // the app zoom where business dots go away (see map3d.js)
+      const BIGGEST_PIN_SIZE = 1;
+      const SMALLEST_PIN_SIZE = 0.85;
+      const PIN_SIZE_CHANGE_PER_ZOOM = 0.04;
+      const zf = map.getZoom();
+      const zoomedInPastStop = Math.max(0, zf - PIN_STOPS_GROWING_ZOOM);
+      const ps = Math.max(SMALLEST_PIN_SIZE, BIGGEST_PIN_SIZE - zoomedInPastStop * PIN_SIZE_CHANGE_PER_ZOOM);
       const fdots = zf < FRIEND_DOT_ZOOM,
         ds = Math.max(0.4, Math.min(1, 0.4 + (zf - 3) * 0.075)); // dots: smaller the further out, never gone
       pinGeo = {
@@ -3062,6 +3066,126 @@
       b.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
     }
     setInterval(notifBadge, 60000); // new likes and followers trickle in
+
+    /* ---------- phone notifications ----------
+       When you open the app, Pins asks (once) if it can send you notifications, the way most apps do.
+       If you allow it, sample notifications show up now and then, like "@nia.diaz liked your post",
+       even while the app is in the background.
+       FOR NOW these are made up, and they only come while the app is still running (open, or just
+       switched away from). Notifications when the app is fully closed would need a push server (not set up yet). */
+    const NOTIFICATION_ASK_DELAY_MS = 4000;      // wait a moment after the app opens before asking
+    const FIRST_SAMPLE_NOTIFICATION_MS = 8000;   // the first sample comes soon after you allow them
+    const SHORTEST_GAP_MS = 90 * 1000;           // then one every 1.5 to 3 minutes
+    const LONGEST_GAP_MS = 180 * 1000;
+    const SAMPLE_COMMENTS = ['🔥🔥', 'Where is this?!', 'Take me with you next time', 'This place is so good', '😍'];
+    let sampleNotificationTimer = 0;
+
+    const phoneNotificationsWork = () => 'Notification' in window && 'serviceWorker' in navigator;
+
+    // the "Pins would like to send you notifications" box
+    let notificationsCheckedThisVisit = false;
+    function askToSendNotifications() {
+      if (!S.me || !phoneNotificationsWork() || notificationsCheckedThisVisit) {
+        return;
+      }
+      notificationsCheckedThisVisit = true;
+      if (Notification.permission === 'granted') {
+        scheduleSampleNotification(FIRST_SAMPLE_NOTIFICATION_MS * 4);
+        return;
+      }
+      // asked before and you said no, or the phone's settings block them: don't ask again
+      if (Notification.permission === 'denied' || S.prefs.notificationsAsked) {
+        return;
+      }
+      const ask = document.createElement('div');
+      ask.className = 'notify-ask';
+      ask.innerHTML = `
+        <div class="notify-ask-box" role="alertdialog" aria-modal="true" aria-labelledby="notifyAskTitle">
+          <div class="notify-ask-text">
+            <b id="notifyAskTitle">“Pins” Would Like to Send You Notifications</b>
+            <p>Find out when someone likes your post or story, follows you, or comments.
+              You can change this in Settings.</p>
+          </div>
+          <div class="notify-ask-buttons">
+            <button type="button" data-answer="no">Don’t Allow</button>
+            <button type="button" data-answer="yes"><b>Allow</b></button>
+          </div>
+        </div>`;
+      document.body.appendChild(ask);
+      ask.addEventListener('click', async event => {
+        const answerButton = event.target.closest('[data-answer]');
+        if (!answerButton) {
+          return;
+        }
+        S.prefs.notificationsAsked = true;
+        save();
+        ask.remove();
+        if (answerButton.dataset.answer !== 'yes') {
+          return;
+        }
+        // the phone shows its own "Allow notifications?" question next
+        const answer = await Notification.requestPermission();
+        if (answer === 'granted') {
+          toast('Notifications are on. Switch away from the app to see them come in.');
+          scheduleSampleNotification(FIRST_SAMPLE_NOTIFICATION_MS);
+        }
+      });
+    }
+
+    // a random made-up notification from one of your friends
+    function makeSampleNotification() {
+      const friends = S.friends.filter(id => U(id) && !isBlocked(id));
+      if (!friends.length) {
+        return null;
+      }
+      const friend = U(friends[Math.floor(Math.random() * friends.length)]);
+      const myPosts = postsOf('me');
+      const latestPost = myPosts[0];
+      const choices = [
+        { title: 'New follower', body: `@${friend.handle} started following you.` },
+        { title: 'Story like', body: `@${friend.handle} liked your story.` }
+      ];
+      if (latestPost) {
+        choices.push({ title: 'New like', body: `@${friend.handle} liked your post at ${latestPost.place}.` });
+        const comment = SAMPLE_COMMENTS[Math.floor(Math.random() * SAMPLE_COMMENTS.length)];
+        choices.push({ title: 'New comment', body: `@${friend.handle} commented: ${comment}` });
+      } else {
+        choices.push({ title: 'New like', body: `@${friend.handle} liked your post.` });
+      }
+      return choices[Math.floor(Math.random() * choices.length)];
+    }
+
+    async function showSampleNotification() {
+      const notification = makeSampleNotification();
+      if (!notification || Notification.permission !== 'granted') {
+        return;
+      }
+      const options = {
+        body: notification.body,
+        icon: 'icons/icon-192.png',
+        badge: 'icons/icon-192.png',
+        tag: 'pins-' + Date.now()
+      };
+      try {
+        const worker = await navigator.serviceWorker.ready;
+        await worker.showNotification(notification.title, options);
+      } catch (error) {
+        new Notification(notification.title, options);  // older browsers without the service worker way
+      }
+    }
+
+    function scheduleSampleNotification(waitMs) {
+      clearTimeout(sampleNotificationTimer);
+      sampleNotificationTimer = setTimeout(() => {
+        showSampleNotification();
+        const nextGap = SHORTEST_GAP_MS + Math.random() * (LONGEST_GAP_MS - SHORTEST_GAP_MS);
+        scheduleSampleNotification(nextGap);
+      }, waitMs);
+    }
+
+    setTimeout(askToSendNotifications, NOTIFICATION_ASK_DELAY_MS);
+    // not signed in yet: keep checking, and ask once you've made your account or signed in
+    setInterval(askToSendNotifications, 15000);
     const handleOf = id => `<b>@${esc(U(id).handle)}</b>`;
 
     function notifRow(n) {
@@ -3849,6 +3973,8 @@
       centerAt(map.containerPointToLatLng([pt.x + sh[0], pt.y + sh[1]]), head.y);
     }
 
+    const POP_SETTLE_MS = 900;  // about how long the map takes to glide over to someone's pin
+
     function openPop(id, big = false) {
       if (!U(id)) return;
       // lets the business card know to close (only one card shows at a time)
@@ -3862,7 +3988,9 @@
       pop = {
         id,
         big: big || !markers.has(id),
-        dirty: true
+        dirty: true,
+        // while the map glides over to the pin, the card keeps finding its best spot; after that it stays put
+        settleUntil: performance.now() + POP_SETTLE_MS
       };
       drawPins();
       renderPop();
@@ -4055,18 +4183,17 @@
       // While it fits on the screen beside the pin, it sits in the best spot (and that spot is remembered).
       // Once you drag or turn the map away, it keeps that same spot next to the pin and moves with it,
       // so it gets left behind (even off the screen). Come back and it's right there.
-      const fitsOnScreen = x >= m && x + w <= W - m && y >= m && y + h <= H - m;
-      if (fitsOnScreen) {
-        pop.stuckSpot = { side, fromPinX: x - hx, fromPinY: y - hy };
-      } else if (pop.stuckSpot) {
-        side = pop.stuckSpot.side;
-        x = hx + pop.stuckSpot.fromPinX;
-        y = hy + pop.stuckSpot.fromPinY;
-      } else {
-        // just opened near the edge: keep it inside the screen this once, and remember that spot
+      // (It never jumps to the other side of the pin: once the card has settled, its spot is kept.)
+      const stillSettling = !pop.stuckSpot || performance.now() < (pop.settleUntil || 0);
+      if (stillSettling) {
+        // just opened (the map glides over to the pin): find the best spot inside the screen
         x = clamp(x, m, W - m - w);
         y = clamp(y, m, H - m - h);
         pop.stuckSpot = { side, fromPinX: x - hx, fromPinY: y - hy };
+      } else {
+        side = pop.stuckSpot.side;
+        x = hx + pop.stuckSpot.fromPinX;
+        y = hy + pop.stuckSpot.fromPinY;
       }
       return {
         x,
@@ -4095,10 +4222,19 @@
         }, 420);
       }
       const s = popEl.style;
-      s.left = b.x + 'px';
-      s.top = b.y + 'px';
-      s.width = b.w + 'px';
-      s.height = b.h + 'px';
+      // the card is moved with "translate", which the graphics chip does smoothly every frame
+      // (changing left and top makes the browser lay the page out again each time)
+      s.left = '0px';
+      s.top = '0px';
+      s.translate = `${b.x}px ${b.y}px`;
+      const width = b.w + 'px';
+      const height = b.h + 'px';
+      if (s.width !== width) {
+        s.width = width;
+      }
+      if (s.height !== height) {
+        s.height = height;
+      }
       popEl.dataset.side = b.side;
       if (b.side) {
         s.setProperty('--ax', b.ax + 'px');
@@ -7424,16 +7560,13 @@
       // While it fits on the screen beside the dot, it sits in the best spot (and that spot is remembered).
       // Once you drag or turn the map away, it keeps that same spot next to the dot and moves with it,
       // so it gets left behind (even off the screen). Come back and it's right there.
-      const fitsOnScreen = left >= margin && left + cardWidth <= screenWidth - margin
-        && top >= margin && top + cardHeight <= screenHeight - margin;
-      if (fitsOnScreen) {
-        cardStuckSpot = { side, fromDotX: left - dot.x, fromDotY: top - dot.y };
-      } else if (cardStuckSpot) {
+      // (It never jumps to the other side of the dot: once the card is open, its spot is kept.)
+      if (cardStuckSpot) {
         side = cardStuckSpot.side;
         left = dot.x + cardStuckSpot.fromDotX;
         top = dot.y + cardStuckSpot.fromDotY;
       } else {
-        // just opened near the edge: keep it inside the screen this once, and remember that spot
+        // just opened: find the best spot inside the screen, and remember it
         left = keepBetween(left, margin, screenWidth - margin - cardWidth);
         top = keepBetween(top, margin, screenHeight - margin - cardHeight);
         cardStuckSpot = { side, fromDotX: left - dot.x, fromDotY: top - dot.y };
@@ -7442,8 +7575,10 @@
       // where the pointer sits along the card's edge
       const pointerX = keepBetween(dot.x - left, 24, cardWidth - 24);
       const pointerY = keepBetween(dot.y - top, 24, cardHeight - 24);
-      card.style.left = left + 'px';
-      card.style.top = top + 'px';
+      // moved with "translate", which the graphics chip does smoothly every frame
+      card.style.left = '0px';
+      card.style.top = '0px';
+      card.style.translate = `${left}px ${top}px`;
       card.dataset.side = side;
       card.style.setProperty('--ax', pointerX + 'px');
       card.style.setProperty('--ay', pointerY + 'px');

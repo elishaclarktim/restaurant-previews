@@ -1,6 +1,6 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v58';
+const CACHE = 'pins-v59';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
   'map3d.js', 'map-key.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
@@ -48,4 +48,16 @@ self.addEventListener('fetch', e => {
   }).catch(() => caches.match(req, {
     ignoreSearch: true
   }).then(hit => hit || caches.match('index.html'))));
+});
+
+// tapping a notification opens Pins (or brings it to the front if it's already open)
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windows => {
+    const openWindow = windows[0];
+    if (openWindow) {
+      return openWindow.focus();
+    }
+    return self.clients.openWindow('./');
+  }));
 });
