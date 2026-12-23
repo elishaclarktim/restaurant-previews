@@ -6624,7 +6624,7 @@
           <label class="add-photo-big" for="photoIn">
             ${CAMERA_ICON}
             <b>Add photos</b>
-            <small>Up to 4</small>
+            <small>Up to 20</small>
           </label>
           <div class="draft-preview" id="draftPhotos"></div>
         </div>
@@ -7650,7 +7650,11 @@
   let draftEdits = [];
 
   async function addPhotos(files) {
-    for (const f of [...files].slice(0, 4 - draftPhotos.length)) {
+    const roomLeft = MOST_PHOTOS - draftPhotos.length;
+    if (files.length > roomLeft) {
+      toast(`A post can have up to ${MOST_PHOTOS} photos. Added the first ${roomLeft}.`);
+    }
+    for (const f of [...files].slice(0, roomLeft)) {
       try {
         const photo = await shrink(f);
         draftPhotos.push(photo);
@@ -7664,7 +7668,7 @@
 
   /* the photos you're about to post, shown big: side to side across the window.
      Swipe between them, tap one to see the whole photo, ⋯ to edit or remove it. */
-  const MOST_PHOTOS = 4;
+  const MOST_PHOTOS = 20; // the most photos one post can have
   function drawDraftPhotos() {
     const el = $('#draftPhotos');
     const holder = $('#composePhotos');
