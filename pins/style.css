@@ -6044,3 +6044,14 @@ button.set-row:hover {
   opacity: 0 !important;
   pointer-events: none;
 }
+
+/* the 📍 that falls onto your spot when you log in (see dropPinEmoji in app.js) */
+.drop-emoji {
+  position: fixed;
+  z-index: 1500;
+  font-size: 48px;
+  line-height: 1;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .45));
+}

@@ -885,6 +885,9 @@
       const ids = S.users.map(u => u.id).concat(S.me ? ['me'] : []);
       for (const id of ids) {
         if (isBlocked(id)) continue;
+        // only you and your friends are on the map; people you aren't friends with aren't shown
+        const isMeOrFriend = id === 'me' || isFriend(id);
+        if (!isMeOrFriend) continue;
         const off = (placeMode && id !== placeMode) || (placeHold && id !==
         placeHold); // showing someone's places: everyone else waits, hidden
         const p = posOf(id);
@@ -5942,6 +5945,7 @@
         return;
       }
       ready = true;
+      window.mapRevealedAt = Math.round(performance.now()); // for checking in the browser console
       cover.classList.add('gone');
       container.classList.remove('map-loading'); // pins fade in with the map
       setTimeout(() => cover.remove(), 600);
@@ -5953,12 +5957,20 @@
       window.mapRevealedBy = 'finished loading'; // for checking in the browser console
       reveal();
     });
+    // "all pieces arrived" only counts once the map has started loading pieces at all
+    // (right at the start, before it has asked for any, there's nothing missing yet)
+    let firstPieceArrived = false;
+    map.gl.on('data', event => {
+      if (event.dataType === 'source' && event.tile) {
+        firstPieceArrived = true;
+      }
+    });
     const loadingCheck = setInterval(() => {
       if (ready) {
         clearInterval(loadingCheck);
         return;
       }
-      if (map.gl.areTilesLoaded()) {
+      if (firstPieceArrived && map.gl.areTilesLoaded()) {
         window.mapRevealedBy = 'all map pieces arrived';
         clearInterval(loadingCheck);
         reveal();
@@ -6009,7 +6021,78 @@
     openSheet('onboard');
     // start circling once the map has finished loading (see the loading cover below)
     map.once('pins-map-ready', () => map.slowSpinAround(landmark, SPIN_DEGREES_PER_SECOND));
-  } else if (S.me.live) startWatch();
+  } else {
+    if (S.me.live) startWatch();
+    flyHomeAndDropPin();
+  }
+
+  /* Signed in: open right where your pin is, close up and tilted. When the map is ready,
+     a 📍 falls from the sky onto your spot, and your pin drops in under it. */
+  function flyHomeAndDropPin() {
+    const MY_PIN_ZOOM = 16.5;
+    const MY_PIN_TILT = 55;
+    const myPosition = posOf('me');
+    if (!myPosition) {
+      return; // no pin yet: stay where the map opened
+    }
+    map.setView(myPosition, MY_PIN_ZOOM, {
+      animate: false
+    });
+    map.moveCamera({
+      pitch: MY_PIN_TILT
+    });
+    map.once('pins-map-ready', () => dropPinEmoji(myPosition));
+  }
+
+  function dropPinEmoji(position) {
+    const FALL_HEIGHT = 260;         // pixels above your spot that the 📍 falls from
+    const FALL_MS = 700;
+    const myMarker = markers.get('me');
+    const myPin = myMarker && myMarker.getElement() && myMarker.getElement().querySelector('.cpin');
+    if (calm() || !Element.prototype.animate) {
+      return; // people who turned off motion just see their pin
+    }
+
+    // where your spot is on the screen
+    const mapBox = map.getContainer().getBoundingClientRect();
+    const spot = map.latLngToContainerPoint(position);
+    const emoji = document.createElement('div');
+    emoji.className = 'drop-emoji';
+    emoji.textContent = '📍';
+    emoji.style.left = (mapBox.left + spot.x) + 'px';
+    emoji.style.top = (mapBox.top + spot.y) + 'px';
+    document.body.append(emoji);
+
+    // hide your pin while the 📍 falls
+    if (myPin) {
+      myPin.style.opacity = '0';
+    }
+
+    // fall, bounce once, then settle
+    const fall = emoji.animate([
+      { transform: `translate(-50%, -100%) translateY(-${FALL_HEIGHT}px)`, opacity: 0 },
+      { transform: 'translate(-50%, -100%) translateY(0)', opacity: 1, offset: 0.7 },
+      { transform: 'translate(-50%, -100%) translateY(-18px)', offset: 0.85 },
+      { transform: 'translate(-50%, -100%) translateY(0)', opacity: 1 }
+    ], {
+      duration: FALL_MS,
+      easing: 'cubic-bezier(.5, 0, .75, 1)',
+      fill: 'forwards'
+    });
+
+    // once it lands: the 📍 fades away and your pin drops in on the same spot
+    fall.onfinish = () => {
+      emoji.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 300,
+        fill: 'forwards'
+      }).onfinish = () => emoji.remove();
+      if (myPin) {
+        myPin.style.opacity = '';
+        dropIn(myPin);
+      }
+    };
+  }
+
   // signed in: show the full dock (just signed in: grow it in, after the page settles)
   if (S.me) {
     let grow = false;
