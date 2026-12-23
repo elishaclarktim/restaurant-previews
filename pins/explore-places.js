@@ -12,6 +12,9 @@
      - they get smaller the farther away they are
      - tilt the map flat and you can see windows standing over other parts of town
      - the closest windows win: if two would cover each other, the farther one waits
+     - each one rises up out of the ground at its spot, with a little shake
+     - far away it's a small window (name and stars); get close and it opens up
+     - tap a big window and it shrinks down into its small window; tap a small one to open it
      - only a few show at a time, so the map never fills up
 
    How it works: Mapbox lets a page hook into every frame it draws ("custom layer").
@@ -125,6 +128,7 @@
   const FULL_WIDTH_PIXELS = 236;     // how wide a window is drawn when it's close (matches style.css)
   const SMALLEST_SIZE = 0.5;         // far windows never shrink below half size, so they stay readable
   const SHORT_BELOW = 0.72;          // smaller than this, a window shows only its name and stars
+  const OPENED_BY_TAP_SMALLEST = 0.85; // a far window you tap open is at least this big
   const MOST_WINDOWS = 4;            // never more than this many on screen at once
   const MOST_WINDOWS_EVENTS_ONLY = 12; // with the Events button on, the map is clear, so more fit
   const FARTHEST_METERS = 60000;     // windows farther than this from where you're looking are hidden
@@ -195,39 +199,33 @@
     const string = document.createElement('div');
     string.className = 'explore-string';
 
-    // tapping a short (far away) window flies there, so it opens up
-    card.addEventListener('click', event => {
-      if (event.target.closest('.xw-go')) {
-        return;
-      }
-      if (card.classList.contains('short')) {
-        flyToPlace(place);
-      }
-    });
-
-    return {
+    const item = {
       place: place,
       card: card,
       string: string,
-      sizes: {},       // measured width and height, once for "full" and once for "short"
+      sizes: {},        // measured width and height, once for "full" and once for "short"
       showing: false,
+      choice: null,     // 'full' or 'short' after a tap; null = open or small by distance
+      byDistance: null, // what the distance alone says it should be ('full' or 'short')
     };
+
+    // tap a big window: it shrinks down into its small window.
+    // tap a small window: it opens up.
+    card.addEventListener('click', event => {
+      if (event.target.closest('.xw-go')) {
+        return; // the Directions button does its own thing
+      }
+      const isSmallNow = card.classList.contains('short');
+      item.choice = isSmallNow ? 'full' : 'short';
+      pinsMap.gl.triggerRepaint();
+    });
+
+    return item;
   }
 
   let pinsMap = null;
   let windows = [];
   let eventsOnly = false; // the Events button is on: everything else is hidden
-
-  function flyToPlace(place) {
-    const engine = pinsMap.gl;
-    engine.flyTo({
-      center: [place.lng, place.lat],
-      zoom: 15.2,
-      pitch: Math.max(engine.getPitch(), 60),
-      duration: 1600,
-      essential: true,
-    });
-  }
 
   // ---------- where each window goes this frame ----------
 
@@ -249,20 +247,51 @@
     };
   }
 
-  // measure a window once in each mode, so we don't measure every frame
+  // measure a window once in each mode, so we don't measure every frame.
+  // Animations are switched off while measuring, so we get the finished sizes.
+  function measureSizes(item) {
+    const card = item.card;
+    const wasSmall = card.classList.contains('short');
+    card.classList.add('measuring');
+    for (const mode of ['full', 'short']) {
+      card.classList.toggle('short', mode === 'short');
+      item.sizes[mode] = {
+        width: card.offsetWidth,
+        height: card.offsetHeight,
+      };
+    }
+    card.classList.toggle('short', wasSmall);
+    card.classList.remove('measuring');
+  }
+
   function sizeOf(item, mode) {
     if (!item.sizes[mode]) {
-      item.sizes[mode] = {
-        width: item.card.offsetWidth,
-        height: item.card.offsetHeight,
-      };
+      measureSizes(item);
     }
     return item.sizes[mode];
   }
 
+  // open up into the big window, or shrink down into the small one, with a little bounce
+  function switchMode(item, mode) {
+    const card = item.card;
+    const isSmallNow = card.classList.contains('short');
+    const wantsSmall = mode === 'short';
+    if (isSmallNow === wantsSmall) {
+      return;
+    }
+    card.classList.toggle('short', wantsSmall);
+    if (!item.showing) {
+      return; // hidden: no need to animate
+    }
+    card.classList.remove('opening', 'closing');
+    void card.offsetWidth; // restart the animation
+    card.classList.add(wantsSmall ? 'closing' : 'opening');
+  }
+
   function hide(item) {
     if (item.showing) {
-      item.card.classList.remove('on');
+      // forget the last open/shrink animation, so next time it rises out of the ground again
+      item.card.classList.remove('on', 'opening', 'closing', 'popping');
       item.string.classList.remove('on');
       item.showing = false;
     }
@@ -330,9 +359,21 @@
 
       // the size the window would really look at that distance
       const pixelsWide = pixelsPerMeterAtOneMeter * WINDOW_WIDTH_IN_METERS / spot.distance;
-      const size = Math.min(1, Math.max(SMALLEST_SIZE, pixelsWide / FULL_WIDTH_PIXELS));
-      const mode = size < SHORT_BELOW ? 'short' : 'full';
-      item.card.classList.toggle('short', mode === 'short');
+      let size = Math.min(1, Math.max(SMALLEST_SIZE, pixelsWide / FULL_WIDTH_PIXELS));
+
+      // close enough: the window opens up. Far away: it's the small window.
+      const byDistance = size < SHORT_BELOW ? 'short' : 'full';
+      // moving closer or farther (past the switch point) wins over an earlier tap
+      if (item.byDistance !== byDistance) {
+        item.choice = null;
+        item.byDistance = byDistance;
+      }
+      const mode = item.choice || byDistance;
+      // a far window you tapped open is drawn big enough to read
+      if (mode === 'full') {
+        size = Math.max(size, OPENED_BY_TAP_SMALLEST);
+      }
+      switchMode(item, mode);
       const measured = sizeOf(item, mode);
 
       // the window's bottom middle sits on its spot in the air

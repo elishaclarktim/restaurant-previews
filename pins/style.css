@@ -8795,14 +8795,26 @@ a {
   transition: opacity .3s
 }
 
-/* a short window is tappable: it flies the map there */
-.explore-window.short {
+/* tap a window to open it up or shrink it down */
+.explore-window {
   cursor: pointer
 }
 
-.explore-window.short .xw-more,
-.explore-window.short .xw-when {
-  display: none
+/* the small window: the details fold down out of sight (the window shrinks down toward its
+   spot, since its bottom stays put) */
+.explore-window.short .xw-more {
+  max-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  opacity: 0;
+  border-top-color: transparent
+}
+
+/* measuring sizes (explore-places.js): no animation, so the finished size is measured */
+.explore-window.measuring,
+.explore-window.measuring * {
+  transition: none !important;
+  animation: none !important
 }
 
 .xw-top {
@@ -8877,9 +8889,12 @@ a {
 }
 
 .xw-more {
+  max-height: 280px;
+  overflow: hidden;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, .08)
+  border-top: 1px solid rgba(255, 255, 255, .08);
+  transition: max-height .34s var(--ease), margin-top .34s var(--ease), padding-top .34s var(--ease), opacity .22s, border-top-color .22s
 }
 
 .xw-venue {
@@ -9042,57 +9057,94 @@ a {
   }
 }
 
-/* ---------- event windows shake, then pop up (see explore-places.js) ----------
-   Each time a window comes into view it starts small, wiggles side to side for a moment,
-   then pops up to full size. (rotate and scale are used, so the window's place on the
-   map, which is set with transform, isn't touched.) */
+/* ---------- event windows rise out of the ground (see explore-places.js) ----------
+   A window comes into view right where it belongs: it grows up out of the ground at its
+   spot (it's pinned at its bottom middle), overshoots a touch, then gives a little shake.
+   (scale and translate are used, so the window's place on the map, which is set with
+   transform, isn't touched.) */
 .explore-window.on {
-  animation: explore-arrive .8s linear backwards
+  animation: explore-arrive .7s linear backwards
 }
 
 .explore-window.popping {
-  animation: explore-arrive .8s linear backwards
+  animation: explore-arrive .7s linear backwards
 }
 
 @keyframes explore-arrive {
+  /* flat in the ground */
   0% {
     opacity: 0;
-    scale: .35;
-    rotate: 0deg
+    scale: .7 0;
+    animation-timing-function: cubic-bezier(.2, .9, .3, 1.2)
   }
 
-  12% {
-    opacity: 1;
-    scale: .5;
-    rotate: -7deg
-  }
-
-  22% {
-    rotate: 7deg
-  }
-
-  32% {
-    rotate: -5deg
-  }
-
+  /* up and a bit past full height */
   42% {
-    rotate: 4deg
+    opacity: 1;
+    scale: 1 1.08;
+    animation-timing-function: ease-in-out
   }
 
-  50% {
-    scale: .5;
-    rotate: 0deg;
-    animation-timing-function: cubic-bezier(.2, 1.5, .4, 1)
+  /* settles, with a little side-to-side shake */
+  56% {
+    scale: 1 .97;
+    translate: -4px 0
   }
 
-  /* pop! */
-  78% {
-    scale: 1.06
+  68% {
+    scale: 1 1;
+    translate: 4px 0
+  }
+
+  80% {
+    translate: -2.5px 0
+  }
+
+  90% {
+    translate: 1.5px 0
   }
 
   100% {
     opacity: 1;
     scale: 1;
-    rotate: 0deg
+    translate: 0 0
+  }
+}
+
+/* opening up into the big window (you got close, or tapped it): a little pop */
+.explore-window.on.opening {
+  animation: explore-open .42s cubic-bezier(.2, 1.4, .4, 1)
+}
+
+@keyframes explore-open {
+  0% {
+    scale: .9
+  }
+
+  55% {
+    scale: 1.04
+  }
+
+  100% {
+    scale: 1
+  }
+}
+
+/* shrinking down into the small window: a quick squash as it lands */
+.explore-window.on.closing {
+  animation: explore-close .38s var(--ease)
+}
+
+@keyframes explore-close {
+  0% {
+    scale: 1.03 .9
+  }
+
+  60% {
+    scale: .98 1.02
+  }
+
+  100% {
+    scale: 1
   }
 }
