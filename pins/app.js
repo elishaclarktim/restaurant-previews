@@ -2048,11 +2048,10 @@
         showOnlyOnePersonsPins(false);
         bringBack(id, map.getSize().divideBy(2));
       };
-      // if you haven't moved the map since their places landed, glide back to where you were
-      const still = back && fit && Math.abs(map.getZoom() - fit.zoom) < 0.01 && map.latLngToContainerPoint(fit.center)
-        .distanceTo(map.getSize().divideBy(2)) < 40;
-      // the map glides back while their places float away; everyone lands as it arrives
-      if (still) {
+      // the map glides back to exactly where you were before you opened their profile
+      // (even if you looked around their pins in the meantime); everyone lands as it arrives
+      const goBack = Boolean(back);
+      if (goBack) {
         map.flyTo(back.center, back.zoom, {
           duration: 0.75,
           easeLinearity: 0.25
@@ -4796,6 +4795,45 @@
 
     const POP_SETTLE_MS = 900;  // about how long the map takes to glide over to someone's pin
 
+    /* once a profile card has settled beside its person's pin, the map slides over a little so the
+       pin and the card together sit in the middle of the screen (the side bar's space left out) */
+    const CENTER_CARD_AFTER_MS = 1150;  // after the map has glided over and their pins have dropped
+    const SIDE_BAR_ROOM = 84;           // pixels on the right taken up by the side bar
+    function centerPinAndCardLater(id) {
+      let triesLeft = 3; // the map may still be gliding over to show their pins: wait for it, a few times at most
+      const centerThem = () => {
+        const stillOpen = pop && pop.id === id && !pop.big && !popEl.hidden && !closing;
+        if (!stillOpen) return;
+        const mapStillMoving = map.gl && map.gl.isMoving();
+        if (mapStillMoving) {
+          triesLeft -= 1;
+          if (triesLeft > 0) {
+            map.once('moveend', () => setTimeout(centerThem, 150));
+          }
+          return;
+        }
+        const face = markers.get(id) && markers.get(id).getElement() &&
+          markers.get(id).getElement().querySelector('.cp-face');
+        if (!face) return;
+        const cardBox = popEl.getBoundingClientRect();
+        const pinBox = face.getBoundingClientRect();
+        // the box around both the pin and the card
+        const left = Math.min(cardBox.left, pinBox.left);
+        const right = Math.max(cardBox.right, pinBox.right);
+        const top = Math.min(cardBox.top, pinBox.top);
+        const bottom = Math.max(cardBox.bottom, pinBox.bottom);
+        const middleOfBoth = { x: (left + right) / 2, y: (top + bottom) / 2 };
+        const middleOfScreen = { x: (innerWidth - SIDE_BAR_ROOM) / 2, y: innerHeight / 2 };
+        const slideX = middleOfBoth.x - middleOfScreen.x;
+        const slideY = middleOfBoth.y - middleOfScreen.y;
+        const TOO_SMALL_TO_BOTHER = 12; // pixels
+        if (Math.hypot(slideX, slideY) < TOO_SMALL_TO_BOTHER) return;
+        const SLIDE_SECONDS = 0.6;
+        map.panBy([slideX, slideY], { duration: SLIDE_SECONDS });
+      };
+      setTimeout(centerThem, CENTER_CARD_AFTER_MS);
+    }
+
     // remembers the last thing you tapped, so a profile can shrink back into it when it closes
     let lastTapped = null;
     document.addEventListener('pointerdown', event => {
@@ -4835,6 +4873,9 @@
       popEl.hidden = false;
       if (!same) centerOn(id);
       placePop();
+      if (!same && !pop.big) {
+        centerPinAndCardLater(id);
+      }
       popBody.scrollTop = 0;
       if (!same) {
         popEl.classList.remove('in');
