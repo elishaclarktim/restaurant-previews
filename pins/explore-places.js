@@ -71,6 +71,51 @@
       ratingFrom: 'reviews counted by Airial travel guide',
       verified: 'Game dates and address listed by Virginia Tourism (virginia.org)',
     },
+    {
+      id: 'christmas-town',
+      kind: 'Event',
+      title: 'Christmas Town',
+      when: 'Select nights · through Jan 3',
+      ends: '2027-01-03',
+      venue: 'Busch Gardens Williamsburg',
+      address: '1 Busch Gardens Blvd, Williamsburg, VA 23185',
+      lat: 37.2343,
+      lng: -76.6454,
+      stars: 4.4,
+      reviews: '42.8k',
+      ratingFrom: 'Google reviews, as listed on FamilyAction',
+      verified: 'Dates listed by Virginia Tourism (virginia.org)',
+    },
+    {
+      id: 'noon-years-eve-zoo',
+      kind: 'Event',
+      title: "Noon Year's Eve",
+      when: 'Thu Dec 31 · 9:30 AM – 12:30 PM · for kids',
+      ends: '2026-12-31',
+      venue: 'Virginia Zoo',
+      address: '3500 Granby St, Norfolk, VA 23504',
+      lat: 36.8767,
+      lng: -76.2783,
+      stars: 4.5,
+      reviews: '7k',
+      ratingFrom: 'Google reviews, as listed on WeddingWire',
+      verified: 'Date and time listed by Visit Norfolk (visitnorfolk.com)',
+    },
+    {
+      id: 'mariners-museum',
+      kind: 'Place',
+      title: "The Mariners' Museum and Park",
+      when: 'Museum and lakeside trail',
+      ends: null, // a place, not an event: it doesn't run out
+      venue: "The Mariners' Museum",
+      address: '100 Museum Dr, Newport News, VA 23606',
+      lat: 37.0553,
+      lng: -76.4890,
+      stars: 4.8,
+      reviews: '',
+      ratingFrom: 'Tripadvisor (#1 of 66 things to do in Newport News)',
+      verified: 'Ranked #1 thing to do in Newport News on Tripadvisor',
+    },
   ];
 
   // ---------- how the windows behave ----------
@@ -81,7 +126,8 @@
   const SMALLEST_SIZE = 0.5;         // far windows never shrink below half size, so they stay readable
   const SHORT_BELOW = 0.72;          // smaller than this, a window shows only its name and stars
   const MOST_WINDOWS = 4;            // never more than this many on screen at once
-  const FARTHEST_METERS = 60000;     // windows farther than this are hidden
+  const MOST_WINDOWS_EVENTS_ONLY = 12; // with the Events button on, the map is clear, so more fit
+  const FARTHEST_METERS = 60000;     // windows farther than this from where you're looking are hidden
   const LEAST_ZOOM = 9.5;            // app zoom: zoomed out more than this, the windows rest
   const GAP_BETWEEN = 8;             // pixels of room kept between two windows
   const MAP_FIELD_OF_VIEW = 0.6435;  // radians: how wide the map's camera sees, top to bottom (Mapbox's default)
@@ -132,7 +178,10 @@
     html += '<div class="xw-title">' + safe(place.title) + '</div>';
     html += '<div class="xw-rating">' + starsHtml(place.stars);
     html += '<b>' + place.stars.toFixed(1) + '</b>';
-    html += '<span class="xw-count">(' + safe(place.reviews) + ')</span></div>';
+    if (place.reviews) {
+      html += '<span class="xw-count">(' + safe(place.reviews) + ')</span>';
+    }
+    html += '</div>';
     html += '<div class="xw-more">';
     html += '<div class="xw-venue">' + safe(place.venue) + '</div>';
     html += '<div class="xw-address">' + safe(place.address) + '</div>';
@@ -167,6 +216,7 @@
 
   let pinsMap = null;
   let windows = [];
+  let eventsOnly = false; // the Events button is on: everything else is hidden
 
   function flyToPlace(place) {
     const engine = pinsMap.gl;
@@ -232,7 +282,9 @@
     const screenWidth = screen.clientWidth;
     const screenHeight = screen.clientHeight;
     const now = new Date();
-    const zoomedOutTooFar = pinsMap.getZoom() < LEAST_ZOOM;
+    // with the Events button on, windows show at any zoom (the map flies out to show them all)
+    const zoomedOutTooFar = !eventsOnly && pinsMap.getZoom() < LEAST_ZOOM;
+    const mostWindows = eventsOnly ? MOST_WINDOWS_EVENTS_ONLY : MOST_WINDOWS;
 
     const camera = engine.getFreeCameraOptions().position;
     // how many pixels one meter takes up, one meter in front of the camera
@@ -241,7 +293,7 @@
     // work out every window's spot and distance first
     const candidates = [];
     for (const item of windows) {
-      const over = endOfDay(item.place.ends) < now;
+      const over = item.place.ends !== null && endOfDay(item.place.ends) < now;
       if (over || zoomedOutTooFar || !camera) {
         hide(item);
         continue;
@@ -258,7 +310,11 @@
 
       const top = toScreen(matrix, inTheAir, screenWidth, screenHeight);
       const ground = toScreen(matrix, onTheGround, screenWidth, screenHeight);
-      if (!top || distance > FARTHEST_METERS) {
+      // "too far" is measured from the middle of the map (where you're looking), not from the
+      // camera, so pulling the camera up high to see the whole area doesn't hide everything
+      const middle = engine.getCenter();
+      const fromMiddle = metersApart(middle.lat, middle.lng, item.place.lat, item.place.lng);
+      if (!top || fromMiddle > FARTHEST_METERS) {
         hide(item);
         continue;
       }
@@ -288,7 +344,7 @@
       };
       const offScreen = box.right < 0 || box.left > screenWidth || box.bottom < 0 || box.top > screenHeight;
       const covers = taken.some(other => boxesOverlap(box, other));
-      if (offScreen || covers || taken.length >= MOST_WINDOWS) {
+      if (offScreen || covers || taken.length >= mostWindows) {
         hide(item);
         return;
       }
@@ -319,6 +375,106 @@
       }
     });
   }
+
+  // ---------- the Events button ----------
+  // Press it: everyone's pins, businesses and hotspots fade away, the map pulls back to show
+  // the events around you, and their windows pop up one after another.
+  // Press it again (or another side bar button) and everything comes back.
+  const EVENTS_AROUND_METERS = 60000;  // events this close to where you're looking get shown
+  const EVENTS_VIEW_TILT = 60;         // degrees: tilted, so the windows stand up over the area
+  const POP_ONE_AFTER_ANOTHER_MS = 110; // the gap between each window popping up
+  const BUSINESS_LAYERS = ['pins-business-dots', 'pins-business-names'];
+
+  function showBusinesses(show) {
+    const engine = pinsMap.gl;
+    for (const layerId of BUSINESS_LAYERS) {
+      if (engine.getLayer(layerId)) {
+        engine.setLayoutProperty(layerId, 'visibility', show ? 'visible' : 'none');
+      }
+    }
+  }
+
+  // straight-line distance in meters (close enough for a city-sized area)
+  function metersApart(lat1, lng1, lat2, lng2) {
+    const METERS_PER_DEGREE = 111320;
+    const north = (lat2 - lat1) * METERS_PER_DEGREE;
+    const east = (lng2 - lng1) * METERS_PER_DEGREE * Math.cos(lat1 * Math.PI / 180);
+    return Math.sqrt(north * north + east * east);
+  }
+
+  // the events still coming up near where the map is looking
+  function eventsNearby() {
+    const middle = pinsMap.gl.getCenter();
+    const now = new Date();
+    return PLACES.filter(place => {
+      const over = place.ends !== null && endOfDay(place.ends) < now;
+      const near = metersApart(middle.lat, middle.lng, place.lat, place.lng) < EVENTS_AROUND_METERS;
+      return !over && near;
+    });
+  }
+
+  // pull the camera back and tilt it so all the nearby events fit on screen
+  function showAllEvents(places) {
+    const engine = pinsMap.gl;
+    if (places.length === 0) {
+      return;
+    }
+    const bounds = new window.mapboxgl.LngLatBounds();
+    for (const place of places) {
+      bounds.extend([place.lng, place.lat]);
+    }
+    const ROOM_AROUND = { top: 260, bottom: 80, left: 60, right: 120 }; // windows stand up above their spots
+    const camera = engine.cameraForBounds(bounds, { padding: ROOM_AROUND, maxZoom: 14 });
+    if (!camera) {
+      return;
+    }
+    engine.flyTo({
+      center: camera.center,
+      zoom: camera.zoom - 0.4, // a little farther out, since tilting brings the far side closer
+      pitch: EVENTS_VIEW_TILT,
+      bearing: engine.getBearing(),
+      duration: 1500,
+      essential: true,
+    });
+  }
+
+  // the windows pop up one after another, nearest first
+  function popWindowsIn() {
+    windows.forEach((item, index) => {
+      item.card.style.animationDelay = (index * POP_ONE_AFTER_ANOTHER_MS) + 'ms';
+      item.card.classList.remove('popping');
+      void item.card.offsetWidth; // restart the animation
+      item.card.classList.add('popping');
+    });
+  }
+
+  function setEventsOnly(turnOn) {
+    if (eventsOnly === turnOn) {
+      return;
+    }
+    eventsOnly = turnOn;
+    document.documentElement.classList.toggle('events-only', turnOn);
+    const button = document.getElementById('btnEvents');
+    if (button) {
+      button.classList.toggle('on', turnOn);
+    }
+    showBusinesses(!turnOn);
+    if (turnOn) {
+      showAllEvents(eventsNearby());
+      popWindowsIn();
+    }
+    pinsMap.gl.triggerRepaint();
+  }
+
+  // app.js sends this when the Events button is pressed (after closing any open windows)
+  document.addEventListener('pins:events-button', () => setEventsOnly(!eventsOnly));
+  // any other side bar button brings everything back
+  document.addEventListener('click', event => {
+    const otherButton = event.target.closest('.dock .dk:not(#btnEvents)');
+    if (otherButton) {
+      setEventsOnly(false);
+    }
+  }, true);
 
   // ---------- hook into the map ----------
   function makeLayer() {

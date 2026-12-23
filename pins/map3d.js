@@ -755,6 +755,10 @@
       if (options.duration !== undefined) {
         camera.duration = options.duration * 1000;
       }
+      // tilt: how far back the camera leans while it flies (0 = looking straight down)
+      if (options.pitch !== undefined) {
+        camera.pitch = options.pitch;
+      }
       this.gl.flyTo(camera);
       return this;
     }

@@ -8945,3 +8945,54 @@ a {
 .explore-string.on {
   opacity: 1
 }
+
+/* ---------- far-away people (see "far-away people fade" in app.js) ----------
+   --far-fade goes from 1 (close) down to about .3 (far off in the distance).
+   Far enough away, a pin shrinks to its small dot, so a crowd far off is a few faint dots
+   sitting together instead of a stack of pins. */
+.cpin {
+  opacity: var(--far-fade, 1)
+}
+
+.cpin.far-away .cp-mini {
+  opacity: 1;
+  scale: var(--ds, 1);
+  pointer-events: auto
+}
+
+.cpin.far-away .cp-face {
+  opacity: 0;
+  transform: scale(.2);
+  pointer-events: none
+}
+
+.cpin.far-away .cp-tip,
+.cpin.far-away .cp-nm,
+.cpin.far-away::after {
+  opacity: 0;
+  pointer-events: none
+}
+
+/* ---------- the Events button (see "the Events button" in explore-places.js) ----------
+   With it on, people's pins, places, hotspots and the friend bubbles at the edge fade away,
+   so only the event windows are left on the map. */
+.events-only .pins-marker,
+.events-only .pinwrap,
+.events-only .heat,
+.events-only .hz-bubble {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity .35s
+}
+
+/* the windows pop up one after another (explore-places.js sets each one's delay) */
+.explore-window.popping {
+  animation: explore-pop .55s cubic-bezier(.22, 1.4, .36, 1) backwards
+}
+
+@keyframes explore-pop {
+  from {
+    opacity: 0;
+    scale: .3
+  }
+}

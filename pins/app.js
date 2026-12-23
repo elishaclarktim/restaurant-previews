@@ -1469,6 +1469,7 @@
     SPOTS_UPTO[60] = SPOTS_UPTO(60);
 
     function spreadPins() {
+      fadeFarPins(); // first decide who's far away (they don't take up room)
       pinShift.clear();
       const ps = pinGeo.ps,
         gap = 3,
@@ -1477,11 +1478,12 @@
         if ((placeMode && id !== placeMode) || (placeHold && id !== placeHold)) continue; // off the map for now
         const el = m.getElement() && m.getElement().querySelector('.cpin');
         if (!el) continue;
-        if (dotNow(id)) {
+        // dots are tiny, and far-away pins gather together: neither needs room
+        if (dotNow(id) || el.classList.contains('far-away')) {
           el.style.translate = '';
           el.classList.remove('crowded');
           continue;
-        } // dots are tiny: they don't need room
+        }
         const p = map.latLngToLayerPoint(m.getLatLng());
         // names show when pins are big enough. Your own name also shows (kept readable)
         // whenever the map is near your pin, so it gets room too.
@@ -1559,6 +1561,50 @@
         it.el.style.translate = spot[0] || spot[1] ? `${spot[0]}px ${spot[1]}px` : '';
       }
     }
+    /* ---------- far-away people fade and gather into dots ----------
+       Tilt the map back and look out across the area: people far off in the distance shrink to
+       small, faint dots that sit together at their real spots (instead of stacking up into a pile
+       of pins). Drag toward them and they fade in and grow back into full pins.
+       Zooming out works the same way: the camera rises, everyone is "closer" for the size of the
+       view, so they show clearly again.
+
+       How far counts as "far" depends on how high the camera is: a pin 3 km away is far when
+       you're down among the buildings, but close when you're looking at the whole region. */
+    const FAR_STARTS_FADING = 4;    // ground distance ÷ camera height: past this, a pin starts to fade
+    const FAR_ALL_THE_WAY = 12;     // ...and at this it's as faint as it gets
+    const FAR_FAINTEST = 0.3;       // how see-through the faintest pins get (0 = invisible)
+    const FAR_BECOMES_DOT = 6;      // past this, a pin shrinks to a dot
+
+    function fadeFarPins() {
+      const camera = map.gl && map.gl.getFreeCameraOptions().position;
+      if (!camera) {
+        return;
+      }
+      const cameraSpot = camera.toLngLat();
+      const cameraHeight = Math.max(1, camera.toAltitude());
+      for (const [id, marker] of markers) {
+        const pinElement = marker.getElement() && marker.getElement().querySelector('.cpin');
+        if (!pinElement) {
+          continue;
+        }
+        // you, and whoever's profile is open, always stay clear
+        const alwaysClear = id === 'me' || (pop && pop.id === id);
+        const where = marker.getLatLng();
+        const groundDistance = metersBetween([cameraSpot.lat, cameraSpot.lng], [where.lat, where.lng]);
+        const farness = alwaysClear ? 0 : groundDistance / cameraHeight;
+
+        // 1 = fully clear, down to FAR_FAINTEST far away
+        const shareOfWayFar = Math.min(1, Math.max(0, (farness - FAR_STARTS_FADING) / (FAR_ALL_THE_WAY - FAR_STARTS_FADING)));
+        const clearness = 1 - shareOfWayFar * (1 - FAR_FAINTEST);
+        pinElement.style.setProperty('--far-fade', clearness.toFixed(2));
+
+        const isFar = farness > FAR_BECOMES_DOT;
+        if (pinElement.classList.contains('far-away') !== isFar) {
+          pinElement.classList.toggle('far-away', isFar);
+        }
+      }
+    }
+
     const PL_EASE = 'cubic-bezier(.2,.8,.2,1)';
 
     // a place someone pinned in: just the Pins logo pin. Tap it to see the post.
@@ -9650,7 +9696,12 @@
     openPop('me', true);
     growOutOfButton(popEl, $('#btnMe'));
   }; $('#btnTrending').onclick = () => exToggle('trending'); $('#btnDM').onclick = () => exToggle('dm'); $('#btnAlerts')
-  .onclick = () => exToggle('alerts'); $('#btnSearch').onclick = () => exToggle('search'); $('#btnReels').onclick =
+  .onclick = () => exToggle('alerts'); $('#btnSearch').onclick = () => exToggle('search');
+  // Events: close any open window, then explore-places.js clears the map down to just the events
+  $('#btnEvents').onclick = () => {
+    closeAllWindows();
+    document.dispatchEvent(new CustomEvent('pins:events-button'));
+  }; $('#btnReels').onclick =
 () => {
     if (!rwEl.hidden || !rlEl.hidden) return tuckReels();
     closeAllWindows('reels');
@@ -9878,6 +9929,8 @@
   map.on('move', () => placePop());
   // your @username shows while the map is near your pin
   map.on('move', updateMyName);
+  // people far off in the distance fade and shrink to dots as the map moves
+  map.on('move', fadeFarPins);
   // while the map is moving, the buttons fade back so the map feels full screen;
   // a moment after it stops, they come back
   const FADE_AFTER_MS = 120;   // tiny nudges don't flicker the buttons
@@ -10498,6 +10551,12 @@
     setTimeout(reveal, LONGEST_WAIT_MS);
   })();
 
+  // Opening the app and the location button both land here: close enough to see the buildings,
+  // tilted well back (but not all the way) so you can look out across the area and see the
+  // event windows standing over other parts of town.
+  const LOOK_OUT_ZOOM = 15.6;
+  const LOOK_OUT_TILT = 72;   // degrees (the most the map tilts is 85)
+
   /* ---------- start ---------- */
   pinScale(); refresh();
   if (!S.me) {
@@ -10604,10 +10663,10 @@
      last place it knew (your live spot or your pin), then moves on to your exact spot. */
   (() => {
     const button = $('#btnLocate');
-    const CLOSE_UP_ZOOM = 16.5;
     const LOCATION_WAIT_MS = 8000;  // give up on finding you after this long
+    // lands on you tilted back, looking out across the area (see LOOK_OUT_ZOOM and LOOK_OUT_TILT)
     function flyTo(position) {
-      map.flyTo(position, Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 1.2 });
+      map.flyTo(position, LOOK_OUT_ZOOM, { duration: 1.4, pitch: LOOK_OUT_TILT });
     }
     button.addEventListener('click', () => {
       const lastKnown = myPositionNow();
@@ -10637,8 +10696,8 @@
   /* Signed in: open right where your pin is, close up and tilted. When the map is ready,
      a 📍 falls from the sky onto your spot, and your pin drops in under it. */
   function flyHomeAndDropPin() {
-    const MY_PIN_ZOOM = 16.5;
-    const MY_PIN_TILT = 55;
+    const MY_PIN_ZOOM = LOOK_OUT_ZOOM;
+    const MY_PIN_TILT = LOOK_OUT_TILT;
     const myPosition = posOf('me');
     if (!myPosition) {
       showWhereIAmNow(); // no pin yet: still show where you are
@@ -10679,7 +10738,7 @@
         const myPin = posOf('me');
         const farFromPin = !myPin || metersBetween(myPin, here) > FAR_FROM_PIN_METERS;
         if (farFromPin && !movedByHand) {
-          map.flyTo(here, Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 1.4 });
+          map.flyTo(here, LOOK_OUT_ZOOM, { duration: 1.4, pitch: LOOK_OUT_TILT });
         }
       },
       () => {}, // no location (not allowed or not found): the map stays on your pin
