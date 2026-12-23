@@ -6321,22 +6321,12 @@
   });
 
   /* ---------- business window: tap a shop or restaurant to see its website ----------
-     The map's business icons come from Mapbox, which doesn't include websites. So when you tap one,
-     we look up that business in OpenStreetMap (through the free Overpass service), which lists the
-     website for many places. The website then shows inside a window in the app.
-     Some big chains don't allow their site to be shown inside other apps; for those,
-     the "Open in browser" button always works. */
+     The map only shows businesses from businesses.json. That list was made ahead of time
+     (tools/build_business_list.py): every Hampton Roads business with a website was tested, and only
+     the ones whose website is allowed to show inside another app were kept. So every dot you
+     can tap opens its website right here in the app. */
   (() => {
-    // free public lookup servers; if the first is busy, try the next
-    const LOOKUP_SERVERS = [
-      'https://overpass-api.de/api/interpreter',
-      'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
-    ];
-    const MAPBOX_TIMEOUT_MS = 6000;
-    const LOOKUP_TIMEOUT_MS = 25000;   // the backup server can take 10+ seconds
-    const LOOKUP_FAILED = 'lookup failed'; // means: no server answered (different from "no website listed")
-    const SEARCH_RADIUS_METERS = 150;   // how far from the icon to look for the business
-    const websiteCache = new Map();     // business → what we found, so tapping it again is instant
+    const BUSINESS_LIST_URL = 'businesses.json';
 
     // the window, made once and reused
     const panel = document.createElement('section');
@@ -6366,8 +6356,6 @@
       }
     });
 
-    let currentLookup = 0; // so an old, slow lookup can't replace a newer one
-
     function closeBusiness() {
       panel.hidden = true;
       bodyEl.innerHTML = ''; // stops the website (and any sound or video on it)
@@ -6379,180 +6367,40 @@
       return words.charAt(0).toUpperCase() + words.slice(1);
     }
 
-    async function openBusiness(business) {
-      currentLookup++;
-      const thisLookup = currentLookup;
+    // "+1 757-491-0363" or "+17574910363" → "(757) 491-0363"; other numbers stay as they are
+    function readablePhone(phone) {
+      const digits = String(phone || '').replace(/\D/g, '');
+      const usNumber = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+      if (usNumber.length !== 10) {
+        return phone || '';
+      }
+      return `(${usNumber.slice(0, 3)}) ${usNumber.slice(3, 6)}-${usNumber.slice(6)}`;
+    }
+
+    function openBusiness(business) {
       nameEl.textContent = business.name;
       kindEl.textContent = readableKind(business.kind);
-      bodyEl.innerHTML = '<p class="biz-note">Looking up their website…</p>';
       directionsLink.href = `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`;
-      setSearchLink(business);
-      panel.hidden = false;
-
-      const found = await findWebsite(business);
-      if (thisLookup !== currentLookup || panel.hidden) {
-        return; // a different business was tapped, or the window was closed
-      }
-      if (found === LOOKUP_FAILED) {
-        bodyEl.innerHTML = `<p class="biz-note">Couldn't reach the business directory right now.
-          Tap “Search the web” to find ${esc(business.name)}'s website.</p>`;
-        return;
-      }
-      if (!found || !found.website) {
-        bodyEl.innerHTML = `<p class="biz-note">No website is listed for ${esc(business.name)}.
-          Tap “Search the web” to look for one.</p>`;
-        return;
-      }
-      showWebsite(found);
-    }
-
-    function setSearchLink(business) {
-      openLink.textContent = 'Search the web';
-      openLink.href = `https://www.google.com/search?q=${encodeURIComponent(business.name + ' ' + 'near ' + business.lat.toFixed(3) + ',' + business.lng.toFixed(3))}`;
-    }
-
-    function showWebsite(found) {
-      // a secure page can only show secure (https) websites inside it
-      const website = found.website.replace(/^http:\/\//i, 'https://');
-      openLink.textContent = 'Open in browser';
-      openLink.href = website;
-      const extras = [found.hours, found.phone].filter(Boolean).map(esc).join(' · ');
+      openLink.href = business.website;
+      const extras = [business.hours, readablePhone(business.phone)].filter(Boolean).map(esc).join(' · ');
       bodyEl.innerHTML = `
         ${extras ? `<p class="biz-extras">${extras}</p>` : ''}
-        <iframe class="biz-site" src="${esc(website)}" title="${esc(found.name)} website"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>
-        <p class="biz-note small">Blank page? This site doesn't allow being shown inside other apps. Tap “Open in browser”.</p>`;
+        <iframe class="biz-site" src="${esc(business.website)}" title="${esc(business.name)} website"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;
+      panel.hidden = false;
     }
 
-    // asks OpenStreetMap for a business with this name near this spot
-    async function findWebsite(business) {
-      const cacheKey = `${business.name}|${business.lat.toFixed(4)}|${business.lng.toFixed(4)}`;
-      if (websiteCache.has(cacheKey)) {
-        return websiteCache.get(cacheKey);
-      }
-      // 1st try: Mapbox's business search (fast, and usually lists the website)
-      const fromMapbox = await findWebsiteOnMapbox(business);
-      if (fromMapbox) {
-        websiteCache.set(cacheKey, fromMapbox);
-        return fromMapbox;
-      }
-
-      // 2nd try: OpenStreetMap (slower, free).
-      // match the exact name, ignoring capital letters (special characters are escaped first)
-      const safeName = business.name.replace(/[\\.^$|?*+()[\]{}"]/g, '\\$&');
-      const query = `[out:json][timeout:10];
-        nwr(around:${SEARCH_RADIUS_METERS},${business.lat},${business.lng})["name"~"^${safeName}$",i];
-        out tags center 3;`;
-
-      // ask every server at the same time and use whichever answers first
-      const questions = LOOKUP_SERVERS.map(server => askServer(server, query));
+    // load the list once the map is up (it's not needed for the first look at the map)
+    async function loadBusinesses() {
       try {
-        const elements = await Promise.any(questions);
-        const found = readWebsite(elements, business.name);
-        websiteCache.set(cacheKey, found);
-        return found;
-      } catch (everyServerFailed) {
-        return LOOKUP_FAILED;
-      }
-    }
-
-    // asks Mapbox's business search for this name, only looking a few blocks around the tapped spot
-    async function findWebsiteOnMapbox(business) {
-      const mapboxKey = window.PINS_MAPBOX_KEY;
-      if (!mapboxKey) {
-        return null;
-      }
-      // a small box around the business (about 300 meters each way) so a same-named place in another city can't match
-      const boxSize = 0.003;
-      const searchBox = [
-        business.lng - boxSize,
-        business.lat - boxSize,
-        business.lng + boxSize,
-        business.lat + boxSize
-      ].join(',');
-      const address = 'https://api.mapbox.com/search/searchbox/v1/forward'
-        + `?q=${encodeURIComponent(business.name)}`
-        + `&proximity=${business.lng},${business.lat}`
-        + `&bbox=${searchBox}`
-        + '&types=poi&limit=1'
-        + `&access_token=${mapboxKey}`;
-      try {
-        const stopper = new AbortController();
-        const timer = setTimeout(() => stopper.abort(), MAPBOX_TIMEOUT_MS);
-        const response = await fetch(address, { signal: stopper.signal });
-        clearTimeout(timer);
-        if (!response.ok) {
-          return null;
-        }
-        const answer = await response.json();
-        const firstMatch = (answer.features || [])[0];
-        if (!firstMatch) {
-          return null;
-        }
-        const details = firstMatch.properties.metadata || {};
-        if (!details.website) {
-          return null;
-        }
-        const openingHours = details.open_hours && details.open_hours.weekday_text;
-        return {
-          name: business.name,
-          website: details.website,
-          hours: todaysHours(openingHours),
-          phone: details.phone || ''
-        };
+        const response = await fetch(BUSINESS_LIST_URL);
+        const businesses = await response.json();
+        map.showBusinesses(businesses);
       } catch (error) {
-        return null; // timed out or offline: fall back to OpenStreetMap
+        console.warn('Could not load the business list', error);
       }
     }
-
-    // turns a week of hours ("Monday: 9 AM – 5 PM", ...) into just today's line
-    function todaysHours(weekdayText) {
-      if (!Array.isArray(weekdayText) || weekdayText.length !== 7) {
-        return '';
-      }
-      // Mapbox lists Monday first; JavaScript counts Sunday as day 0
-      const todayIndex = (new Date().getDay() + 6) % 7;
-      return weekdayText[todayIndex];
-    }
-
-    // sends the question to one server; gives back the list of places it found, or throws if it fails
-    async function askServer(server, query) {
-      const stopper = new AbortController();
-      const timer = setTimeout(() => stopper.abort(), LOOKUP_TIMEOUT_MS);
-      try {
-        // send the question as a form (POST), which these servers answer more reliably than a long web address
-        const response = await fetch(server, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'data=' + encodeURIComponent(query),
-          signal: stopper.signal
-        });
-        if (!response.ok) {
-          throw new Error(`${server} is busy (${response.status})`);
-        }
-        const answer = await response.json();
-        return answer.elements || [];
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    // picks the website (and opening hours and phone, if listed) out of what OpenStreetMap sent back
-    function readWebsite(elements, name) {
-      for (const element of elements) {
-        const tags = element.tags || {};
-        const website = tags.website || tags['contact:website'] || tags.url || tags['brand:website'];
-        if (website) {
-          return {
-            name,
-            website,
-            hours: tags.opening_hours || '',
-            phone: tags.phone || tags['contact:phone'] || ''
-          };
-        }
-      }
-      return null;
-    }
+    map.once('pins-map-ready', loadBusinesses);
 
     map.onBusinessTap(business => {
       // while placing a new pin, a tap moves the pin instead

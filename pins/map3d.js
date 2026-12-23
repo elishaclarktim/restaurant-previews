@@ -293,7 +293,7 @@
             show3dLandmarks: !startInLightMode,             // landmark models (Eiffel Tower...): off in light mode
             // fewer labels and icons to load and place = a smoother map.
             // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
-            showPointOfInterestLabels: true,                // shop and restaurant icons: tap one to see its website
+            showPointOfInterestLabels: false,               // Mapbox's own shop icons: off. Pins draws only places whose website opens in the app
             showTransitLabels: false,                       // train and bus stop labels
             showPedestrianRoads: false                      // footpaths and walkways
           }
@@ -479,40 +479,100 @@
       });
     }
 
-    // the business (shop, restaurant, park...) drawn at a screen point, if there is one
-    businessAt(screenPoint) {
-      let features = [];
-      if (USE_MAPBOX) {
-        // Mapbox groups its business icons into a set called "poi"
-        features = this.gl.queryRenderedFeatures(screenPoint, {
-          target: { featuresetId: 'poi', importId: 'basemap' }
-        });
+    // draws the app's own business dots and names. Only these places can be tapped.
+    // list: [{ name, kind, group, website, hours, phone, lat, lng }, ...]
+    showBusinesses(list) {
+      const addToMap = () => this.addBusinessLayers(list);
+      if (this.gl.isStyleLoaded()) {
+        addToMap();
       } else {
-        features = this.gl.queryRenderedFeatures(screenPoint)
-          .filter(feature => feature.sourceLayer === 'poi');
+        this.gl.once('style.load', addToMap);
       }
-      const feature = features.find(found => found.properties && found.properties.name);
-      if (!feature) {
+    }
+
+    addBusinessLayers(list) {
+      const features = list.map(business => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [business.lng, business.lat] },
+        properties: business
+      }));
+      this.gl.addSource('pins-businesses', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features }
+      });
+
+      // a color for each kind of place
+      const dotColor = [
+        'match', ['get', 'group'],
+        'food', '#ff8a3d',
+        'drinks', '#c86bff',
+        'shop', '#3da5ff',
+        'stay', '#8a7dff',
+        '#2fc98b'           // fun things (museums, gyms, theaters...)
+      ];
+      // the map's own lettering: Mapbox and MapLibre have different fonts available
+      const labelFont = USE_MAPBOX ? ['DIN Pro Medium', 'Arial Unicode MS Regular'] : ['Noto Sans Regular'];
+      const firstZoomShown = 15;   // only when zoomed in to street level
+
+      this.gl.addLayer({
+        id: 'pins-business-dots',
+        type: 'circle',
+        source: 'pins-businesses',
+        minzoom: firstZoomShown,
+        paint: {
+          'circle-radius': 7,
+          'circle-color': dotColor,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+          ...(USE_MAPBOX ? { 'circle-emissive-strength': 1 } : {})   // glow, so night lighting doesn't darken the dots
+        }
+      });
+      this.gl.addLayer({
+        id: 'pins-business-names',
+        type: 'symbol',
+        source: 'pins-businesses',
+        minzoom: firstZoomShown,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': labelFont,
+          'text-size': 12,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+          'text-optional': true      // if names would overlap, hide the name but keep the dot
+        },
+        paint: {
+          'text-color': dotColor,
+          'text-halo-color': '#0e0f11',
+          'text-halo-width': 1.5,
+          ...(USE_MAPBOX ? { 'text-emissive-strength': 1 } : {})     // same for the names
+        }
+      });
+    }
+
+    // the business drawn at a screen point (dot or name), if there is one
+    businessAt(screenPoint) {
+      if (!this.gl.getLayer('pins-business-dots')) {
         return null;
       }
-      const info = feature.properties;
-      const [lng, lat] = feature.geometry.type === 'Point' ? feature.geometry.coordinates : [null, null];
-      return {
-        name: info.name,
-        kind: info.class || info.group || info.subclass || '',
-        lat,
-        lng
-      };
+      // look in a small square around the finger, so the dot doesn't have to be hit exactly
+      const reach = 10;
+      const tapArea = [
+        [screenPoint.x - reach, screenPoint.y - reach],
+        [screenPoint.x + reach, screenPoint.y + reach]
+      ];
+      const features = this.gl.queryRenderedFeatures(tapArea, {
+        layers: ['pins-business-dots', 'pins-business-names']
+      });
+      if (features.length === 0) {
+        return null;
+      }
+      return features[0].properties;
     }
 
     handleMapClick(glEvent) {
       if (this.businessTapHandler) {
         const business = this.businessAt(glEvent.point);
         if (business) {
-          if (business.lat === null) {
-            business.lat = glEvent.lngLat.lat;
-            business.lng = glEvent.lngLat.lng;
-          }
           const handled = this.businessTapHandler(business);
           if (handled !== false) {
             return; // the business window opened, so this isn't a normal map tap
