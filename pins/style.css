@@ -8743,3 +8743,30 @@ a {
 .dd-count span {
   opacity: .6
 }
+
+/* ---------- buttons wait for the map (see "buttons wait for the map" in app.js) ----------
+   While the map loads, the side bar, zoom slider and corner buttons are hidden.
+   When it's ready they fade in. */
+.map-loading .dock,
+.map-loading .zbar,
+.map-loading .locate-btn,
+.map-loading .pin-it,
+.map-loading .friend-wheel {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none
+}
+
+.buttons-arriving .dock,
+.buttons-arriving .zbar,
+.buttons-arriving .locate-btn,
+.buttons-arriving .pin-it,
+.buttons-arriving .friend-wheel {
+  animation: buttons-fade-in .5s ease-out
+}
+
+@keyframes buttons-fade-in {
+  from {
+    opacity: 0
+  }
+}

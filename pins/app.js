@@ -1719,8 +1719,8 @@
     /* ---------- scrolling through someone's pins with the side bar dial ----------
        While a person's pins are on the map, the side bar becomes a dial (see "pin dial" further down).
        Scrolling it up goes to their next pin (newest first): the map glides there and the pin's
-       little post window opens. Scrolling down goes back, and past the first pin the map
-       goes back to showing all of their pins. */
+       little post window opens. Scrolling down goes back, and stops on the first pin
+       (it stays there no matter how far down you scroll). */
     let dialRows = null;   // their pins, newest first (null when nobody's pins are showing)
     let dialIndex = -1;    // which pin the dial is on (-1: none yet, all pins in view)
 
@@ -1742,7 +1742,10 @@
     function goToDialPin(index) {
       if (!dialRows) return;
       const lastIndex = dialRows.length - 1;
-      const target = Math.min(Math.max(index, -1), lastIndex);
+      // the dial stops at both ends: once you're on a pin, scrolling down past the
+      // first one stays on it (it never drops back out to all of their pins)
+      const lowest = dialIndex >= 0 ? 0 : -1;
+      const target = Math.min(Math.max(index, lowest), lastIndex);
       if (target === dialIndex) return;
       if (target === -1) {
         // back past the first pin: close the post window and show all their pins again
@@ -11872,5 +11875,38 @@
     bar.querySelectorAll('.zb-btn').forEach(b => b.onclick = () => map.setZoom(Math.round(map.getZoom()) + +b.dataset
       .z));
     L.DomEvent.disableClickPropagation(bar);
+  })();
+
+  /* ---------- buttons wait for the map ----------
+     While the map is still loading, the side bar, zoom slider and corner buttons stay hidden
+     (index.html starts with the "map-loading" class). Once the map has drawn, they fade in. */
+  (() => {
+    const page = document.documentElement;
+    const LONGEST_WAIT_MS = 10000; // a slow connection: show the buttons anyway after this long
+    let shown = false;
+
+    function showButtons() {
+      if (shown) return;
+      shown = true;
+      page.classList.remove('map-loading');
+      page.classList.add('buttons-arriving');
+      const FADE_MS = 600;
+      setTimeout(() => page.classList.remove('buttons-arriving'), FADE_MS);
+    }
+
+    const engine = map.gl;
+    if (!engine) {
+      // the plain backup map has nothing to wait for
+      showButtons();
+      return;
+    }
+    const alreadyDrawn = engine.loaded() && engine.areTilesLoaded();
+    if (alreadyDrawn) {
+      showButtons();
+    } else {
+      // 'idle' means the map has finished loading and drawing what's on screen
+      engine.once('idle', showButtons);
+    }
+    setTimeout(showButtons, LONGEST_WAIT_MS);
   })();
 })();
