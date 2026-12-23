@@ -10,7 +10,8 @@ import time
 folder = sys.argv[1]
 state_code = sys.argv[2]
 south, west, north, east = (float(number) for number in sys.argv[3:7])
-SERVER = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+SERVER = 'https://overpass-api.de/api/interpreter'   # the main OpenStreetMap search server
+USER_AGENT = 'pins-map-builder/1.0'                   # the server asks scripts to say who they are
 SQUARE_SIZE = 1.0   # degrees
 
 def query_for(square_south, square_west, square_north, square_east):
@@ -25,15 +26,25 @@ area["ISO3166-2"="{state_code}"]->.state;
 );
 out tags center;'''
 
+FIRST_WAIT = 15        # seconds to wait after the server says it's busy; doubles after each try
+TRIES = 6              # 15 + 30 + 60 + 120 + 240 seconds of waiting before giving up on a square
+PAUSE_AFTER_SUCCESS = 3  # seconds between requests, to be gentle with the free public server
+
+
 def download(query):
-    for attempt in range(3):
+    wait = FIRST_WAIT
+    for attempt in range(TRIES):
         result = subprocess.run(
-            ['curl', '-s', '-m', '200', '-X', 'POST', '--data-urlencode', 'data=' + query, SERVER],
+            ['curl', '-s', '-m', '200', '-A', USER_AGENT, '-X', 'POST', '--data-urlencode', 'data=' + query, SERVER],
             capture_output=True, text=True, errors='replace')
         try:
-            return json.loads(result.stdout)['elements']
+            places = json.loads(result.stdout)['elements']
+            time.sleep(PAUSE_AFTER_SUCCESS)
+            return places
         except Exception:
-            time.sleep(10)   # server busy: wait and try again
+            # server busy: wait, then try again (waiting twice as long each time)
+            time.sleep(wait)
+            wait = wait * 2
     return None              # gave up on this square
 
 

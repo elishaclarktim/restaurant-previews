@@ -9148,3 +9148,321 @@ a {
     scale: 1
   }
 }
+
+/* ---------- the preview (an event window opened up) ----------
+   "+3 more here" when a place has other events coming up, and the Directions button
+   with "Details ›" beside it (tap the preview to open the big window). */
+.xw-also {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .08);
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap
+}
+
+/* long event names stop after three lines in the small window */
+.explore-window .xw-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden
+}
+
+.xw-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px
+}
+
+.xw-buttons .xw-go {
+  flex: 1;
+  margin-top: 0
+}
+
+.xw-details {
+  padding: 0 4px;
+  font-weight: 700;
+  white-space: nowrap
+}
+
+/* ---------- the big event window (see "the big window" in explore-places.js) ----------
+   Tap an event's preview and it grows out of it into this: the same dark glass window as a
+   widened profile, with the event at the top, other events at that place, then all about
+   the place. explore-places.js sets its size and spot, and moves it while it grows or shrinks. */
+.event-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1150;            /* the same layer as the profile's dimming: the side bar stays on top */
+  background: rgba(0, 0, 0, .4);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  opacity: 0;
+  transition: opacity .35s ease
+}
+
+.event-scrim.open {
+  opacity: 1
+}
+
+.event-window {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: rgba(12, 13, 15, .82);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 26px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .75), 0 0 0 .5px rgba(0, 0, 0, .8);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  opacity: 0
+}
+
+.event-window.open {
+  opacity: 1
+}
+
+/* growing open: it shows up right away, on top of the preview, and grows */
+.event-window.growing.open {
+  transition: transform .42s var(--ease), opacity .12s ease
+}
+
+/* shrinking closed: it stays visible while it shrinks, and fades out as it lands */
+.event-window.growing:not(.open) {
+  transition: transform .42s var(--ease), opacity .42s cubic-bezier(.7, 0, .9, .5)
+}
+
+/* the words fade in once it has mostly grown, and fade out first when it shrinks
+   (so they're never seen squashed) */
+.event-window .ew-scroll {
+  opacity: 0;
+  transition: opacity .16s ease
+}
+
+.event-window.open .ew-scroll {
+  opacity: 1;
+  transition: opacity .25s ease .14s
+}
+
+.ew-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, .55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--white);
+  font-size: 15px;
+  cursor: pointer
+}
+
+.ew-scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent
+}
+
+/* the picture at the top: the event's own, or the place from above */
+.ew-cover {
+  position: relative;
+  height: 220px;
+  background: #111
+}
+
+.ew-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover
+}
+
+/* the bottom of the picture fades into the glass */
+.ew-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 45%, rgba(12, 13, 15, .85))
+}
+
+.ew-body {
+  position: relative;
+  margin-top: -34px;
+  padding: 0 22px 28px
+}
+
+.ew-when {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600
+}
+
+.ew-title {
+  margin: 8px 0 4px;
+  color: var(--white);
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.15
+}
+
+.ew-cost {
+  margin-top: 4px;
+  font-weight: 700
+}
+
+.ew-description {
+  margin: 12px 0 0;
+  color: rgba(231, 233, 234, .86)
+}
+
+.ew-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px
+}
+
+.ew-button {
+  flex: 1;
+  padding: 11px 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .1);
+  color: var(--white);
+  font-weight: 800;
+  text-align: center
+}
+
+.ew-button.ew-main {
+  background: var(--white);
+  color: #000
+}
+
+.ew-event .xw-verified {
+  margin-top: 14px;
+  font-size: 12.5px
+}
+
+.ew-section {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, .08)
+}
+
+.ew-section h3 {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase
+}
+
+/* "Also coming up here": tap one to put it at the top */
+.ew-row-event {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .05);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s
+}
+
+.ew-row-event:hover {
+  background: rgba(255, 255, 255, .1)
+}
+
+.ew-row-when {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px
+}
+
+.ew-row-title {
+  display: block;
+  font-weight: 700
+}
+
+.ew-venue {
+  color: var(--white);
+  font-size: 19px;
+  font-weight: 800
+}
+
+.ew-place .xw-rating {
+  margin-top: 6px;
+  font-size: 13px
+}
+
+.ew-about {
+  margin: 12px 0 0;
+  color: rgba(231, 233, 234, .86)
+}
+
+.ew-facts {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px
+}
+
+.ew-fact {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 12px;
+  font-size: 13.5px
+}
+
+.ew-label {
+  color: var(--muted)
+}
+
+.ew-fact a,
+.ew-place .xw-source a {
+  color: #4cb3ff
+}
+
+@media (max-width:599px) {
+  .ew-cover {
+    height: 170px
+  }
+
+  .ew-body {
+    padding: 0 16px 24px
+  }
+
+  .ew-title {
+    font-size: 22px
+  }
+
+  .ew-fact {
+    grid-template-columns: 94px 1fr
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .event-window.growing.open,
+  .event-window.growing:not(.open) {
+    transition: opacity .2s ease
+  }
+}

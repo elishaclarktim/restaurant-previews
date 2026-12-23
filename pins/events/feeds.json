@@ -1,0 +1,50 @@
+[
+  {
+    "site": "https://virginiazoo.org",
+    "name": "the Virginia Zoo's calendar",
+    "home": {
+      "wanderlog": 267068,
+      "address": "3500 Granby St, Norfolk, VA 23504"
+    }
+  },
+  {
+    "site": "https://www.norfolkbotanicalgarden.org",
+    "name": "Norfolk Botanical Garden's calendar",
+    "home": {
+      "wanderlog": 23520,
+      "address": "6700 Azalea Garden Rd, Norfolk, VA 23518"
+    }
+  },
+  {
+    "site": "https://www.lewisginter.org",
+    "name": "Lewis Ginter Botanical Garden's calendar",
+    "home": {
+      "wanderlog": 11587,
+      "address": "1800 Lakeside Ave, Richmond, VA 23228"
+    }
+  },
+  {
+    "site": "https://www.richmondsymphony.com",
+    "name": "the Richmond Symphony's calendar"
+  },
+  {
+    "site": "https://www.virginiasymphony.org",
+    "name": "the Virginia Symphony's calendar"
+  },
+  {
+    "site": "https://www.norfolkarts.net",
+    "name": "Norfolk Arts' calendar"
+  },
+  {
+    "site": "https://visitwinchesterva.com",
+    "name": "Visit Winchester's calendar"
+  },
+  {
+    "site": "https://www.williamsburgfamilies.com",
+    "name": "Williamsburg Families' calendar"
+  },
+  {
+    "site": "https://beacheventsvb.com",
+    "name": "Beach Events VB's calendar"
+  }
+]
