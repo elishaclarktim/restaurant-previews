@@ -10954,8 +10954,9 @@
       if (!horizonIsOnScreen) {
         return [];
       }
-      // distances are measured from you (or from the middle of the map if we don't know where you are)
-      const measureFrom = myPositionNow() || map.getCenter();
+      // distances are measured from the middle of the map (where you're looking), so moving the map
+      // toward people on the horizon counts down the miles until you reach them
+      const measureFrom = map.getCenter();
       const outOfSight = [];
 
       for (const [id, marker] of markers) {

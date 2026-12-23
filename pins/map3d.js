@@ -42,6 +42,7 @@
   const SMOOTHNESS_SAMPLE_MS = 2500;    // how long to watch the map moving before deciding
   const startInLightMode = localStorage.getItem(LIGHT_MODE_STORAGE_KEY) === 'yes';
   const EARTH_RADIUS_METERS = 6371000;
+  const MOST_TILT = 85;  // degrees: the furthest the map tilts back (Mapbox allows up to 85)
 
   /* ---------- screen points (pixels) ---------- */
 
@@ -275,7 +276,7 @@
         center: [0, 0],
         zoom: 2,
         pitch: TILTED_PITCH,
-        maxPitch: 75,
+        maxPitch: MOST_TILT,  // tilt far enough back to look up at the sky over the buildings
         pixelRatio: startInLightMode ? 1 : Math.min(window.devicePixelRatio || 1, MAX_MAP_SHARPNESS),
         // the map's credit line (Mapbox and OpenStreetMap require it) as a small (i) button: tap it to read it.
         // Mapbox only takes true or false here, so for Mapbox the small button is added just below instead.
@@ -843,7 +844,7 @@
         camera.bearing = bearing;
       }
       if (pitch !== undefined) {
-        camera.pitch = Math.max(0, Math.min(75, pitch));
+        camera.pitch = Math.max(0, Math.min(MOST_TILT, pitch));
       }
       if (around) {
         const p = toPoint(around);
