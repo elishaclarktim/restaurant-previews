@@ -8586,3 +8586,106 @@ a {
   color: #0f1114;
   border-color: #fff
 }
+
+/* tapping someone's @username tag opens them, the same as tapping their picture */
+.cpin .cp-nm {
+  pointer-events: auto;
+  cursor: pointer
+}
+
+/* ...but a tag that's faded out can't be tapped, so it never blocks what's behind it */
+.pins-small .cpin:not(.me.name-on) .cp-nm,
+.friends-dots .cpin.pin-friend .cp-nm,
+.cpin.crowded .cp-nm {
+  pointer-events: none
+}
+
+/* ---------- pin dial (see "pin dial" in app.js) ----------
+   While someone's pins are on the map, the side bar's buttons make way for a little scroll bar:
+   a groove with up to 6 dots, small arrows at each end, and "2/18" under it. */
+.dock-dial {
+  display: none
+}
+
+.dock.dial-mode .dk {
+  display: none
+}
+
+.dock.dial-mode .dock-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 2px;
+  cursor: ns-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  outline: none;
+  animation: dial-in .3s cubic-bezier(.2, .8, .2, 1)
+}
+
+@keyframes dial-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(.9)
+  }
+}
+
+/* the groove the dots sit in, like a scroll bar */
+.dd-track {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  width: 26px;
+  min-height: 120px;            /* even with one pin it's tall enough to look scrollable */
+  padding: 12px 0;
+  gap: 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .28);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, .45),
+    inset 0 -1px 0 rgba(255, 255, 255, .12)
+}
+
+.dd-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .45);
+  cursor: pointer;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1), background-color .2s
+}
+
+/* the pin showing right now: a bigger, bright dot */
+.dd-dot.on {
+  background: #fff;
+  transform: scale(1.7);
+  box-shadow: 0 0 8px rgba(255, 255, 255, .6)
+}
+
+/* small arrows at the top and bottom, to show it scrolls up and down */
+.dd-arrow {
+  width: 8px;
+  height: 8px;
+  border-left: 2px solid rgba(255, 255, 255, .7);
+  border-top: 2px solid rgba(255, 255, 255, .7);
+  border-radius: 1px
+}
+
+.dd-arrow.up {
+  transform: translateY(2px) rotate(45deg)
+}
+
+.dd-arrow.down {
+  transform: translateY(-2px) rotate(225deg)
+}
+
+.dd-count {
+  color: #fff;
+  font: 600 10.5px/1 var(--font);
+  opacity: .85
+}

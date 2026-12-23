@@ -1610,6 +1610,7 @@
       const post = c.last;
       peekPlace = c;
       peekKeptOnScreen = true;
+      noteDialPin(c);
       // the map turns to the time of day the post was taken: noon looks like day, late night like night
       if (map.showLightFrom) {
         map.showLightFrom({ lat: c.lat, lng: c.lng }, new Date(post.ts));
@@ -1707,11 +1708,64 @@
       const mapStayedStill = mapPosition() === start.mapWas;
       const wasTap = slid < TAP_MOVE_LIMIT && mapStayedStill;
       // taps inside the open post (or its comments) don't count: the little window waits behind it
-      const tappedPeekOrPin = event.target.closest('.post-peek, .plpin, #viewer, .comments');
+      const tappedPeekOrPin = event.target.closest('.post-peek, .plpin, #viewer, .comments, .dock-dial');
       if (wasTap && !tappedPeekOrPin) {
         hidePostPeek();
         // the map tap that closed it shouldn't also close the person's profile (see the map's click handler)
         postPeek.dataset.closedAt = String(performance.now());
+      }
+    });
+
+    /* ---------- scrolling through someone's pins with the side bar dial ----------
+       While a person's pins are on the map, the side bar becomes a dial (see "pin dial" further down).
+       Scrolling it up goes to their next pin (newest first): the map glides there and the pin's
+       little post window opens. Scrolling down goes back, and past the first pin the map
+       goes back to showing all of their pins. */
+    let dialRows = null;   // their pins, newest first (null when nobody's pins are showing)
+    let dialIndex = -1;    // which pin the dial is on (-1: none yet, all pins in view)
+
+    // tell the dial how many pins there are and which one is showing
+    function tellDial() {
+      const count = dialRows ? dialRows.length : 0;
+      document.dispatchEvent(new CustomEvent('pins:pin-dial', { detail: { count, index: dialIndex } }));
+    }
+
+    // a pin's post window opened (by the dial or a tap on the pin): the dial moves to that pin
+    function noteDialPin(place) {
+      if (!dialRows) return;
+      const index = dialRows.findIndex(row => row.key === place.key);
+      if (index === -1 || index === dialIndex) return;
+      dialIndex = index;
+      tellDial();
+    }
+
+    function goToDialPin(index) {
+      if (!dialRows) return;
+      const lastIndex = dialRows.length - 1;
+      const target = Math.min(Math.max(index, -1), lastIndex);
+      if (target === dialIndex) return;
+      if (target === -1) {
+        // back past the first pin: close the post window and show all their pins again
+        dialIndex = -1;
+        hidePostPeek();
+        if (placeFit) {
+          map.flyTo(placeFit.center, placeFit.zoom, { duration: 0.7 });
+        }
+        tellDial();
+        return;
+      }
+      const place = dialRows[target];
+      const CLOSE_UP_ZOOM = 15;
+      map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 0.7 });
+      showPostPeek(place); // this also moves the dial (see noteDialPin)
+    }
+
+    document.addEventListener('pins:pin-dial-step', event => {
+      const { by, to } = event.detail;
+      if (typeof to === 'number') {
+        goToDialPin(to);
+      } else {
+        goToDialPin(dialIndex + by);
       }
     });
 
@@ -1906,6 +1960,10 @@
           center: map.getCenter(),
           zoom: map.getZoom()
         };
+        // the side bar turns into a dial for scrolling through these pins
+        dialRows = rows;
+        dialIndex = -1;
+        tellDial();
       };
       // glide to fit the places they've pinned nearby, then the pins fall in.
       // Places far away (another city or state) still get pins, but the map doesn't zoom out to fit them.
@@ -1939,6 +1997,10 @@
     function hidePlaces(animate = true) {
       if (!placeMode) return;
       hidePostPeek();
+      // their pins are going away, so the side bar goes back to normal
+      dialRows = null;
+      dialIndex = -1;
+      tellDial();
       const id = placeMode,
         tok = ++placeTok;
       placeMode = null;
@@ -1986,9 +2048,11 @@
       for (const c of places()) {
         const w = c.week.size;
         if (w < 2) continue;
-        const go = () => {
+        const go = event => {
+          // where the hotspot was tapped, so the window can grow out of it
+          const tapped = event && event.originalEvent;
           map.flyTo([c.lat, c.lng], 15);
-          openSheet('place', c.key);
+          openPlaceWindow(c.key, tapped ? { x: tapped.clientX, y: tapped.clientY } : null);
         };
         L.circleMarker([c.lat, c.lng], {
             radius: 10 + w * 2,
@@ -6738,8 +6802,20 @@
     $('#sheetClose').hidden = view.v === 'onboard' || view.v === 'signin';
     $('#sheet').classList.toggle('compact', view.v === 'onboard' || view.v ===
     'signin'); // small window on phones, map shows around it
-    $('#sheet').classList.toggle('win', view.v === 'compose'); // Pin in: the same window as the other side bar buttons
+    // Pin in and hotspots use the same window as the other side bar buttons
+    $('#sheet').classList.toggle('win', view.v === 'compose' || view.v === 'place');
     $('#sheet').hidden = false;
+  }
+
+  /* a hotspot's window (who pinned in at that place). It grows out of the spot that was tapped,
+     like every other window grows out of its button. */
+  function openPlaceWindow(key, tapPoint) {
+    openSheet('place', key);
+    const sheet = $('#sheet');
+    if (tapPoint) {
+      const box = sheet.getBoundingClientRect();
+      sheet.style.transformOrigin = `${tapPoint.x - box.left}px ${tapPoint.y - box.top}px`;
+    }
   }
 
   function hideSheet() {
@@ -7236,6 +7312,8 @@
       flickStart = onMyPicture ? { y: e.clientY, time: performance.now() } : null;
       // the friends list scrolls and is tapped like a normal list
       if (e.target.closest('.dock-friends')) return;
+      // the pin dial handles its own scrolling (see "pin dial")
+      if (e.target.closest('.dock-dial')) return;
       if (e.pointerType === 'mouse') return; // mouse: ordinary hover and click
       e.preventDefault();
       clearTimeout(nap);
@@ -7266,6 +7344,163 @@
     dock.addEventListener('pointerup', () => end(true));
     dock.addEventListener('pointercancel', () => end(false));
   })();
+  /* ---------- pin dial ----------
+     When someone's profile is open and their pins have dropped onto the map, the side bar's
+     buttons make way for a dial: a little scroll bar with up to 6 dots (one per pin, or 6 for
+     more than 6 pins). Drag it up or down (or scroll on it with a mouse or trackpad) to go
+     through their pins one by one. With more than 6 pins, keep dragging past the end of the bar
+     and it keeps going. When their pins go away, the normal side bar comes back. */
+  (() => {
+    const dock = $('.dock');
+    const dial = document.createElement('div');
+    dial.className = 'dock-dial';
+    dial.setAttribute('role', 'slider');
+    dial.setAttribute('aria-label', 'Scroll through their pins');
+    dial.tabIndex = 0;
+    dock.appendChild(dial);
+
+    const MOST_DOTS = 6;
+    const DRAG_STEP_PIXELS = 34;   // dragging this far up or down moves one pin
+    const WHEEL_STEP = 60;         // this much mouse wheel or trackpad scrolling moves one pin
+    const WHEEL_PAUSE_MS = 220;    // ...and at most one pin this often, so a long scroll doesn't race ahead
+
+    let count = 0;
+    let index = -1;
+
+    // ask the map part of the app to move to another pin
+    function step(by) {
+      document.dispatchEvent(new CustomEvent('pins:pin-dial-step', { detail: { by } }));
+    }
+    function jumpTo(to) {
+      document.dispatchEvent(new CustomEvent('pins:pin-dial-step', { detail: { to } }));
+    }
+
+    // which dot lights up: with 6 pins or fewer, one dot per pin;
+    // with more, the lit dot moves along the bar in proportion
+    function litDot(dotCount) {
+      if (index < 0) return -1;
+      if (count <= MOST_DOTS) return index;
+      return Math.round(index / (count - 1) * (dotCount - 1));
+    }
+
+    let drawnForCount = -1;  // how many pins the dots were last built for
+
+    // the dots are only rebuilt when the number of pins changes. Otherwise just the lit dot and
+    // the "2/18" change, so a dot being tapped isn't swapped out from under the finger.
+    function draw() {
+      if (count !== drawnForCount) {
+        buildDots();
+        drawnForCount = count;
+      }
+      const dotCount = Math.min(count, MOST_DOTS);
+      const lit = litDot(dotCount);
+      // the dots are listed top first, so the newest pin's dot is the last one
+      const dotsTopFirst = [...dial.querySelectorAll('.dd-dot')];
+      dotsTopFirst.forEach((dot, position) => {
+        const dotNumberFromBottom = dotCount - 1 - position;
+        dot.classList.toggle('on', dotNumberFromBottom === lit);
+      });
+      dial.querySelector('.dd-count').textContent = index < 0 ? `${count}` : `${index + 1}/${count}`;
+      dial.setAttribute('aria-valuenow', String(index + 1));
+    }
+
+    function buildDots() {
+      const dotCount = Math.min(count, MOST_DOTS);
+      const lit = litDot(dotCount);
+      const dots = [];
+      for (let dot = 0; dot < dotCount; dot += 1) {
+        // with 6 pins or fewer, tapping a dot goes straight to that pin
+        const pinForDot = count <= MOST_DOTS ? dot : Math.round(dot / (dotCount - 1 || 1) * (count - 1));
+        dots.push(`<button class="dd-dot${dot === lit ? ' on' : ''}" data-pin="${pinForDot}"
+          aria-label="Pin ${pinForDot + 1} of ${count}"></button>`);
+      }
+      const where = index < 0 ? `${count}` : `${index + 1}/${count}`;
+      // dots go from the bottom (newest pin) to the top, since scrolling up moves forward
+      dial.innerHTML = `
+        <span class="dd-arrow up" aria-hidden="true"></span>
+        <span class="dd-track">${dots.reverse().join('')}</span>
+        <span class="dd-arrow down" aria-hidden="true"></span>
+        <span class="dd-count">${where}</span>`;
+      dial.setAttribute('aria-valuemin', '0');
+      dial.setAttribute('aria-valuemax', String(count));
+      dial.setAttribute('aria-valuenow', String(index + 1));
+    }
+
+    document.addEventListener('pins:pin-dial', event => {
+      count = event.detail.count;
+      index = event.detail.index;
+      const showDial = count > 0;
+      if (showDial) {
+        draw();
+        // the friends list gives way to the dial too
+        dock.classList.remove('friends-mode');
+      }
+      dock.classList.toggle('dial-mode', showDial);
+    });
+
+    // dragging a finger up or down along the dial (it keeps going even past the end of the bar)
+    let drag = null;
+    dial.addEventListener('pointerdown', event => {
+      drag = { y: event.clientY, stepped: 0, moved: false };
+      try {
+        dial.setPointerCapture(event.pointerId);
+      } catch (err) {}
+      event.preventDefault();
+    });
+    dial.addEventListener('pointermove', event => {
+      if (!drag) return;
+      const wentUp = drag.y - event.clientY;
+      const stepsSoFar = Math.trunc(wentUp / DRAG_STEP_PIXELS);
+      if (Math.abs(wentUp) > 6) {
+        drag.moved = true;
+      }
+      if (stepsSoFar !== drag.stepped) {
+        step(stepsSoFar - drag.stepped);
+        drag.stepped = stepsSoFar;
+        haptic();
+      }
+    });
+    const endDrag = event => {
+      if (!drag) return;
+      const wasTap = !drag.moved;
+      drag = null;
+      // a tap on a dot goes straight to that pin
+      const dot = wasTap && event.target.closest && event.target.closest('.dd-dot');
+      if (dot) {
+        jumpTo(Number(dot.dataset.pin));
+      }
+    };
+    dial.addEventListener('pointerup', endDrag);
+    dial.addEventListener('pointercancel', () => {
+      drag = null;
+    });
+
+    // a mouse wheel or trackpad: scrolling up goes forward, down goes back
+    let wheelTotal = 0;
+    let lastWheelStep = 0;
+    dial.addEventListener('wheel', event => {
+      event.preventDefault();
+      wheelTotal += event.deltaY;
+      const now = performance.now();
+      if (Math.abs(wheelTotal) < WHEEL_STEP || now - lastWheelStep < WHEEL_PAUSE_MS) return;
+      step(wheelTotal < 0 ? 1 : -1);
+      wheelTotal = 0;
+      lastWheelStep = now;
+    }, { passive: false });
+
+    // arrow keys work too
+    dial.addEventListener('keydown', event => {
+      if (event.key === 'ArrowUp') {
+        step(1);
+        event.preventDefault();
+      }
+      if (event.key === 'ArrowDown') {
+        step(-1);
+        event.preventDefault();
+      }
+    });
+  })();
+
   /* ---------- friends in the side bar ----------
      Flick up from your profile picture: the side bar's buttons make way for your friends' pictures.
      Scroll through them, tap one to fly to where they are and see their card.
@@ -9318,9 +9553,82 @@
   }
   sideSwipe(exEl, followFinger(exEl), swipedExploreAway, () => springBack(exEl)); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
-    () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), $(
-      '#btnPin'), dx, dy, () => hideSheet()), () => springBack($('#sheet')),
-    () => false); // Pin in only closes with its X or a tap on the map, so swiping photos can't close it
+    () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), null, dx, dy, () => hideSheet()),
+    () => springBack($('#sheet')),
+    () => Boolean(view && view.v === 'place')); // only hotspot windows swipe away. Pin in only closes with its X or a map tap
+
+  /* hotspot window: at the top, pulling down (or a quick flick down) drops the window away
+     and you're back on the map */
+  (() => {
+    const sheet = $('#sheet');
+    const PULL_DOWN_DISTANCE = 90;   // pixels down that close it
+    const FLICK_SPEED = 0.6;         // pixels per millisecond: a fast flick closes it even if short
+    const FLICK_SHORTEST = 30;       // ...as long as it moved at least this far
+    let pull = null;
+    sheet.addEventListener('touchstart', event => {
+      const isPlaceWindow = view && view.v === 'place';
+      const atTheTop = sheet.scrollTop <= 0;
+      if (!isPlaceWindow || !atTheTop || event.touches.length !== 1) {
+        pull = null;
+        return;
+      }
+      const touch = event.touches[0];
+      pull = { x: touch.clientX, y: touch.clientY, time: performance.now(), following: false };
+    }, { passive: true });
+    sheet.addEventListener('touchmove', event => {
+      if (!pull) {
+        return;
+      }
+      const touch = event.touches[0];
+      const movedDown = touch.clientY - pull.y;
+      const movedSideways = Math.abs(touch.clientX - pull.x);
+      if (!pull.following) {
+        if (movedDown < -12 || movedSideways > 12) {
+          pull = null; // scrolling down the list, or a sideways swipe: not a pull
+          return;
+        }
+        if (movedDown < 12) {
+          return;
+        }
+        pull.following = true;
+      }
+      const slide = Math.max(0, movedDown);
+      sheet.style.transform = `translateY(${slide}px) scale(${Math.max(0.85, 1 - slide / 1500)})`;
+    }, { passive: true });
+    sheet.addEventListener('touchend', event => {
+      if (!pull || !pull.following) {
+        pull = null;
+        return;
+      }
+      const movedDown = event.changedTouches[0].clientY - pull.y;
+      const speed = movedDown / Math.max(1, performance.now() - pull.time);
+      pull = null;
+      const farEnough = movedDown > PULL_DOWN_DISTANCE;
+      const quickFlick = speed > FLICK_SPEED && movedDown > FLICK_SHORTEST;
+      if (farEnough || quickFlick) {
+        dropSheetDown();
+      } else {
+        springBack(sheet);
+      }
+    }, { passive: true });
+
+    // the window keeps sliding down and fades out, then closes
+    function dropSheetDown() {
+      const from = sheet.style.transform || 'none';
+      sheet.style.transform = '';
+      if (calm()) {
+        hideSheet();
+        return;
+      }
+      sheet.animate([
+        { transform: from, opacity: 1 },
+        { transform: 'translateY(60vh) scale(.85)', opacity: 0 }
+      ], { duration: 260, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).finished.then(() => {
+        hideSheet();
+        sheet.getAnimations().forEach(animation => animation.cancel());
+      });
+    }
+  })();
   $('#exClose').onclick = () => tuckExplore();
   exBody.addEventListener('click', onAct);
   // (there's no "my location" arrow button anymore: the Pin in button sits in that corner now,
@@ -9333,6 +9641,8 @@
     if (!pnEl.hidden) closePanel(true);
     const myBigProfileOpen = pop && pop.id === 'me' && pop.big;
     if (myBigProfileOpen) tuckProfile();
+    const placeWindowOpen = view && view.v === 'place';
+    if (placeWindowOpen) tuckInto($('#sheet'), null, 0, 0, () => hideSheet());
   });
   // when the map was just turning or moving, the "click" at the end of it isn't a real tap
   const JUST_MOVED_MS = 250;
@@ -10459,24 +10769,84 @@
     });
   })();
 
-  /* ---------- 3D button: tilt the map to see buildings, or look straight down ---------- */
+  /* ---------- people come first when tapping a crowded map ----------
+     Where there are lots of store dots and hotspot circles, a tap that just misses a person's
+     small picture used to open the store or hotspot behind them instead.
+     Now a tap near a person opens that person. "Near" is wider when zoomed out (where it's hard
+     to aim) and tight when zoomed in, so tapping right on a restaurant up close still opens it. */
   (() => {
-    const button = $('#btn3d');
-    if (!button) {
-      return;
+    const container = map.getContainer();
+    // how far from a person (in pixels) a tap still counts as tapping them
+    const REACH_ZOOMED_OUT = 44;   // at app zoom 13 and further out
+    const REACH_ZOOMED_IN = 12;    // at app zoom 17 and closer in
+    const FAR_ZOOM = 13;
+    const CLOSE_ZOOM = 17;
+
+    function reachForZoom() {
+      const zoom = map.getZoom();
+      const howFarIn = Math.min(1, Math.max(0, (zoom - FAR_ZOOM) / (CLOSE_ZOOM - FAR_ZOOM)));
+      return REACH_ZOOMED_OUT + (REACH_ZOOMED_IN - REACH_ZOOMED_OUT) * howFarIn;
     }
-    const showState = isOn => {
-      button.classList.toggle('on', isOn);
-      button.setAttribute('aria-pressed', String(isOn));
-      button.setAttribute('aria-label', isOn ? 'Turn 3D off' : 'Turn 3D on');
-    };
-    button.addEventListener('click', () => {
-      const turnOn = !map.is3D();
-      map.set3D(turnOn);
-      showState(turnOn);
-    });
-    // tilting the map by hand updates the button too
-    map.on('pitchend', () => showState(map.is3D()));
+
+    // how far a point is from a box on screen (0 if it's inside)
+    function distanceToBox(x, y, box) {
+      const outsideX = Math.max(box.left - x, 0, x - box.right);
+      const outsideY = Math.max(box.top - y, 0, y - box.bottom);
+      return Math.hypot(outsideX, outsideY);
+    }
+
+    // the person shown closest to a screen point, within reach, or null
+    function personNear(x, y) {
+      const reach = reachForZoom();
+      let closest = null;
+      let closestDistance = Infinity;
+      for (const person of container.querySelectorAll('.cpin')) {
+        // skip people who are hidden right now (faded out because of crowding, and so on)
+        if (Number(getComputedStyle(person).opacity) < 0.3) {
+          continue;
+        }
+        // their picture, and their name tag if it's showing
+        const parts = person.querySelectorAll('.cp-face, .cp-mini, .cp-nm');
+        for (const part of parts) {
+          const look = getComputedStyle(part);
+          if (look.display === 'none' || Number(look.opacity) < 0.3) {
+            continue;
+          }
+          const box = part.getBoundingClientRect();
+          if (box.width === 0) {
+            continue;
+          }
+          const distance = distanceToBox(x, y, box);
+          if (distance <= reach && distance < closestDistance) {
+            closest = person;
+            closestDistance = distance;
+          }
+        }
+      }
+      return closest;
+    }
+
+    // watch every tap on the map before anything else gets it
+    container.addEventListener('click', event => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      // only taps that landed on the map itself, a store dot, or a hotspot get moved to a person.
+      // A tap right on a person, their pins, or anything else keeps working as normal.
+      const onMapOrHotspot = target.tagName === 'CANVAS' || target.closest('.heat, .hot');
+      if (!onMapOrHotspot) {
+        return;
+      }
+      const person = personNear(event.clientX, event.clientY);
+      if (!person) {
+        return;
+      }
+      // stop the store or hotspot from opening, and open the person instead
+      event.stopPropagation();
+      event.preventDefault();
+      person.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: event.clientX, clientY: event.clientY }));
+    }, true);
   })();
 
   /* ---------- people past the horizon ----------
