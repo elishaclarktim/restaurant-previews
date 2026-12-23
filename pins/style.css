@@ -7690,3 +7690,24 @@ body.map-moving .locate-btn {
 .stats + .friends-list {
   margin-top: 8px
 }
+
+/* ---------- names, places and other tappable words: no underline, no effect. Tap and it goes there. ---------- */
+.link:hover,
+.who:hover b,
+.vp-name:hover,
+.vp-credit a,
+.vp-credit a:hover,
+.friend-row:hover b,
+.pc-dist.tappable,
+.pc-dist.tappable:hover,
+.live-off-btn,
+a {
+  text-decoration: none
+}
+
+.pc-dist.tappable,
+.friend-row,
+.who,
+.vp-name {
+  -webkit-tap-highlight-color: transparent
+}
