@@ -2,5 +2,5 @@
 {"name": "The Depot Lodge", "kind": "hotel", "group": "stay", "website": "https://www.depotlodge.com/", "hours": "", "phone": "", "lat": 37.569196, "lng": -80.261662},
 {"name": "Secton Forman's Cottage", "kind": "hotel", "group": "stay", "website": "https://www.depotlodge.com/", "hours": "", "phone": "", "lat": 37.569035, "lng": -80.26138},
 {"name": "Norfolk & Southern Caboose", "kind": "hotel", "group": "stay", "website": "https://www.depotlodge.com/", "hours": "", "phone": "", "lat": 37.569301, "lng": -80.261341},
-{"name": "Family Dollar", "kind": "variety_store shop", "group": "shop", "website": "https://www.familydollar.com/locations/va/new-castle/27581/", "hours": "Mo-Sa 09:00-22:00; Su 09:00-21:00", "phone": "+1 540-795-6986", "lat": 37.50336, "lng": -80.109882}
+{"name": "Family Dollar", "kind": "variety_store shop", "group": "shop", "website": "https://www.familydollar.com/locations/va/new-castle/27581/", "hours": "Mo-Sa 09:00-22:00; Su 09:00-21:00", "phone": "+1 540-795-6986", "lat": 37.50336, "lng": -80.109882, "logo": "https://www.familydollar.com/file/general/FD-Logo-desktop.png", "logoBackground": "light"}
 ]

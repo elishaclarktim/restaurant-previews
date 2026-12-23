@@ -1,10 +1,10 @@
 [
-{"name": "Big Fish Cider Company", "kind": "bar", "group": "drinks", "website": "https://bigfishcider.com/", "hours": "", "phone": "+1-540-468-2322", "lat": 38.412222, "lng": -79.582914},
+{"name": "Big Fish Cider Company", "kind": "bar", "group": "drinks", "website": "https://bigfishcider.com/", "hours": "", "phone": "+1-540-468-2322", "lat": 38.412222, "lng": -79.582914, "logo": "https://www.bigfishcider.com/wp-content/uploads/2020/11/big-fish-logo-300x125-1.png", "logoBackground": "light"},
 {"name": "Charles P. Jones Museum", "kind": "museum", "group": "fun", "website": "https://www.highlandcountyhistory.com/jones-mccoy-house", "hours": "", "phone": "", "lat": 38.413008, "lng": -79.581843},
 {"name": "Claire's Cakes & Cafe", "kind": "cafe", "group": "food", "website": "https://clairescakeco.com/", "hours": "Mo-Su 09:00-14:00", "phone": "+1-540-468-1800", "lat": 38.412528, "lng": -79.581452},
-{"name": "The Inn at Warm Springs", "kind": "hotel", "group": "stay", "website": "https://theinnatwarmsprings.com/", "hours": "", "phone": "", "lat": 38.053497, "lng": -79.779156},
-{"name": "The Inn at Gristmill Square", "kind": "hotel", "group": "stay", "website": "https://www.gristmillsquare.com/", "hours": "", "phone": "", "lat": 38.04818, "lng": -79.790337},
+{"name": "The Inn at Warm Springs", "kind": "hotel", "group": "stay", "website": "https://theinnatwarmsprings.com/", "hours": "", "phone": "", "lat": 38.053497, "lng": -79.779156, "logo": "https://theinnatwarmsprings.com/wp-content/uploads/2017/10/wsinnlogo.png", "logoBackground": "dark"},
+{"name": "The Inn at Gristmill Square", "kind": "hotel", "group": "stay", "website": "https://www.gristmillsquare.com/", "hours": "", "phone": "", "lat": 38.04818, "lng": -79.790337, "logo": "https://gristmillsquare.com/wp-content/uploads/2024/04/gristmill-logo-white.png", "logoBackground": "dark"},
 {"name": "Bath County Collision Center", "kind": "car_repair shop", "group": "shop", "website": "https://www.bathcountycollision.com/", "hours": "", "phone": "+1 540 996-4145", "lat": 38.046703, "lng": -79.741052},
-{"name": "The Highland Center Inn", "kind": "hotel", "group": "stay", "website": "https://highlandinnrenovation.org/", "hours": "", "phone": "", "lat": 38.41264, "lng": -79.580498},
+{"name": "The Highland Center Inn", "kind": "hotel", "group": "stay", "website": "https://highlandinnrenovation.org/", "hours": "", "phone": "", "lat": 38.41264, "lng": -79.580498, "logo": "https://highlandinnrenovation.org/wp-content/uploads/2022/03/Candid-Gold-Seal-svg.svg", "logoBackground": "light"},
 {"name": "Rockingham Cooperative Ace Hardware - Monterey", "kind": "doityourself shop", "group": "shop", "website": "https://www.rockinghamcoop.com/monterey", "hours": "Mo-Fr 07:30-17:00; Sa 07:30-12:00", "phone": "+1-540-468-2450", "lat": 38.412326, "lng": -79.575427}
 ]
