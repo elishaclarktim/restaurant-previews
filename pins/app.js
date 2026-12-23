@@ -2088,11 +2088,14 @@
       else youDot.setLatLng(p);
     }
 
+    let followZoomEndsAt = 0; // when "Follow live pin" finishes zooming in (see the 'follow' button)
     // move live pins every second
     setInterval(() => {
       for (const [id, m] of markers)
         if (showsLive(id)) m.setLatLng(livePos(id));
-      if (following && showsLive(following)) map.panTo(livePos(following), {
+      // keep the person you're following in the middle (but not while the map is still zooming in to them)
+      const stillZoomingIn = performance.now() < followZoomEndsAt;
+      if (following && showsLive(following) && !stillZoomingIn) map.panTo(livePos(following), {
         animate: true
       });
       // your live pin may have moved onto or off the screen
@@ -7346,10 +7349,12 @@
   })();
   /* ---------- pin dial ----------
      When someone's profile is open and their pins have dropped onto the map, the side bar's
-     buttons make way for a dial: a little scroll bar with up to 6 dots (one per pin, or 6 for
-     more than 6 pins). Drag it up or down (or scroll on it with a mouse or trackpad) to go
-     through their pins one by one. With more than 6 pins, keep dragging past the end of the bar
-     and it keeps going. When their pins go away, the normal side bar comes back. */
+     buttons make way for a dial: up to 6 dots (one per pin, or 6 for more than 6 pins), soft
+     arrows above and below, and "2/5" underneath.
+     Press it and it grows. Slide your finger up or down: a bright bubble follows your finger
+     smoothly along the dots, and each dot it passes takes the map to that pin.
+     With more than 6 pins, keep sliding past the end and it keeps going.
+     Tap a dot to jump straight to that pin. When their pins go away, the normal side bar comes back. */
   (() => {
     const dock = $('.dock');
     const dial = document.createElement('div');
@@ -7360,12 +7365,18 @@
     dock.appendChild(dial);
 
     const MOST_DOTS = 6;
-    const DRAG_STEP_PIXELS = 34;   // dragging this far up or down moves one pin
+    const DOT_SPACING = 34;        // pixels between dots, and how far to slide to move one pin
+    const TAP_SLIDE_LIMIT = 8;     // a finger that slides less than this is a tap
     const WHEEL_STEP = 60;         // this much mouse wheel or trackpad scrolling moves one pin
     const WHEEL_PAUSE_MS = 220;    // ...and at most one pin this often, so a long scroll doesn't race ahead
 
-    let count = 0;
-    let index = -1;
+    // a soft, rounded arrow (round ends and a round corner)
+    const ROUND_ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" ' +
+      'stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    let count = 0;   // how many pins
+    let index = -1;  // which pin is showing (-1: none yet)
+    let builtForCount = -1;
 
     // ask the map part of the app to move to another pin
     function step(by) {
@@ -7375,52 +7386,75 @@
       document.dispatchEvent(new CustomEvent('pins:pin-dial-step', { detail: { to } }));
     }
 
-    // which dot lights up: with 6 pins or fewer, one dot per pin;
-    // with more, the lit dot moves along the bar in proportion
-    function litDot(dotCount) {
+    function dotCount() {
+      return Math.min(count, MOST_DOTS);
+    }
+
+    // which dot is lit, counted from the bottom (the newest pin is the bottom dot).
+    // With more than 6 pins the lit dot moves along in proportion.
+    function litDot() {
       if (index < 0) return -1;
       if (count <= MOST_DOTS) return index;
-      return Math.round(index / (count - 1) * (dotCount - 1));
+      return Math.round(index / (count - 1) * (dotCount() - 1));
     }
 
-    let drawnForCount = -1;  // how many pins the dots were last built for
-
-    // the dots are only rebuilt when the number of pins changes. Otherwise just the lit dot and
-    // the "2/18" change, so a dot being tapped isn't swapped out from under the finger.
-    function draw() {
-      if (count !== drawnForCount) {
-        buildDots();
-        drawnForCount = count;
-      }
-      const dotCount = Math.min(count, MOST_DOTS);
-      const lit = litDot(dotCount);
-      // the dots are listed top first, so the newest pin's dot is the last one
-      const dotsTopFirst = [...dial.querySelectorAll('.dd-dot')];
-      dotsTopFirst.forEach((dot, position) => {
-        const dotNumberFromBottom = dotCount - 1 - position;
-        dot.classList.toggle('on', dotNumberFromBottom === lit);
-      });
-      dial.querySelector('.dd-count').textContent = index < 0 ? `${count}` : `${index + 1}/${count}`;
-      dial.setAttribute('aria-valuenow', String(index + 1));
+    // the pin a dot stands for
+    function pinForDot(dotFromBottom) {
+      if (count <= MOST_DOTS) return dotFromBottom;
+      return Math.round(dotFromBottom / (dotCount() - 1) * (count - 1));
     }
 
-    function buildDots() {
-      const dotCount = Math.min(count, MOST_DOTS);
-      const lit = litDot(dotCount);
+    // how far down from the top of the dots a dot sits, in pixels
+    function dotY(dotFromBottom) {
+      const fromTop = dotCount() - 1 - dotFromBottom;
+      return fromTop * DOT_SPACING + DOT_SPACING / 2;
+    }
+
+    function build() {
       const dots = [];
-      for (let dot = 0; dot < dotCount; dot += 1) {
-        // with 6 pins or fewer, tapping a dot goes straight to that pin
-        const pinForDot = count <= MOST_DOTS ? dot : Math.round(dot / (dotCount - 1 || 1) * (count - 1));
-        dots.push(`<button class="dd-dot${dot === lit ? ' on' : ''}" data-pin="${pinForDot}"
-          aria-label="Pin ${pinForDot + 1} of ${count}"></button>`);
+      for (let dotFromBottom = dotCount() - 1; dotFromBottom >= 0; dotFromBottom -= 1) {
+        const pin = pinForDot(dotFromBottom);
+        dots.push(`<button class="dd-dot" type="button" data-dot="${dotFromBottom}" tabindex="-1"
+          aria-label="Pin ${pin + 1} of ${count}"><i></i></button>`);
       }
-      const where = index < 0 ? `${count}` : `${index + 1}/${count}`;
-      // dots go from the bottom (newest pin) to the top, since scrolling up moves forward
       dial.innerHTML = `
-        <span class="dd-arrow up" aria-hidden="true"></span>
-        <span class="dd-track">${dots.reverse().join('')}</span>
-        <span class="dd-arrow down" aria-hidden="true"></span>
-        <span class="dd-count">${where}</span>`;
+        <span class="dd-arrow" aria-hidden="true">${ROUND_ARROW}</span>
+        <span class="dd-dots" style="height:${dotCount() * DOT_SPACING}px">
+          <span class="dd-bubble" aria-hidden="true"></span>
+          ${dots.join('')}
+        </span>
+        <span class="dd-arrow down" aria-hidden="true">${ROUND_ARROW}</span>
+        <span class="dd-count"></span>`;
+      builtForCount = count;
+    }
+
+    // the bright bubble sits on a spot along the dots (pixels from the top), or hides
+    function placeBubble(y, glide) {
+      const bubble = dial.querySelector('.dd-bubble');
+      if (!bubble) return;
+      bubble.classList.toggle('gliding', Boolean(glide));
+      bubble.classList.toggle('hidden', y === null);
+      if (y !== null) {
+        bubble.style.transform = `translateY(${y}px)`;
+      }
+    }
+
+    // only rebuilt when the number of pins changes, so a dot isn't swapped out from under a finger
+    function draw() {
+      if (count !== builtForCount) {
+        build();
+      }
+      const lit = litDot();
+      dial.querySelectorAll('.dd-dot').forEach(dot => {
+        dot.classList.toggle('on', Number(dot.dataset.dot) === lit);
+      });
+      if (!sliding) {
+        placeBubble(lit < 0 ? null : dotY(lit), true);
+      }
+      const countText = dial.querySelector('.dd-count');
+      countText.innerHTML = index < 0 ?
+        `<b>${count}</b> ${count === 1 ? 'pin' : 'pins'}` :
+        `<b>${index + 1}</b><span>/${count}</span>`;
       dial.setAttribute('aria-valuemin', '0');
       dial.setAttribute('aria-valuemax', String(count));
       dial.setAttribute('aria-valuenow', String(index + 1));
@@ -7431,49 +7465,71 @@
       index = event.detail.index;
       const showDial = count > 0;
       if (showDial) {
-        draw();
         // the friends list gives way to the dial too
         dock.classList.remove('friends-mode');
+      } else {
+        builtForCount = -1;
       }
       dock.classList.toggle('dial-mode', showDial);
+      if (showDial) {
+        draw();
+      }
     });
 
-    // dragging a finger up or down along the dial (it keeps going even past the end of the bar)
-    let drag = null;
+    /* sliding a finger along the dial.
+       The bubble follows the finger exactly; every DOT_SPACING pixels moves one pin. */
+    let sliding = null;
     dial.addEventListener('pointerdown', event => {
-      drag = { y: event.clientY, stepped: 0, moved: false };
+      event.preventDefault();
+      // the dot under the finger is remembered now: once the dial holds on to the finger,
+      // the browser reports the finger lifting from the dial, not from the dot
+      const dotPressed = event.target.closest('.dd-dot');
+      const lit = litDot();
+      sliding = {
+        startY: event.clientY,
+        bubbleStartY: lit < 0 ? dotY(0) : dotY(lit),
+        stepped: 0,
+        moved: false,
+        dotPressed
+      };
+      dock.classList.add('dial-pressed');
       try {
         dial.setPointerCapture(event.pointerId);
       } catch (err) {}
-      event.preventDefault();
+      haptic();
     });
     dial.addEventListener('pointermove', event => {
-      if (!drag) return;
-      const wentUp = drag.y - event.clientY;
-      const stepsSoFar = Math.trunc(wentUp / DRAG_STEP_PIXELS);
-      if (Math.abs(wentUp) > 6) {
-        drag.moved = true;
+      if (!sliding) return;
+      const wentUp = sliding.startY - event.clientY;
+      if (Math.abs(wentUp) > TAP_SLIDE_LIMIT) {
+        sliding.moved = true;
       }
-      if (stepsSoFar !== drag.stepped) {
-        step(stepsSoFar - drag.stepped);
-        drag.stepped = stepsSoFar;
+      if (!sliding.moved) return;
+      // the bubble rides along under the finger, kept between the top and bottom dots
+      const lowest = dotY(0);
+      const highest = dotY(dotCount() - 1);
+      const bubbleY = Math.min(lowest, Math.max(highest, sliding.bubbleStartY - wentUp));
+      placeBubble(bubbleY, false);
+      // each dot's worth of sliding moves one pin
+      const stepsSoFar = Math.round(wentUp / DOT_SPACING);
+      if (stepsSoFar !== sliding.stepped) {
+        step(stepsSoFar - sliding.stepped);
+        sliding.stepped = stepsSoFar;
         haptic();
       }
     });
-    const endDrag = event => {
-      if (!drag) return;
-      const wasTap = !drag.moved;
-      drag = null;
-      // a tap on a dot goes straight to that pin
-      const dot = wasTap && event.target.closest && event.target.closest('.dd-dot');
-      if (dot) {
-        jumpTo(Number(dot.dataset.pin));
+    const letGo = () => {
+      if (!sliding) return;
+      const tappedDot = !sliding.moved && sliding.dotPressed;
+      sliding = null;
+      dock.classList.remove('dial-pressed');
+      if (tappedDot) {
+        jumpTo(pinForDot(Number(tappedDot.dataset.dot)));
       }
+      draw(); // the bubble glides onto the lit dot
     };
-    dial.addEventListener('pointerup', endDrag);
-    dial.addEventListener('pointercancel', () => {
-      drag = null;
-    });
+    dial.addEventListener('pointerup', letGo);
+    dial.addEventListener('pointercancel', letGo);
 
     // a mouse wheel or trackpad: scrolling up goes forward, down goes back
     let wheelTotal = 0;
@@ -8757,7 +8813,14 @@
         break;
       case 'follow':
         following = following === id ? null : id;
-        if (following) map.setView(livePos(id), 16);
+        if (following) {
+          // zoom in onto their pin quickly and smoothly, instead of jumping straight there
+          const FOLLOW_ZOOM = 16.5;
+          const ZOOM_IN_SECONDS = 0.9;
+          map.flyTo(livePos(id), Math.max(map.getZoom(), FOLLOW_ZOOM), { duration: ZOOM_IN_SECONDS });
+          // the every-second "keep up with them" nudge waits until the zoom-in is done
+          followZoomEndsAt = performance.now() + ZOOM_IN_SECONDS * 1000 + 100;
+        }
         renderSheet();
         renderPop();
         placePop();
