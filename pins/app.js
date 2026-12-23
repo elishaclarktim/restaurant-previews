@@ -8977,6 +8977,41 @@
     flyHomeAndDropPin();
   }
 
+  /* ---------- my location button ----------
+     Flies the map to where you are right now. While your phone finds you, the map heads to the
+     last place it knew (your live spot or your pin), then moves on to your exact spot. */
+  (() => {
+    const button = $('#btnLocate');
+    const CLOSE_UP_ZOOM = 16.5;
+    const LOCATION_WAIT_MS = 8000;  // give up on finding you after this long
+    function flyTo(position) {
+      map.flyTo(position, Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 1.2 });
+    }
+    button.addEventListener('click', () => {
+      const lastKnown = myPositionNow();
+      if (lastKnown) flyTo(lastKnown);
+      if (!navigator.geolocation) {
+        if (!lastKnown) toast("Location isn't available in this browser.");
+        return;
+      }
+      button.classList.add('finding');
+      navigator.geolocation.getCurrentPosition(
+        found => {
+          button.classList.remove('finding');
+          const here = [found.coords.latitude, found.coords.longitude];
+          const metersOff = lastKnown ? metersBetween(lastKnown, here) : Infinity;
+          const SAME_SPOT_METERS = 30;
+          if (metersOff > SAME_SPOT_METERS) flyTo(here);
+        },
+        problem => {
+          button.classList.remove('finding');
+          if (!lastKnown) toast(geoWhy(problem));
+        },
+        { enableHighAccuracy: true, timeout: LOCATION_WAIT_MS, maximumAge: 10000 }
+      );
+    });
+  })();
+
   /* Signed in: open right where your pin is, close up and tilted. When the map is ready,
      a 📍 falls from the sky onto your spot, and your pin drops in under it. */
   function flyHomeAndDropPin() {
