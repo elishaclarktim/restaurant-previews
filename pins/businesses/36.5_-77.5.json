@@ -1,0 +1,13 @@
+[
+{"name": "Little Italy Grill", "kind": "restaurant", "group": "food", "website": "https://www.littleitalyon95.com/", "hours": "", "phone": "", "lat": 36.976387, "lng": -77.394067},
+{"name": "Popeyes", "kind": "fast_food", "group": "food", "website": "https://www.popeyes.com/store-locator/store/restaurant_85319", "hours": "10:00-22:00", "phone": "+1 434-246-2030", "lat": 36.977296, "lng": -77.394537},
+{"name": "Subway", "kind": "fast_food", "group": "food", "website": "https://restaurants.subway.com/united-states/va/stony-creek/13306b-st-johns-church-road", "hours": "24/7", "phone": "+1 434-246-6867", "lat": 36.977534, "lng": -77.395347},
+{"name": "Wendy's", "kind": "fast_food", "group": "food", "website": "https://locations.wendys.com/united-states/va/stony-creek/10410-blue-star-hwy", "hours": "07:00-22:00", "phone": "+1 434-886-0271", "lat": 36.976766, "lng": -77.394248},
+{"name": "Pino's Pizza", "kind": "restaurant", "group": "food", "website": "https://www.pinospizzacourtland.com/", "hours": "", "phone": "", "lat": 36.702971, "lng": -77.047733},
+{"name": "Nottoway Indian Tribe of Virginia Community House and Interpretive Center", "kind": "museum", "group": "fun", "website": "https://www.nottowayindians.org/", "hours": "", "phone": "+1-757-686-8602", "lat": 36.70624, "lng": -77.202875},
+{"name": "Griggs Lawn and Tractor", "kind": "country_store shop", "group": "shop", "website": "https://www.griggslawnandtractor.net/", "hours": "Mo-Fr 08:00-17:00; Sa 08:00-12:00", "phone": "+1-757-742-6231", "lat": 36.692998, "lng": -77.033371},
+{"name": "Wright Funeral Home", "kind": "funeral_directors shop", "group": "shop", "website": "https://www.wrightfuneralhome.org/", "hours": "", "phone": "+1-757-654-6555", "lat": 36.580769, "lng": -77.198798},
+{"name": "Edwards Hardware", "kind": "hardware shop", "group": "shop", "website": "https://www.truevalue.com/edwardshardware", "hours": "Mo-Fr 07:00-17:30; Sa 07:00-17:00", "phone": "+1 757-653-2122", "lat": 36.717426, "lng": -77.068205},
+{"name": "Hardee's", "kind": "fast_food", "group": "food", "website": "https://locations.hardees.com/va/courtland/28384-southampton-pkwy", "hours": "Mo-Sa 05:00-21:00; Su 06:00-21:00", "phone": "+1 757-653-2004", "lat": 36.686394, "lng": -77.023716},
+{"name": "Food Lion", "kind": "supermarket shop", "group": "shop", "website": "https://stores.foodlion.com/va/courtland/28344-southampton-pkwy", "hours": "Mo-Su 07:00-22:00", "phone": "+1-757-653-9790", "lat": 36.686583, "lng": -77.025134}
+]

@@ -1,0 +1,17 @@
+[
+{"name": "Machipongo Trading Company", "kind": "cafe", "group": "food", "website": "https://www.machipongotradingcompany.com/", "hours": "Mo-Sa 07:00-15:00", "phone": "+1-757-678-0005", "lat": 37.402922, "lng": -75.90485},
+{"name": "Cheriton Mini Storage", "kind": "storage_rental shop", "group": "shop", "website": "https://www.cheritonministorage.com/", "hours": "Mo-Fr 09:00-17:00; Sa 09:00-14:30", "phone": "+1-757-710-1079", "lat": 37.276371, "lng": -75.972325},
+{"name": "KC Auto Sales LLC", "kind": "car shop", "group": "shop", "website": "https://kcautosale.com", "hours": "Mo, We-Sa 09:00-18:00; Tu 09:00-21:00", "phone": "+1-757-710-8865", "lat": 37.393385, "lng": -75.91463},
+{"name": "Buttercups", "kind": "cafe", "group": "food", "website": "https://buttercupsva.com/", "hours": "Tu-Fr 07:00-14:00; Sa 08:00-14:00", "phone": "+1-757-767-3040", "lat": 37.353451, "lng": -75.945733},
+{"name": "Yuk Yuk & Joe's", "kind": "restaurant", "group": "food", "website": "https://www.yukyukandjoe.com/", "hours": "Mo-Su 11:00-22:00", "phone": "+1-757-678-7870", "lat": 37.36416, "lng": -75.9384},
+{"name": "Little Italy", "kind": "restaurant", "group": "food", "website": "https://www.littleitalyrestaurantva.com/", "hours": "", "phone": "", "lat": 37.475134, "lng": -75.857664},
+{"name": "Sting Ray's Restaurant", "kind": "restaurant", "group": "food", "website": "https://stingrays1950.wixsite.com/stingrays", "hours": "Su-Th 07:00-20:00; Fr-Sa 07:00-20:30", "phone": "+1-757-331-1541", "lat": 37.213395, "lng": -75.966663},
+{"name": "Florist By the Sea", "kind": "florist shop", "group": "shop", "website": "https://www.floristbythesea.com/", "hours": "Mo-Fr 09:00-17:00", "phone": "+1-757-442-4600", "lat": 37.477067, "lng": -75.857479},
+{"name": "A1 Seafood", "kind": "seafood shop", "group": "shop", "website": "https://a1-seafood.com/", "hours": "Mo-Sa 11:00-18:00; Su 11:00-17:00", "phone": "+1-757-331-1029", "lat": 37.277727, "lng": -75.976662},
+{"name": "Cornish & Holland Funeral Home", "kind": "funeral_directors shop", "group": "shop", "website": "https://www.cornishhollandfh.com/listings", "hours": "", "phone": "+1-757-331-2303", "lat": 37.284548, "lng": -75.970893},
+{"name": "Hardee's", "kind": "fast_food", "group": "food", "website": "https://locations.hardees.com/va/cape-charles/22031-lankford-highway", "hours": "", "phone": "+1 757-331-4029", "lat": 37.281203, "lng": -75.978208},
+{"name": "Budget Inn", "kind": "hotel", "group": "stay", "website": "https://www.oyorooms.com/us/253130/", "hours": "", "phone": "+1-281-938-8763", "lat": 37.482108, "lng": -75.854874},
+{"name": "Cape Motel", "kind": "motel", "group": "stay", "website": "https://capemotel.com/", "hours": "", "phone": "+1-757-331-1111", "lat": 37.213938, "lng": -75.969077},
+{"name": "The Great Machipongo Clam Shack", "kind": "restaurant", "group": "food", "website": "https://greatclams.com/", "hours": "Mo-Su 11:00-20:00", "phone": "+1-757-442-3800", "lat": 37.487365, "lng": -75.85108},
+{"name": "Shayer Auto Sales", "kind": "car shop", "group": "shop", "website": "https://www.shayerauto.com/", "hours": "Tu-Fr 10:00-17:00; Sa 10:00-16:00", "phone": "+1-757-267-4720", "lat": 37.289985, "lng": -75.97715}
+]

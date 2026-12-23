@@ -1,0 +1,5 @@
+[
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "website": "https://www.dollargeneral.com/store-directory/va/pound/2495", "hours": "", "phone": "+1-276-796-4234", "lat": 37.118239, "lng": -82.59869},
+{"name": "Crooked Road BBQ Company", "kind": "restaurant", "group": "food", "website": "https://visitwisecounty.com/places/crooked-road-bbq-company-pound/", "hours": "", "phone": "", "lat": 37.079347, "lng": -82.598947},
+{"name": "Baker Funeral Home", "kind": "funeral_directors shop", "group": "shop", "website": "https://bakerfuneralhomepound.com/", "hours": "", "phone": "+1-276-796-5808", "lat": 37.122518, "lng": -82.599756}
+]
