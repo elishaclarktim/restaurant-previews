@@ -2961,6 +2961,14 @@
           `<span class="st-nextchip">Next ${avatar(U(story.ids[story.ui + 1]), 20)}@${esc(U(story.ids[story.ui + 1]).handle)}</span>` :
           '') + (PHOTO_CREDIT[s.media] ?
           `<span class="st-credit">${esc(PHOTO_CREDIT[s.media].credit)} · Wikimedia Commons</span>` : '');
+      // a story with a song: play it, and show its name
+      if (s.music) {
+        playSong(s.music);
+        stMedia.insertAdjacentHTML('beforeend',
+          `<span class="st-music">${NOTE_ICON}${esc(s.music.title)} · ${esc(s.music.artist)}</span>`);
+      } else {
+        stopSong();
+      }
       story.t0 = performance.now();
       story.left = vid ? null : 5000;
       story.paused = false;
@@ -3055,6 +3063,7 @@
 
     function closeStory(swiped) {
       if (!story) return;
+      stopSong();
       const who = story.ids[story.ui],
         first = story.ids[0];
       cancelAnimationFrame(story.raf);
@@ -3276,6 +3285,7 @@
         }
         refresh();
         toast('Added to your story');
+        offerMusicForStory(S.stories[S.stories.length - 1]);
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
@@ -4143,6 +4153,7 @@
       <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button></span>${postMenuButton(p)}`;
       return `<article class="vpost" id="vp-${esc(p.id)}">
     <header>${head}</header>
+    ${postMusicHtml(p)}
     <div class="vp-media">${n
       ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
       : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}</div>
@@ -4255,6 +4266,7 @@
     // so closing the windows leaves you right there
     function followPost(pid) {
       if (!viewing) return;
+      syncPostMusic(pid); // the song of the post on screen plays
       const p = postById(pid);
       if (!p || p.lat == null || viewer.dataset.at === pid) return;
       viewer.dataset.at = pid;
@@ -4275,6 +4287,7 @@
 
     function closeViewer(animate) {
       if (!viewing || viewer.dataset.busy === 'closing') return;
+      stopSong();
       const viewerWindow = viewer.querySelector('.vw-win');
       const done = () => {
         viewing = null;
@@ -6628,6 +6641,7 @@
           </label>
           <div class="draft-preview" id="draftPhotos"></div>
         </div>
+        <div class="compose-music" id="composeMusic"></div>
         <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
         <button class="btn primary big">Pin in here</button>
       </form>`;
@@ -6697,6 +6711,11 @@
   }
 
   function closeSheet() {
+    if (view && view.v === 'compose' && composeHasWork()) {
+      // something else opened over Pin in: keep the post as a draft so it isn't lost
+      saveDraftOfPinIn();
+      toast('Your post was saved as a draft.');
+    }
     if (view && view.v !== 'onboard' && view.v !== 'signin') hideSheet();
   }
 
@@ -6926,6 +6945,7 @@
       start = myGeo || mine || [c.lat, c.lng];
     draftPhotos = [];
     draftEdits = [];
+    draftMusic = null;
     placeTyped = false;
     // the spot you're pinning, kept on the map but not drawn (no extra teardrop)
     draft = L.marker(start, {
@@ -6946,6 +6966,8 @@
         br = $('#btnPin').getBoundingClientRect(),
         r = sh.getBoundingClientRect();
       sh.style.transformOrigin = `${br.left + br.width / 2 - r.left}px ${br.top + br.height / 2 - r.top}px`;
+      bringBackSavedDraft();
+      drawDraftMusic();
       suggest();
     };
     // first your pin pops up and slams onto your spot, then the window comes up
@@ -7729,6 +7751,264 @@
     });
   }
 
+  /* ---------- leaving Pin in: save a draft, discard, or keep editing ---------- */
+  // is there anything in the Pin in window worth keeping?
+  function composeHasWork() {
+    if (!view || view.v !== 'compose') return false;
+    const form = $('#composeForm');
+    if (!form) return false;
+    const place = form.elements.place.value.trim();
+    const caption = form.elements.caption.value.trim();
+    return Boolean(place || caption || draftPhotos.length || draftMusic);
+  }
+
+  function saveDraftOfPinIn() {
+    const form = $('#composeForm');
+    if (!form) return false;
+    S.pinDraft = {
+      place: form.elements.place.value.trim(),
+      caption: form.elements.caption.value.trim(),
+      photos: draftPhotos.slice(),
+      edits: draftEdits.slice(),
+      music: draftMusic,
+      savedAt: Date.now()
+    };
+    return save();
+  }
+
+  // a saved draft fills the Pin in window back in
+  function bringBackSavedDraft() {
+    const saved = S.pinDraft;
+    const form = $('#composeForm');
+    if (!saved || !form) return;
+    form.elements.place.value = saved.place || '';
+    form.elements.caption.value = saved.caption || '';
+    placeTyped = Boolean(saved.place);
+    draftPhotos = (saved.photos || []).slice();
+    draftEdits = (saved.edits || draftPhotos.map(photo => ({ original: photo, settings: null }))).slice();
+    draftMusic = saved.music || null;
+    drawDraftPhotos();
+    toast('Your draft is back.');
+  }
+
+  function askBeforeLeavingPinIn() {
+    if (!composeHasWork()) {
+      tuckPin();
+      return;
+    }
+    const choices = `
+      <p class="leave-question"><b>Leave this post?</b><small>Save it as a draft to finish later, or discard it.</small></p>
+      <button type="button" data-leave="save">Save draft</button>
+      <button type="button" data-leave="discard" class="photo-menu-remove">Discard</button>
+      <button type="button" data-leave="stay">Keep editing</button>`;
+    const { menu, close } = openSlideUpMenu(choices, 'Leave this post?');
+    menu.addEventListener('click', event => {
+      const choice = event.target.closest('[data-leave]');
+      if (!choice) return;
+      close();
+      const answer = choice.dataset.leave;
+      if (answer === 'stay') return;
+      stopSong();
+      if (answer === 'save') {
+        if (saveDraftOfPinIn()) toast('Draft saved. It will be here next time you pin in.');
+      } else {
+        delete S.pinDraft;
+        save();
+      }
+      tuckPin();
+    });
+  }
+
+  /* ---------- music on posts and stories ----------
+     Search any song (Apple's free music search) and add it to a post or a story.
+     Apple lets apps play a 30-second clip of each song, so that's what plays. */
+  let draftMusic = null;          // the song picked for the post you're making
+  let musicMuted = false;         // tap a post's song to turn its sound off or on
+  const songPlayer = new Audio();
+  songPlayer.loop = true;
+  let songOn = null;              // the song playing right now
+
+  function playSong(song) {
+    if (!song || !song.preview || musicMuted) return;
+    const sameSong = songOn && songOn.preview === song.preview;
+    songOn = song;
+    if (!sameSong) {
+      songPlayer.src = song.preview;
+      // start from the part of the song that was picked
+      songPlayer.addEventListener('loadedmetadata', () => {
+        songPlayer.currentTime = song.start || 0;
+      }, { once: true });
+    }
+    songPlayer.play().catch(() => {});
+  }
+
+  function stopSong() {
+    songPlayer.pause();
+    songOn = null;
+  }
+
+  async function findSongs(words) {
+    const search = new URL('https://itunes.apple.com/search');
+    search.searchParams.set('term', words || 'top hits');
+    search.searchParams.set('media', 'music');
+    search.searchParams.set('entity', 'song');
+    search.searchParams.set('limit', '25');
+    const answer = await (await fetch(search)).json();
+    return answer.results
+      .filter(result => result.previewUrl)
+      .map(result => ({
+        title: result.trackName,
+        artist: result.artistName,
+        art: String(result.artworkUrl100 || '').replace('100x100', '200x200'),
+        preview: result.previewUrl,
+        start: 0
+      }));
+  }
+
+  // the song picker: search, tap ▶ to hear it, tap the song to add it
+  function openMusicPicker(whenPicked) {
+    const picker = document.createElement('div');
+    picker.className = 'photo-menu music-picker';
+    picker.innerHTML = `<div class="photo-menu-panel mp-panel" role="dialog" aria-modal="true" aria-label="Add music">
+        <div class="mp-top"><b>Add music</b><button type="button" class="ic mp-close" aria-label="Close">×</button></div>
+        <input type="search" class="mp-search" placeholder="Search any song or artist" enterkeyhint="search" autocomplete="off">
+        <div class="mp-list" role="list"><p class="muted mp-note">Loading songs…</p></div>
+      </div>`;
+    document.body.appendChild(picker);
+    const input = picker.querySelector('.mp-search');
+    const list = picker.querySelector('.mp-list');
+    let songs = [];
+    let searchNumber = 0;
+    let typingWait = null;
+    const TYPING_WAIT_MS = 300;
+
+    async function show(words) {
+      const thisSearch = ++searchNumber;
+      try {
+        const found = await findSongs(words);
+        if (thisSearch !== searchNumber) return; // a newer search started
+        songs = found;
+        list.innerHTML = songs.length ? songs.map((song, index) => `
+          <div class="mp-song" role="listitem">
+            <button type="button" class="mp-pick" data-pick="${index}">
+              <img src="${esc(song.art)}" alt="" loading="lazy">
+              <span><b>${esc(song.title)}</b><small>${esc(song.artist)}</small></span>
+            </button>
+            <button type="button" class="mp-play" data-play="${index}" aria-label="Play a bit of ${esc(song.title)}">${SONG_PLAY_ICON}</button>
+          </div>`).join('') : '<p class="muted mp-note">No songs found. Try other words.</p>';
+      } catch (error) {
+        list.innerHTML = '<p class="muted mp-note">Couldn’t reach the music search. Check your connection.</p>';
+      }
+    }
+
+    function closePicker() {
+      stopSong();
+      picker.classList.add('closing');
+      setTimeout(() => picker.remove(), 220);
+    }
+
+    input.addEventListener('input', () => {
+      clearTimeout(typingWait);
+      typingWait = setTimeout(() => show(input.value.trim()), TYPING_WAIT_MS);
+    });
+    picker.addEventListener('click', event => {
+      if (event.target === picker || event.target.closest('.mp-close')) {
+        closePicker();
+        return;
+      }
+      const playButton = event.target.closest('[data-play]');
+      if (playButton) {
+        const song = songs[Number(playButton.dataset.play)];
+        const alreadyPlaying = songOn && songOn.preview === song.preview && !songPlayer.paused;
+        list.querySelectorAll('.mp-play').forEach(button => {
+          button.innerHTML = SONG_PLAY_ICON;
+        });
+        if (alreadyPlaying) {
+          stopSong();
+        } else {
+          const wasMuted = musicMuted;
+          musicMuted = false; // you asked to hear it
+          playSong(song);
+          musicMuted = wasMuted;
+          playButton.innerHTML = PAUSE_ICON;
+        }
+        return;
+      }
+      const pickButton = event.target.closest('[data-pick]');
+      if (pickButton) {
+        const song = { ...songs[Number(pickButton.dataset.pick)] };
+        closePicker();
+        whenPicked(song);
+      }
+    });
+    show('');
+    setTimeout(() => input.focus({ preventScroll: true }), 250);
+  }
+
+  const SONG_PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>';
+  const PAUSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/></svg>';
+  const NOTE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/></svg>';
+  const SOUND_ON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const SOUND_OFF_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+  // the music row in Pin in: "Add music", or the song you picked
+  const SONG_PART_LONGEST_START = 15; // the clip is 30 seconds: start anywhere in the first 15
+  function drawDraftMusic() {
+    const row = $('#composeMusic');
+    if (!row) return;
+    if (!draftMusic) {
+      row.innerHTML = `<button type="button" class="add-music" data-act="addmusic">${NOTE_ICON}<span>Add music</span></button>`;
+      return;
+    }
+    const playing = songOn && songOn.preview === draftMusic.preview && !songPlayer.paused;
+    row.innerHTML = `<div class="music-chip">
+        <img src="${esc(draftMusic.art)}" alt="">
+        <span class="mc-text"><b>${esc(draftMusic.title)}</b><small>${esc(draftMusic.artist)}</small></span>
+        <button type="button" class="mc-btn" data-act="previewmusic" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? PAUSE_ICON : SONG_PLAY_ICON}</button>
+        <button type="button" class="mc-btn" data-act="removemusic" aria-label="Remove song">×</button>
+      </div>
+      <label class="song-part">Start the song at <output>0:${String(draftMusic.start || 0).padStart(2, '0')}</output>
+        <input type="range" id="songStart" min="0" max="${SONG_PART_LONGEST_START}" step="1" value="${draftMusic.start || 0}">
+      </label>`;
+  }
+
+  // playing the right song for the post on screen (see followPost)
+  function syncPostMusic(pid) {
+    const post = postById(pid);
+    if (post && post.music) {
+      playSong(post.music);
+    } else {
+      stopSong();
+    }
+  }
+
+  function postMusicHtml(post) {
+    if (!post.music) return '';
+    return `<button type="button" class="vp-music${musicMuted ? ' muted' : ''}" data-act="postmusic" data-pid="${esc(post.id)}"
+      aria-label="${esc(post.music.title)} by ${esc(post.music.artist)}. Tap to turn the sound ${musicMuted ? 'on' : 'off'}">
+      ${NOTE_ICON}<span class="vp-music-name">${esc(post.music.title)} · ${esc(post.music.artist)}</span>
+      <span class="vp-sound">${musicMuted ? SOUND_OFF_ICON : SOUND_ON_ICON}</span></button>`;
+  }
+
+  // a new story: offer to add a song to it
+  function offerMusicForStory(storyItem) {
+    const choices = `
+      <p class="leave-question"><b>Add music to your story?</b></p>
+      <button type="button" data-story-music="add">Add music</button>
+      <button type="button" data-story-music="skip">Not now</button>`;
+    const { menu, close } = openSlideUpMenu(choices, 'Add music to your story');
+    menu.addEventListener('click', event => {
+      const choice = event.target.closest('[data-story-music]');
+      if (!choice) return;
+      close();
+      if (choice.dataset.storyMusic !== 'add') return;
+      openMusicPicker(song => {
+        storyItem.music = song;
+        if (save()) toast(`Added “${song.title}” to your story`);
+      });
+    });
+  }
+
   /* ---------- photo editor ----------
      Filters, adjustments (brightness, contrast, saturation, warmth, fade, vignette, sharpness)
      and cropping (shape, zoom, move, turn, straighten). Everything is worked out from the original
@@ -8490,6 +8770,45 @@
         draftEdits.splice(+b.dataset.i, 1);
         drawDraftPhotos();
         break;
+      case 'addmusic':
+        openMusicPicker(song => {
+          draftMusic = song;
+          drawDraftMusic();
+        });
+        break;
+      case 'previewmusic': {
+        const playing = songOn && songOn.preview === draftMusic.preview && !songPlayer.paused;
+        if (playing) {
+          stopSong();
+        } else {
+          const wasMuted = musicMuted;
+          musicMuted = false;
+          playSong(draftMusic);
+          songPlayer.currentTime = draftMusic.start || 0;
+          musicMuted = wasMuted;
+        }
+        drawDraftMusic();
+        break;
+      }
+      case 'removemusic':
+        stopSong();
+        draftMusic = null;
+        drawDraftMusic();
+        break;
+      case 'postmusic': {
+        // turn post sound off or on
+        musicMuted = !musicMuted;
+        if (musicMuted) {
+          stopSong();
+        } else {
+          syncPostMusic(b.dataset.pid);
+        }
+        document.querySelectorAll('.vp-music').forEach(button => {
+          button.classList.toggle('muted', musicMuted);
+          button.querySelector('.vp-sound').innerHTML = musicMuted ? SOUND_OFF_ICON : SOUND_ON_ICON;
+        });
+        break;
+      }
       case 'viewdraftphoto':
         viewDraftPhoto(Number(b.dataset.i));
         break;
@@ -8578,6 +8897,16 @@
         onPlaceTyping();
       }
       if (e.target.id === 'avZoom') setZoom(+e.target.value);
+      if (e.target.id === 'songStart' && draftMusic) {
+        draftMusic.start = Number(e.target.value);
+        e.target.parentElement.querySelector('output').textContent = `0:${String(draftMusic.start).padStart(2, '0')}`;
+        // hear the new starting point
+        const wasMuted = musicMuted;
+        musicMuted = false;
+        playSong(draftMusic);
+        songPlayer.currentTime = draftMusic.start;
+        musicMuted = wasMuted;
+      }
     }); body.addEventListener('change', e => {
     if (e.target.id === 'avIn' && e.target.files[0]) {
       const f = e.target.files[0];
@@ -8758,13 +9087,18 @@
         lng: ll.lng,
         caption: f.get('caption').trim(),
         photos: draftPhotos.slice(),
+        music: draftMusic,
         ts: Date.now()
       };
       S.posts.push(post);
+      const savedDraftBefore = S.pinDraft;
+      delete S.pinDraft; // posted: the saved draft isn't needed anymore
       if (!save()) {
         S.posts.pop();
+        S.pinDraft = savedDraftBefore;
         return;
       }
+      stopSong();
       dropPinFromSheet(ll, () => {
         refresh();
         openPop('me');
@@ -8774,7 +9108,7 @@
   });
 
   $('#sheetClose').onclick = () => {
-    if (view && view.v === 'compose') return tuckPin();
+    if (view && view.v === 'compose') return askBeforeLeavingPinIn();
     const goBackToMyProfile = view && view.v === 'edit' && view.backToMyProfile;
     closeSheet();
     if (goBackToMyProfile) {
@@ -8795,6 +9129,7 @@
     if (!rwEl.hidden) return closeReels();
     if (!exEl.hidden) return closeExplore(true);
     if (pop) pop.big && markers.has(pop.id) ? setPopBig(false) : closePop(true);
+    else if (view && view.v === 'compose') askBeforeLeavingPinIn();
     else closeSheet();
   });
   // opening anything from the side bar first closes whatever else is open, however deep you are in it
@@ -8946,7 +9281,7 @@
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
     () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), $(
       '#btnPin'), dx, dy, () => hideSheet()), () => springBack($('#sheet')),
-    () => view && view.v === 'compose');
+    () => false); // Pin in only closes with its X or a tap on the map, so swiping photos can't close it
   $('#exClose').onclick = () => tuckExplore();
   exBody.addEventListener('click', onAct);
   // (there's no "my location" arrow button anymore: the Pin in button sits in that corner now,
@@ -8967,7 +9302,10 @@
     lastMapMoveTime = performance.now();
   });
   map.on('click', () => {
-    if (draft) return;
+    if (draft) {
+      askBeforeLeavingPinIn(); // tapping the map is one of the two ways out of Pin in
+      return;
+    }
     const mapJustMoved = performance.now() - lastMapMoveTime < JUST_MOVED_MS;
     if (mapJustMoved) return;
     // a pin's post window was open: this tap only closed that. The next tap closes the profile.
