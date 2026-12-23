@@ -2220,7 +2220,7 @@
           <span class="lp-thumb" aria-hidden="true">👍</span>
           <span><b>${esc(place.name)}</b><small>${kind}${howFar}</small></span></button>`;
       }).join('');
-      return `<h3>Places you liked <small class="only-you">🔒 Only you can see this</small></h3>
+      return `<h3>Places you liked <small class="only-you"><svg class="lock-ic-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Only you can see this</small></h3>
         <div class="liked-places">${rows}</div>`;
     }
 
@@ -7208,8 +7208,24 @@
         .sort((a, b) => Number(showsLive(b)) - Number(showsLive(a)) || howFar(a) - howFar(b));
     }
 
+    // the bar's height glides from the old size to the new one instead of jumping
+    function glideDockHeight(change) {
+      const heightBefore = dock.offsetHeight;
+      change();
+      const heightAfter = dock.offsetHeight;
+      if (calm() || heightBefore === heightAfter) return;
+      dock.animate(
+        [{ height: `${heightBefore}px` }, { height: `${heightAfter}px` }],
+        { duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+      );
+    }
+
+    const ICONS_OUT_MS = 180;    // the buttons roll up and out
+    const FRIENDS_OUT_MS = 180;  // the friends roll down and out
+    let switching = false;
+
     function showFriends() {
-      if (!S.me) return;
+      if (!S.me || switching || dock.classList.contains('friends-mode')) return;
       const friends = friendsInOrder();
       if (!friends.length) {
         toast('Add some friends to see them here.');
@@ -7222,12 +7238,33 @@
           aria-label="Go to @${esc(user.handle)}" data-label="@${esc(user.handle)}">${avatar(user, 38)}${liveDot}</button>`;
       }).join('');
       list.scrollTop = 0;
-      dock.classList.add('friends-mode');
+      // first the buttons slide away, then the friends rise up out of your picture
+      switching = true;
+      dock.classList.add('icons-leaving');
+      setTimeout(() => {
+        dock.classList.remove('icons-leaving');
+        glideDockHeight(() => dock.classList.add('friends-mode'));
+        switching = false;
+      }, calm() ? 0 : ICONS_OUT_MS);
     }
 
     function hideFriends() {
-      dock.classList.remove('friends-mode');
+      if (switching || !dock.classList.contains('friends-mode')) return;
+      switching = true;
+      dock.classList.add('friends-leaving');
+      setTimeout(() => {
+        dock.classList.remove('friends-leaving');
+        glideDockHeight(() => dock.classList.remove('friends-mode'));
+        // the buttons come back, bottom one first
+        dock.classList.add('icons-returning');
+        setTimeout(() => dock.classList.remove('icons-returning'), 500);
+        switching = false;
+      }, calm() ? 0 : FRIENDS_OUT_MS);
     }
+
+    // number the buttons from the top down, so they roll back in one after another
+    const buttonsTopFirst = [...dock.querySelectorAll('.dk:not(#btnMe)')];
+    buttonsTopFirst.forEach((button, index) => button.style.setProperty('--back-n', index));
 
     document.addEventListener('pins:friends-in-dock', showFriends);
     list.addEventListener('click', event => {
@@ -7243,6 +7280,15 @@
       hideFriends();
     }, true);
     map.on('click', hideFriends);
+    // tapping anywhere outside the side bar closes the friends too
+    document.addEventListener('pointerdown', event => {
+      if (!dock.contains(event.target)) hideFriends();
+    }, true);
+    // moving the map yourself (drag, pinch, turn) brings the normal side bar back too
+    map.on('dragstart', hideFriends);
+    map.on('zoomstart rotatestart pitchstart', event => {
+      if (event.originalEvent) hideFriends();
+    });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') hideFriends();
     });
@@ -9140,7 +9186,8 @@
     const MY_PIN_TILT = 55;
     const myPosition = posOf('me');
     if (!myPosition) {
-      return; // no pin yet: stay where the map opened
+      showWhereIAmNow(); // no pin yet: still show where you are
+      return;
     }
     map.setView(myPosition, MY_PIN_ZOOM, {
       animate: false
@@ -9148,7 +9195,51 @@
     map.moveCamera({
       pitch: MY_PIN_TILT
     });
-    map.once('pins-map-ready', () => dropPinEmoji(myPosition));
+    map.once('pins-map-ready', () => {
+      dropPinEmoji(myPosition);
+      // the map didn't move to get here, so show your @name under your pin now
+      const NAME_AFTER_DROP_MS = 900;
+      setTimeout(updateMyName, NAME_AFTER_DROP_MS);
+    });
+    showWhereIAmNow();
+  }
+
+  /* Opening the app: find where you are right now. Your "you are here" dot shows up there, and
+     if you're away from your last pin, the map glides over to you (unless you've already moved it). */
+  function showWhereIAmNow() {
+    if (!navigator.geolocation) return;
+    const FAR_FROM_PIN_METERS = 150;
+    const LOCATION_WAIT_MS = 10000;
+    const CLOSE_UP_ZOOM = 16.5;
+    let movedByHand = false;
+    const noticeHandMove = () => {
+      movedByHand = true;
+    };
+    map.once('dragstart', noticeHandMove);
+    const findMe = () => navigator.geolocation.getCurrentPosition(
+      found => {
+        const here = [found.coords.latitude, found.coords.longitude];
+        setYou(here);
+        drawPins();
+        const myPin = posOf('me');
+        const farFromPin = !myPin || metersBetween(myPin, here) > FAR_FROM_PIN_METERS;
+        if (farFromPin && !movedByHand) {
+          map.flyTo(here, Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 1.4 });
+        }
+      },
+      () => {}, // no location (not allowed or not found): the map stays on your pin
+      { enableHighAccuracy: true, timeout: LOCATION_WAIT_MS, maximumAge: 30000 }
+    );
+    // don't ask again if location was turned off for this site
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' })
+        .then(status => {
+          if (status.state !== 'denied') findMe();
+        })
+        .catch(findMe);
+    } else {
+      findMe();
+    }
   }
 
   function dropPinEmoji(position) {

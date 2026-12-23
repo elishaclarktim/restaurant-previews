@@ -7528,6 +7528,11 @@ body.map-moving .locate-btn {
   align-items: center;
   gap: 8px;
   max-height: 252px;            /* about as tall as the buttons it replaces; scroll for more */
+  /* faces fade out softly at the top and bottom edges instead of being cut off by a straight line */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 26px), transparent 100%);
+  padding: 8px 0 18px;
+  margin-bottom: -14px;         /* the list runs right down behind your picture */
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -7546,7 +7551,7 @@ body.map-moving .locate-btn {
   height: 40px;
   padding: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, .55);
+  border: 0;
   background: transparent;
   cursor: pointer;
   /* each friend pops in a moment after the one above it */
@@ -7575,15 +7580,9 @@ body.map-moving .locate-btn {
   height: 11px;
   border-radius: 50%;
   background: #ff3347;
-  border: 2px solid #111
+  box-shadow: 0 0 4px rgba(0, 0, 0, .5)
 }
 
-@keyframes df-pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(.6)
-  }
-}
 
 /* ---------- Friends on your profile: a plain heading that drops down a list ---------- */
 .friends-drop {
@@ -7710,4 +7709,92 @@ a {
 .who,
 .vp-name {
   -webkit-tap-highlight-color: transparent
+}
+
+/* friends in the side bar: smooth switching (see "friends in the side bar" in app.js) */
+.df-friend .av {
+  border: 0 !important;
+  box-shadow: none !important
+}
+
+/* your picture stays on top while friends scroll behind it */
+.dock.friends-mode #btnMe {
+  position: relative;
+  z-index: 1
+}
+
+/* opening: the buttons roll up and out of the bar... */
+.dock.icons-leaving .dk:not(#btnMe) {
+  animation: dk-roll-up-out .18s cubic-bezier(.5, 0, .75, 0) forwards
+}
+
+@keyframes dk-roll-up-out {
+  to {
+    opacity: 0;
+    transform: translateY(-36px)
+  }
+}
+
+/* ...and your friends roll up in from below (see .df-friend, which uses df-pop-in) */
+@keyframes df-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(34px)
+  }
+}
+
+/* closing: the friends roll down and out... */
+.dock.friends-leaving .df-friend {
+  animation: df-roll-down-out .18s cubic-bezier(.5, 0, .75, 0) forwards
+}
+
+@keyframes df-roll-down-out {
+  to {
+    opacity: 0;
+    transform: translateY(36px)
+  }
+}
+
+/* ...and the buttons roll back down into place, top one first */
+.dock.icons-returning .dk:not(#btnMe) {
+  animation: dk-roll-down-in .34s cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--back-n, 0) * 28ms)
+}
+
+@keyframes dk-roll-down-in {
+  from {
+    opacity: 0;
+    transform: translateY(-34px)
+  }
+}
+
+/* your profile picture in the side bar: just the picture, no black ring around it */
+.dk.me {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35)
+}
+
+/* the lock next to "Only you can see this": a plain white icon, the same white as the side bar icons */
+.only-you {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px
+}
+
+.lock-ic-small {
+  width: 13px;
+  height: 13px;
+  color: #fff;
+  flex: none
+}
+
+/* followers / following / friends lists show about 7 people, then scroll inside for the rest */
+.friends-list {
+  max-height: 370px;            /* about 7 and a half rows, so the cut-off one hints there is more */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none
+}
+
+.friends-list::-webkit-scrollbar {
+  display: none
 }
