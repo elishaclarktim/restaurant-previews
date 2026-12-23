@@ -1224,9 +1224,12 @@
       const z = Math.round(map.getZoom()),
         el = map.getContainer();
       const [hs, nl] = z < 10 ? [0, 0] : z >= 17 ? [13, 24] : PIN_SIZES[z];
-      // pins grow smoothly as you zoom in and shrink as you zoom out (follows the zoom frame by frame, even mid-pinch)
+      // pins stay about the same size at every zoom: a little bigger as you zoom out (so you can still
+      // see them), a little smaller as you zoom in (follows the zoom frame by frame, even mid-pinch)
+      const PIN_SIZE_AT_ZOOM_14 = 1;
+      const PIN_SIZE_CHANGE_PER_ZOOM = 0.03;
       const zf = map.getZoom(),
-        ps = Math.max(0.45, Math.min(1.2, 0.8 + (zf - 13) * 0.1));
+        ps = Math.max(0.85, Math.min(1.12, PIN_SIZE_AT_ZOOM_14 - (zf - 14) * PIN_SIZE_CHANGE_PER_ZOOM));
       const fdots = zf < FRIEND_DOT_ZOOM,
         ds = Math.max(0.4, Math.min(1, 0.4 + (zf - 3) * 0.075)); // dots: smaller the further out, never gone
       pinGeo = {
@@ -1647,16 +1650,25 @@
           zoom: map.getZoom()
         };
       };
-      // glide to fit everywhere they've pinned, then the pins fall in
-      const pts = rows.map(c => [c.lat, c.lng]);
+      // glide to fit the places they've pinned nearby, then the pins fall in.
+      // Places far away (another city or state) still get pins, but the map doesn't zoom out to fit them.
+      const NEARBY_PLACES_METERS = 16000;  // about 10 miles
       const own = markers.get(id);
+      const middle = own ? own.getLatLng() : map.getCenter();
+      const pts = rows
+        .map(c => [c.lat, c.lng])
+        .filter(spot => map.distance(middle, spot) <= NEARBY_PLACES_METERS);
       if (own) pts.push(own.getLatLng());
       if (pts.length > 1) {
         // the map glides while everyone else floats away, and their places fall in as it arrives
         requestAnimationFrame(() => {
           if (placeMode !== id || tok !== placeTok) return;
+          // never zoom out past neighborhood level (or farther than you already are)
+          const NEIGHBORHOOD_ZOOM = 13.5;
           map.flyToBounds(L.latLngBounds(pts).pad(0.25), {
             maxZoom: 15,
+            minZoom: Math.min(map.getZoom(), NEIGHBORHOOD_ZOOM),
+            center: own ? own.getLatLng() : undefined,
             duration: anim ? 0.8 : 0,
             easeLinearity: 0.25,
             paddingTopLeft: [20, 80],
@@ -6919,6 +6931,7 @@
     document.body.append(card);
     const cardBody = card.querySelector('.biz-card-body');
     let cardBusiness = null;   // the business whose card is open
+    let showingVoteButtons = false;  // true after you tap your vote to change it
 
     card.querySelector('.biz-card-close').addEventListener('click', closeCard);
 
@@ -6926,7 +6939,14 @@
     cardBody.addEventListener('click', event => {
       const voteButton = event.target.closest('[data-vote]');
       if (voteButton) {
+        showingVoteButtons = false;  // voted: the buttons tuck away again
         vote(voteButton.dataset.vote);
+        return;
+      }
+      // tapping "You liked it" brings the 👍 / 👎 buttons back, to change or take back your vote
+      if (event.target.closest('[data-vote-change]')) {
+        showingVoteButtons = true;
+        renderCard();
         return;
       }
       const websiteButton = event.target.closest('[data-biz-action="website"]');
@@ -6941,6 +6961,7 @@
       const sameBusiness = cardBusiness && cardBusiness.name === business.name
         && cardBusiness.lat === business.lat;
       cardBusiness = business;
+      showingVoteButtons = false;
       renderCard();
       card.hidden = false;
       placeCard();
@@ -6997,10 +7018,7 @@
           <span>${ratingHtml(rating)}</span>
           ${pinsHereHtml}
         </div>
-        <div class="biz-rate" role="group" aria-label="Rate ${esc(business.name)}">
-          ${voteButtonHtml('up', '👍 Like it', rating.myVote)}
-          ${voteButtonHtml('down', '👎 Not for me', rating.myVote)}
-        </div>
+        ${voteAreaHtml(business, rating.myVote)}
         ${facts.length ? `<div class="biz-facts">${facts.join('')}</div>` : ''}
         <div class="actions">
           <a class="btn primary" href="${esc(directionsAddress(business))}" target="_blank" rel="noopener">Directions</a>
@@ -7162,6 +7180,20 @@
       const percentLiked = Math.round(rating.likes / rating.total * 100);
       const ratingWord = rating.total === 1 ? 'rating' : 'ratings';
       return `<b>${percentLiked}%</b> liked · ${rating.total} ${ratingWord}`;
+    }
+
+    // before you vote: 👍 and 👎. After you vote: just your vote, which you can tap to change it.
+    function voteAreaHtml(business, myVote) {
+      if (myVote && !showingVoteButtons) {
+        const yourVote = myVote === 'up' ? '👍 You like it' : '👎 Not for you';
+        return `<div class="biz-rate">
+          <button class="btn biz-voted" data-vote-change aria-label="${yourVote}. Tap to change your vote">${yourVote}</button>
+        </div>`;
+      }
+      return `<div class="biz-rate" role="group" aria-label="Rate ${esc(business.name)}">
+          ${voteButtonHtml('up', '👍 Like it', myVote)}
+          ${voteButtonHtml('down', '👎 Not for me', myVote)}
+        </div>`;
     }
 
     function voteButtonHtml(choice, label, myVote) {

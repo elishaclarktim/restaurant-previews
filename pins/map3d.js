@@ -692,6 +692,24 @@
       if (options.maxZoom !== undefined) {
         fitOptions.maxZoom = options.maxZoom - ZOOM_OFFSET;
       }
+      // minZoom: never zoom out farther than this, even if some of the area ends up off screen.
+      // When that happens the camera centers on options.center (or the middle of the area).
+      if (options.minZoom !== undefined) {
+        const camera = this.gl.cameraForBounds(bounds.toMapLibre(), fitOptions);
+        const lowestZoom = options.minZoom - ZOOM_OFFSET;
+        if (camera && camera.zoom < lowestZoom) {
+          const middle = options.center ? toLngLatArray(options.center) : camera.center;
+          this.gl.easeTo({
+            center: middle,
+            zoom: lowestZoom,
+            pitch: fitOptions.pitch,
+            bearing: fitOptions.bearing,
+            duration: fitOptions.duration,
+            essential: true
+          });
+          return this;
+        }
+      }
       this.gl.fitBounds(bounds.toMapLibre(), fitOptions);
       return this;
     }

@@ -6772,3 +6772,10 @@ button.set-row:hover {
   font-weight: 400;
   font-size: 12.5px
 }
+
+/* after you vote on a business: just your vote, in white; tap it to change it */
+.biz-rate .biz-voted {
+  background: var(--white);
+  border-color: var(--white);
+  color: #0f1114;
+}
