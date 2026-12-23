@@ -4795,15 +4795,20 @@
 
     const POP_SETTLE_MS = 900;  // about how long the map takes to glide over to someone's pin
 
-    /* once a profile card has settled beside its person's pin, the map slides over a little so the
-       pin and the card together sit in the middle of the screen (the side bar's space left out) */
-    const CENTER_CARD_AFTER_MS = 1150;  // after the map has glided over and their pins have dropped
+    /* once the map has finished gliding over and their pins have dropped, the profile card is put in
+       the same spot beside the pin every time (under it on a phone, to its right on a wider screen),
+       and the map slides so the pin and the card together sit in the middle of the screen
+       (the side bar's space left out). Before, a pin near the top of the screen could leave the card
+       squeezed up against the top. */
+    const CENTER_CARD_AFTER_MS = 1150;  // about when the map has glided over and their pins have dropped
     const SIDE_BAR_ROOM = 84;           // pixels on the right taken up by the side bar
     function centerPinAndCardLater(id) {
-      let triesLeft = 3; // the map may still be gliding over to show their pins: wait for it, a few times at most
+      let triesLeft = 8; // the map may still be gliding over to show their pins: wait for it to stop
       const centerThem = () => {
         const stillOpen = pop && pop.id === id && !pop.big && !popEl.hidden && !closing;
         if (!stillOpen) return;
+        const movedByHand = pop.stuckSpot && pop.stuckSpot.movedByHand;
+        if (movedByHand) return; // you dragged the card somewhere yourself: leave it there
         const mapStillMoving = map.gl && map.gl.isMoving();
         if (mapStillMoving) {
           triesLeft -= 1;
@@ -4812,21 +4817,53 @@
           }
           return;
         }
-        const face = markers.get(id) && markers.get(id).getElement() &&
-          markers.get(id).getElement().querySelector('.cp-face');
-        if (!face) return;
-        const cardBox = popEl.getBoundingClientRect();
-        const pinBox = face.getBoundingClientRect();
-        // the box around both the pin and the card
-        const left = Math.min(cardBox.left, pinBox.left);
-        const right = Math.max(cardBox.right, pinBox.right);
-        const top = Math.min(cardBox.top, pinBox.top);
-        const bottom = Math.max(cardBox.bottom, pinBox.bottom);
-        const middleOfBoth = { x: (left + right) / 2, y: (top + bottom) / 2 };
+        const marker = markers.get(id);
+        const card = popBox();
+        if (!marker || !card) return;
+
+        // the middle of the person's pin head on the screen
+        const pinPoint = map.latLngToContainerPoint(marker.getLatLng());
+        const shift = pinShift.get(id) || [0, 0];
+        const head = pinHead(id);
+        const headX = pinPoint.x + shift[0];
+        const headY = pinPoint.y + shift[1] - head.y;
+        const headRadius = head.size / 2;
+
+        // where the card goes, measured from the middle of the pin head,
+        // and the box around the pin and the card together
+        const onAPhone = innerWidth < 600;
+        let spot;
+        let both;
+        if (onAPhone) {
+          const BELOW_THE_PIN = head.y + 14;  // just under the pin's point
+          spot = { side: 'below', fromPinX: -card.w / 2, fromPinY: BELOW_THE_PIN };
+          both = {
+            left: headX - card.w / 2,
+            right: headX + card.w / 2,
+            top: headY - headRadius,
+            bottom: headY + BELOW_THE_PIN + card.h
+          };
+        } else {
+          const gap = Math.max(50, headRadius + 22);
+          spot = { side: 'right', fromPinX: gap, fromPinY: -card.h / 2 };
+          both = {
+            left: headX - headRadius,
+            right: headX + gap + card.w,
+            top: headY - card.h / 2,
+            bottom: headY + card.h / 2
+          };
+        }
+        // the card takes its spot (gliding there), and stays there beside the pin from now on
+        pop.stuckSpot = spot;
+        pop.settleUntil = 0;
+        placePop(true);
+
+        // slide the map so the pin and card together end up in the middle of the screen
+        const middleOfBoth = { x: (both.left + both.right) / 2, y: (both.top + both.bottom) / 2 };
         const middleOfScreen = { x: (innerWidth - SIDE_BAR_ROOM) / 2, y: innerHeight / 2 };
         const slideX = middleOfBoth.x - middleOfScreen.x;
         const slideY = middleOfBoth.y - middleOfScreen.y;
-        const TOO_SMALL_TO_BOTHER = 12; // pixels
+        const TOO_SMALL_TO_BOTHER = 4; // pixels
         if (Math.hypot(slideX, slideY) < TOO_SMALL_TO_BOTHER) return;
         const SLIDE_SECONDS = 0.6;
         map.panBy([slideX, slideY], { duration: SLIDE_SECONDS });
