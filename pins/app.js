@@ -4046,19 +4046,27 @@
       else side = 'below';
       if (side === 'right' || side === 'left') {
         x = side === 'right' ? hx + gap : hx - gap - w;
-        y = clamp(hy - h / 2, m, H - m - h);
+        y = hy - h / 2;
       } else {
-        x = clamp(hx - w / 2, m, W - m - w);
+        x = hx - w / 2;
         y = side === 'above' ? pt.y - ph.top - h : pt.y + 14;
       }
-      // The pin has gone off the screen (the map was turned or dragged away from it).
-      // The card stays up anyway: it's kept inside the screen edges, without its pointer,
-      // since there's no pin on screen to point at.
-      const pinOffScreen = pt.x < -10 || pt.x > W + 10 || pt.y < -10 || pt.y > H + 50;
-      if (pinOffScreen) {
+      // The card stays with the person's pin, like it's stuck to the map.
+      // While it fits on the screen beside the pin, it sits in the best spot (and that spot is remembered).
+      // Once you drag or turn the map away, it keeps that same spot next to the pin and moves with it,
+      // so it gets left behind (even off the screen). Come back and it's right there.
+      const fitsOnScreen = x >= m && x + w <= W - m && y >= m && y + h <= H - m;
+      if (fitsOnScreen) {
+        pop.stuckSpot = { side, fromPinX: x - hx, fromPinY: y - hy };
+      } else if (pop.stuckSpot) {
+        side = pop.stuckSpot.side;
+        x = hx + pop.stuckSpot.fromPinX;
+        y = hy + pop.stuckSpot.fromPinY;
+      } else {
+        // just opened near the edge: keep it inside the screen this once, and remember that spot
         x = clamp(x, m, W - m - w);
         y = clamp(y, m, H - m - h);
-        side = '';
+        pop.stuckSpot = { side, fromPinX: x - hx, fromPinY: y - hy };
       }
       return {
         x,
@@ -5279,6 +5287,7 @@
   photoMenu.innerHTML = `
     <div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="Change photo">
       <div class="photo-menu-current"></div>
+      <button type="button" data-photo-choice="adjust">Adjust cover photo</button>
       <button type="button" data-photo-choice="library">Choose from library</button>
       <button type="button" data-photo-choice="facebook">Import from Facebook</button>
       <button type="button" data-photo-choice="camera">Take photo</button>
@@ -5289,6 +5298,7 @@
     <input type="file" class="vh" id="photoMenuCamera" accept="image/*" capture="user">`;
   document.body.appendChild(photoMenu);
   let photoMenuKind = 'avatar';  // 'avatar' (profile photo) or 'cover' (cover photo)
+  let photoMenuCurrentPhoto = '';  // the photo showing at the top of the menu
 
   function openPhotoMenu(kind) {
     photoMenuKind = kind;
@@ -5310,6 +5320,9 @@
       current.innerHTML = isCover ? '<span>No cover photo yet</span>' : `<span class="av-ph">${SIL}</span>`;
     }
     photoMenu.querySelector('.photo-menu-remove').hidden = !currentPhoto;
+    // a cover you already have can be moved and zoomed again
+    photoMenu.querySelector('[data-photo-choice="adjust"]').hidden = !(isCover && currentPhoto);
+    photoMenuCurrentPhoto = currentPhoto;
     photoMenu.querySelector('.photo-menu-note').textContent = isCover
       ? 'Your cover photo is public. Anyone can see it, on Pins and anywhere your profile is shared.'
       : 'Your profile photo is public. Anyone can see it, on Pins and anywhere your profile is shared.';
@@ -5331,9 +5344,8 @@
   // a photo picked from the library or the camera goes to the profile photo or the cover
   function usePickedPhoto(file) {
     if (photoMenuKind === 'cover') {
-      shrink(file)
-        .then(showPendingCover)
-        .catch(() => toast('Couldn’t open that photo. Try another one.'));
+      const fileAddress = URL.createObjectURL(file);
+      openCoverCropper(fileAddress, () => URL.revokeObjectURL(fileAddress));
     } else {
       readAvatar(file);
     }
@@ -5350,7 +5362,9 @@
       return;
     }
     const choice = choiceButton.dataset.photoChoice;
-    if (choice === 'library') {
+    if (choice === 'adjust') {
+      openCoverCropper(photoMenuCurrentPhoto);
+    } else if (choice === 'library') {
       $('#photoMenuLibrary').click();
     } else if (choice === 'camera') {
       $('#photoMenuCamera').click();
@@ -5379,6 +5393,228 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       closePhotoMenu();
+    }
+  });
+
+  /* ---------- cover photo cropper ----------
+     After you pick a cover photo, it opens in a wide frame shaped like the top of your profile.
+     Drag it to choose which part shows, pinch with two fingers (or use the mouse wheel) to zoom,
+     then tap Done. */
+  const COVER_SHAPE = 2.5;          // the frame is 2.5 times as wide as it is tall, like the profile's cover
+  const COVER_SAVED_WIDTH = 1250;   // the saved cover photo's size in pixels
+  const COVER_SAVED_HEIGHT = 500;
+  const COVER_BIGGEST_ZOOM = 4;
+
+  const coverCropper = document.createElement('div');
+  coverCropper.className = 'cover-crop';
+  coverCropper.hidden = true;
+  coverCropper.innerHTML = `
+    <div class="cover-crop-panel" role="dialog" aria-modal="true" aria-label="Adjust cover photo">
+      <h3>Adjust cover photo</h3>
+      <div class="cover-crop-frame" tabindex="0"
+        aria-label="Cover photo. Drag or use the arrow keys to move it; pinch, or press plus and minus, to zoom.">
+        <img alt="" draggable="false">
+      </div>
+      <p class="muted">Drag to move it. Pinch with two fingers to zoom.</p>
+      <div class="cover-crop-buttons">
+        <button type="button" class="btn" data-cover-crop="cancel">Cancel</button>
+        <button type="button" class="btn primary" data-cover-crop="done">Done</button>
+      </div>
+    </div>`;
+  document.body.appendChild(coverCropper);
+  const coverFrame = coverCropper.querySelector('.cover-crop-frame');
+  const coverImage = coverFrame.querySelector('img');
+  // the photo being cropped: how much it's zoomed, and where its top left corner sits inside the frame
+  let coverCrop = null;
+  let whenCoverCropperCloses = null;
+
+  function openCoverCropper(photoAddress, whenClosed) {
+    whenCoverCropperCloses = whenClosed || null;
+    const photo = new Image();
+    photo.onload = () => {
+      coverCrop = { photo, zoom: 1, x: 0, y: 0 };
+      coverImage.src = photoAddress;
+      coverCropper.hidden = false;
+      // start centered
+      const frameSize = coverFrameSize();
+      const scale = coverScale();
+      coverCrop.x = (frameSize.width - photo.naturalWidth * scale) / 2;
+      coverCrop.y = (frameSize.height - photo.naturalHeight * scale) / 2;
+      drawCoverCrop();
+      coverFrame.focus({ preventScroll: true });
+    };
+    photo.onerror = () => {
+      closeCoverCropper();
+      toast('Couldn’t open that photo. Try another one.');
+    };
+    photo.src = photoAddress;
+  }
+
+  function closeCoverCropper() {
+    coverCropper.hidden = true;
+    coverCrop = null;
+    if (whenCoverCropperCloses) {
+      whenCoverCropperCloses();
+      whenCoverCropperCloses = null;
+    }
+  }
+
+  function coverFrameSize() {
+    const box = coverFrame.getBoundingClientRect();
+    return { width: box.width, height: box.height };
+  }
+
+  // how many screen pixels one photo pixel takes up: at zoom 1 the photo just covers the frame
+  function coverScale() {
+    const frameSize = coverFrameSize();
+    const photo = coverCrop.photo;
+    const coverAtZoom1 = Math.max(frameSize.width / photo.naturalWidth, frameSize.height / photo.naturalHeight);
+    return coverAtZoom1 * coverCrop.zoom;
+  }
+
+  // keeps the photo covering the whole frame (no empty edges)
+  function keepCoverInFrame() {
+    const frameSize = coverFrameSize();
+    const scale = coverScale();
+    const shownWidth = coverCrop.photo.naturalWidth * scale;
+    const shownHeight = coverCrop.photo.naturalHeight * scale;
+    coverCrop.x = Math.min(0, Math.max(frameSize.width - shownWidth, coverCrop.x));
+    coverCrop.y = Math.min(0, Math.max(frameSize.height - shownHeight, coverCrop.y));
+  }
+
+  function drawCoverCrop() {
+    keepCoverInFrame();
+    const scale = coverScale();
+    coverImage.style.width = coverCrop.photo.naturalWidth * scale + 'px';
+    coverImage.style.height = coverCrop.photo.naturalHeight * scale + 'px';
+    coverImage.style.left = coverCrop.x + 'px';
+    coverImage.style.top = coverCrop.y + 'px';
+  }
+
+  function moveCover(movedX, movedY) {
+    coverCrop.x += movedX;
+    coverCrop.y += movedY;
+    drawCoverCrop();
+  }
+
+  // zooms while keeping the middle of the frame in place
+  function zoomCoverTo(zoom) {
+    const frameSize = coverFrameSize();
+    const scaleBefore = coverScale();
+    const middleX = (frameSize.width / 2 - coverCrop.x) / scaleBefore;
+    const middleY = (frameSize.height / 2 - coverCrop.y) / scaleBefore;
+    coverCrop.zoom = Math.min(COVER_BIGGEST_ZOOM, Math.max(1, zoom));
+    const scaleAfter = coverScale();
+    coverCrop.x = frameSize.width / 2 - middleX * scaleAfter;
+    coverCrop.y = frameSize.height / 2 - middleY * scaleAfter;
+    drawCoverCrop();
+  }
+
+  // Done: saves exactly what's inside the frame
+  function finishCoverCrop() {
+    const frameSize = coverFrameSize();
+    const scale = coverScale();
+    const canvas = document.createElement('canvas');
+    canvas.width = COVER_SAVED_WIDTH;
+    canvas.height = COVER_SAVED_HEIGHT;
+    canvas.getContext('2d').drawImage(
+      coverCrop.photo,
+      -coverCrop.x / scale, -coverCrop.y / scale,          // where the frame starts on the photo
+      frameSize.width / scale, frameSize.height / scale,   // how much of the photo the frame shows
+      0, 0, COVER_SAVED_WIDTH, COVER_SAVED_HEIGHT);
+    showPendingCover(canvas.toDataURL('image/jpeg', 0.85));
+    closeCoverCropper();
+  }
+
+  coverCropper.addEventListener('click', event => {
+    const button = event.target.closest('[data-cover-crop]');
+    if (!button) {
+      return;
+    }
+    if (button.dataset.coverCrop === 'done') {
+      finishCoverCrop();
+    } else {
+      closeCoverCropper();
+    }
+  });
+
+  // one finger drags, two fingers pinch to zoom
+  const fingersOnCover = new Map();
+  let coverPinchStart = null;
+
+  function distanceBetweenCoverFingers() {
+    const [first, second] = [...fingersOnCover.values()];
+    return Math.hypot(first.x - second.x, first.y - second.y);
+  }
+
+  coverFrame.addEventListener('pointerdown', event => {
+    if (!coverCrop) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      coverFrame.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // dragging still works without it
+    }
+    fingersOnCover.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (fingersOnCover.size === 2) {
+      coverPinchStart = { distance: distanceBetweenCoverFingers(), zoom: coverCrop.zoom };
+    }
+  });
+
+  coverFrame.addEventListener('pointermove', event => {
+    const finger = fingersOnCover.get(event.pointerId);
+    if (!finger || !coverCrop) {
+      return;
+    }
+    const movedX = event.clientX - finger.x;
+    const movedY = event.clientY - finger.y;
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+    if (fingersOnCover.size >= 2 && coverPinchStart) {
+      zoomCoverTo(coverPinchStart.zoom * distanceBetweenCoverFingers() / coverPinchStart.distance);
+      moveCover(movedX / 2, movedY / 2);
+      return;
+    }
+    moveCover(movedX, movedY);
+  });
+
+  function liftCoverFinger(event) {
+    fingersOnCover.delete(event.pointerId);
+    if (fingersOnCover.size < 2) {
+      coverPinchStart = null;
+    }
+  }
+  coverFrame.addEventListener('pointerup', liftCoverFinger);
+  coverFrame.addEventListener('pointercancel', liftCoverFinger);
+
+  coverFrame.addEventListener('wheel', event => {
+    if (!coverCrop) {
+      return;
+    }
+    event.preventDefault();
+    const zoomSpeed = event.ctrlKey ? 0.01 : 0.002;  // a trackpad pinch sends small steps, a wheel big ones
+    zoomCoverTo(coverCrop.zoom * (1 - event.deltaY * zoomSpeed));
+  }, { passive: false });
+
+  coverFrame.addEventListener('keydown', event => {
+    if (!coverCrop) {
+      return;
+    }
+    const arrowMoves = { ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] };
+    const move = arrowMoves[event.key];
+    if (move) {
+      event.preventDefault();
+      moveCover(move[0], move[1]);
+    } else if (event.key === '+' || event.key === '=') {
+      zoomCoverTo(coverCrop.zoom * 1.1);
+    } else if (event.key === '-') {
+      zoomCoverTo(coverCrop.zoom / 1.1);
+    } else if (event.key === 'Enter') {
+      finishCoverCrop();
+    } else if (event.key === 'Escape') {
+      closeCoverCropper();
     }
   });
 
@@ -7047,6 +7283,7 @@
     const cardBody = card.querySelector('.biz-card-body');
     let cardBusiness = null;   // the business whose card is open
     let showingVoteButtons = false;  // true after you tap your vote to change it
+    let cardStuckSpot = null;   // where the card sits next to the business's dot (see placeCard)
 
     card.querySelector('.biz-card-close').addEventListener('click', closeCard);
 
@@ -7077,6 +7314,9 @@
         && cardBusiness.lat === business.lat;
       cardBusiness = business;
       showingVoteButtons = false;
+      if (!sameBusiness) {
+        cardStuckSpot = null;  // a new business: find the best spot for its card again
+      }
       renderCard();
       card.hidden = false;
       placeCard();
@@ -7174,19 +7414,29 @@
       let top;
       if (side === 'right' || side === 'left') {
         left = side === 'right' ? dot.x + gap : dot.x - gap - cardWidth;
-        top = keepBetween(dot.y - cardHeight / 2, margin, screenHeight - margin - cardHeight);
+        top = dot.y - cardHeight / 2;
       } else {
-        left = keepBetween(dot.x - cardWidth / 2, margin, screenWidth - margin - cardWidth);
+        left = dot.x - cardWidth / 2;
         top = side === 'above' ? dot.y - gap - cardHeight : dot.y + gap;
       }
 
-      // The dot has gone off the screen (the map was turned or dragged away from it).
-      // The card stays up anyway: it's kept inside the screen edges, without its pointer,
-      // since there's no dot on screen to point at.
-      const dotOffScreen = dot.x < -10 || dot.x > screenWidth + 10 || dot.y < -10 || dot.y > screenHeight + 10;
-      if (dotOffScreen) {
+      // The card stays with the business's dot, like it's stuck to the map.
+      // While it fits on the screen beside the dot, it sits in the best spot (and that spot is remembered).
+      // Once you drag or turn the map away, it keeps that same spot next to the dot and moves with it,
+      // so it gets left behind (even off the screen). Come back and it's right there.
+      const fitsOnScreen = left >= margin && left + cardWidth <= screenWidth - margin
+        && top >= margin && top + cardHeight <= screenHeight - margin;
+      if (fitsOnScreen) {
+        cardStuckSpot = { side, fromDotX: left - dot.x, fromDotY: top - dot.y };
+      } else if (cardStuckSpot) {
+        side = cardStuckSpot.side;
+        left = dot.x + cardStuckSpot.fromDotX;
+        top = dot.y + cardStuckSpot.fromDotY;
+      } else {
+        // just opened near the edge: keep it inside the screen this once, and remember that spot
         left = keepBetween(left, margin, screenWidth - margin - cardWidth);
         top = keepBetween(top, margin, screenHeight - margin - cardHeight);
+        cardStuckSpot = { side, fromDotX: left - dot.x, fromDotY: top - dot.y };
       }
 
       // where the pointer sits along the card's edge
@@ -7194,7 +7444,7 @@
       const pointerY = keepBetween(dot.y - top, 24, cardHeight - 24);
       card.style.left = left + 'px';
       card.style.top = top + 'px';
-      card.dataset.side = dotOffScreen ? '' : side;
+      card.dataset.side = side;
       card.style.setProperty('--ax', pointerX + 'px');
       card.style.setProperty('--ay', pointerY + 'px');
       const growFrom = {

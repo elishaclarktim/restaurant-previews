@@ -6897,3 +6897,70 @@ button.cover-pick {
   color: inherit;
   font: inherit
 }
+
+/* ---------- cover photo cropper (see "cover photo cropper" in app.js) ---------- */
+.cover-crop {
+  position: fixed;
+  inset: 0;
+  z-index: 1960;                      /* above the photo menu */
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, .7);
+  animation: fadein .2s ease
+}
+
+.cover-crop-panel {
+  width: min(600px, 100%);
+  padding: 18px;
+  border-radius: 22px;
+  background: #17181b;
+  border: 1px solid rgba(255, 255, 255, .08);
+  display: grid;
+  gap: 12px;
+  text-align: center
+}
+
+.cover-crop-panel h3 {
+  margin: 0;
+  font-size: 17px
+}
+
+.cover-crop-panel .muted {
+  margin: 0;
+  font-size: 13px
+}
+
+/* the wide frame: what's inside it is what shows on your profile */
+.cover-crop-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2.5 / 1;              /* same as COVER_SHAPE in app.js */
+  overflow: hidden;
+  border-radius: 14px;
+  background: #000;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .7)
+}
+
+.cover-crop-frame:active {
+  cursor: grabbing
+}
+
+.cover-crop-frame img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none
+}
+
+.cover-crop-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px
+}
+
+.cover-crop-buttons .btn {
+  min-width: 110px
+}
