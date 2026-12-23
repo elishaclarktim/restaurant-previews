@@ -805,6 +805,21 @@
       return this;
     }
 
+    /* glides straight over to a spot (no zooming out and back in like flyTo), easing in and out.
+       Starting a new glide in the middle of one carries on smoothly from where the map is. */
+    smoothMoveTo(position, zoom, seconds) {
+      this.stopSpin(); // the app is moving the camera, so a slow spin should stop
+      const easeInAndOut = t => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+      this.gl.easeTo({
+        center: toLngLatArray(position),
+        zoom: zoom - ZOOM_OFFSET,
+        duration: seconds * 1000,
+        easing: easeInAndOut,
+        essential: true
+      });
+      return this;
+    }
+
     panTo(position, options = {}) {
       this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const duration = options.animate === false ? 0 : 300;

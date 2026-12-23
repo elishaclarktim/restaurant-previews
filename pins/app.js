@@ -1624,10 +1624,16 @@
           ${post.caption ? `<span class="pp-cap">${esc(post.caption)}</span>` : ''}
         </span>`;
       postPeek.setAttribute('aria-label', `Post at ${c.name}. Tap to open it`);
+      const wasAlreadyShowing = !postPeek.hidden;
       postPeek.hidden = false;
       placePostPeek();
-      postPeek.animate([{ opacity: 0, scale: '.85' }, { opacity: 1, scale: '1' }],
-        { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      if (wasAlreadyShowing) {
+        // moving from one pin to the next (like with the dial): a soft fade, not a new pop
+        postPeek.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      } else {
+        postPeek.animate([{ opacity: 0, scale: '.85' }, { opacity: 1, scale: '1' }],
+          { duration: 260, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+      }
     }
 
     function hidePostPeek() {
@@ -1759,7 +1765,16 @@
       }
       const place = dialRows[target];
       const CLOSE_UP_ZOOM = 15;
-      map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), CLOSE_UP_ZOOM), { duration: 0.7 });
+      const zoom = Math.max(map.getZoom(), CLOSE_UP_ZOOM);
+      // nearby pins: a smooth straight glide. Pins in another town: a flight that zooms out and back in.
+      const FAR_AWAY_METERS = 20000;
+      const farAway = map.distance(map.getCenter(), [place.lat, place.lng]) > FAR_AWAY_METERS;
+      if (farAway || !map.smoothMoveTo) {
+        map.flyTo([place.lat, place.lng], zoom, { duration: 1.2 });
+      } else {
+        const GLIDE_SECONDS = 0.9;
+        map.smoothMoveTo([place.lat, place.lng], zoom, GLIDE_SECONDS);
+      }
       showPostPeek(place); // this also moves the dial (see noteDialPin)
     }
 
@@ -2175,9 +2190,48 @@
     const hasPhoto = u => !!(u && typeof u.photo === 'string' && u.photo.startsWith('data:image/'));
     // demo people have AI-generated profile photos (made-up people, thispersondoesnotexist.com); a few, and anyone new, get the plain default silhouette
     const NO_PIC = new Set(['tasha', 'vb7', 'vb19', 'vb30', 'vb44', 'vb58', 'w5', 'w17']);
-    const picOf = u => !u || (u.id && u.id !== 'me' && !isFriend(u.id)) ? null : hasPhoto(u) ? u.photo : u.id &&
-      /^(maya|jordan|tasha|luis|priya|dre|kenji|sofia|vb\d+|w\d+)$/.test(u.id) && !NO_PIC.has(u.id) ?
-      `img/avatars/${u.id}.jpg` : null;
+    const DEMO_PERSON = /^(maya|jordan|tasha|luis|priya|dre|kenji|sofia|vb\d+|w\d+)$/;
+
+    /* like real people, some demo people use a photo from one of their own pins as their profile
+       picture (food, a beach, a city view) instead of their face. About a third of them do,
+       always the same ones. */
+    const ONE_IN_HOW_MANY_USE_A_PIN_PHOTO = 3;
+    const pinPhotoChoices = new Map(); // person → the pin photo they use (or null), worked out once
+    function pinPhotoOf(id) {
+      if (pinPhotoChoices.has(id)) {
+        return pinPhotoChoices.get(id);
+      }
+      // the same person always gets the same answer: add up the letters of their id
+      let letterTotal = 0;
+      for (const letter of id) {
+        letterTotal += letter.charCodeAt(0);
+      }
+      let choice = null;
+      const usesAPinPhoto = letterTotal % ONE_IN_HOW_MANY_USE_A_PIN_PHOTO === 0;
+      if (usesAPinPhoto) {
+        const photosFromTheirPins = S.posts
+          .filter(post => post.userId === id)
+          .flatMap(post => post.photos)
+          .filter(src => /^img\/places\/[a-z0-9-]+\.jpg$/.test(src));
+        if (photosFromTheirPins.length) {
+          choice = photosFromTheirPins[letterTotal % photosFromTheirPins.length];
+        }
+      }
+      pinPhotoChoices.set(id, choice);
+      return choice;
+    }
+
+    // the picture to show for someone (null shows the plain grey person icon).
+    // Only you and your friends show a picture.
+    const picOf = u => {
+      if (!u) return null;
+      const isSomeoneElse = u.id && u.id !== 'me';
+      if (isSomeoneElse && !isFriend(u.id)) return null;
+      if (hasPhoto(u)) return u.photo;
+      const isDemoPerson = u.id && DEMO_PERSON.test(u.id) && !NO_PIC.has(u.id);
+      if (!isDemoPerson) return null;
+      return pinPhotoOf(u.id) || `img/avatars/${u.id}.jpg`;
+    };
     const SIL =
       '<svg class="sil" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#3a3d43"/><circle cx="20" cy="15.6" r="7.1" fill="#8e939a"/><path d="M5.6 40c1.1-8.7 7.1-13.7 14.4-13.7S33.3 31.3 34.4 40z" fill="#8e939a"/></svg>';
     // stories: only you and your friends; a red ring means one you haven't watched yet
@@ -7352,8 +7406,8 @@
   })();
   /* ---------- pin dial ----------
      When someone's profile is open and their pins have dropped onto the map, the side bar's
-     buttons make way for a dial: up to 6 dots (one per pin, or 6 for more than 6 pins), soft
-     arrows above and below, and "2/5" underneath.
+     buttons make way for a dial: up to 6 dots (one per pin, or 6 for more than 6 pins), a soft
+     white glow above and below, and a faded "2/5" underneath.
      Press it and it grows. Slide your finger up or down: a bright bubble follows your finger
      smoothly along the dots, and each dot it passes takes the map to that pin.
      With more than 6 pins, keep sliding past the end and it keeps going.
@@ -7373,9 +7427,6 @@
     const WHEEL_STEP = 60;         // this much mouse wheel or trackpad scrolling moves one pin
     const WHEEL_PAUSE_MS = 220;    // ...and at most one pin this often, so a long scroll doesn't race ahead
 
-    // a soft, rounded arrow (round ends and a round corner)
-    const ROUND_ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" ' +
-      'stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
     let count = 0;   // how many pins
     let index = -1;  // which pin is showing (-1: none yet)
@@ -7420,13 +7471,14 @@
         dots.push(`<button class="dd-dot" type="button" data-dot="${dotFromBottom}" tabindex="-1"
           aria-label="Pin ${pin + 1} of ${count}"><i></i></button>`);
       }
+      // a soft white glow above and below the dots hints that it scrolls
       dial.innerHTML = `
-        <span class="dd-arrow" aria-hidden="true">${ROUND_ARROW}</span>
+        <span class="dd-glow" aria-hidden="true"></span>
         <span class="dd-dots" style="height:${dotCount() * DOT_SPACING}px">
           <span class="dd-bubble" aria-hidden="true"></span>
           ${dots.join('')}
         </span>
-        <span class="dd-arrow down" aria-hidden="true">${ROUND_ARROW}</span>
+        <span class="dd-glow" aria-hidden="true"></span>
         <span class="dd-count"></span>`;
       builtForCount = count;
     }

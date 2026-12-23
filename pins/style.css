@@ -8646,23 +8646,14 @@ a {
   }
 }
 
-/* soft, rounded arrows */
-.dd-arrow {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 22px;
-  color: rgba(255, 255, 255, .75);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5))
-}
-
-.dd-arrow svg {
-  width: 20px;
-  height: 20px
-}
-
-.dd-arrow.down svg {
-  transform: rotate(180deg)
+/* a soft white glow above and below the dots, a gentle hint that the dial scrolls */
+.dd-glow {
+  width: 18px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0));
+  filter: blur(2px);
+  opacity: .8
 }
 
 /* the column of dots: no groove behind them, just the dots */
@@ -8725,48 +8716,39 @@ a {
   opacity: 0
 }
 
-/* "2/5": the pin you're on in white, the total softer */
+/* "2/5": faded and a little blurred, so it sits quietly under the dots.
+   It sharpens up while you're sliding the dial. */
 .dd-count {
   margin-top: 2px;
   color: #fff;
-  font: 500 12px/1 var(--font);
+  font: 500 11.5px/1 var(--font);
   letter-spacing: .02em;
   white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .5)
+  opacity: .45;
+  filter: blur(.6px);
+  transition: opacity .35s ease, filter .35s ease
 }
 
 .dd-count b {
   font-weight: 700;
-  font-size: 14px
+  font-size: 13px
 }
 
 .dd-count span {
-  opacity: .6
+  opacity: .7
 }
 
-/* ---------- buttons wait for the map (see "buttons wait for the map" in app.js) ----------
-   While the map loads, the side bar, zoom slider and corner buttons are hidden.
-   When it's ready they fade in. */
-.map-loading .dock,
-.map-loading .zbar,
-.map-loading .locate-btn,
-.map-loading .pin-it,
-.map-loading .friend-wheel {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none
+.dock.dial-pressed .dd-count {
+  opacity: .85;
+  filter: none
 }
 
-.buttons-arriving .dock,
-.buttons-arriving .zbar,
-.buttons-arriving .locate-btn,
-.buttons-arriving .pin-it,
-.buttons-arriving .friend-wheel {
-  animation: buttons-fade-in .5s ease-out
+/* smoother: the bar grows and shrinks with a soft, springy ease */
+.dock.dial-mode {
+  transition: transform .45s cubic-bezier(.22, 1, .36, 1), background-color .35s ease, opacity .3s ease
 }
 
-@keyframes buttons-fade-in {
-  from {
-    opacity: 0
-  }
+/* the bright bubble glides onto its dot a little slower, with a soft settle */
+.dd-bubble.gliding {
+  transition: transform .5s cubic-bezier(.22, 1, .36, 1), opacity .25s
 }
