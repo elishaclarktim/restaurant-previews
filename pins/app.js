@@ -6968,6 +6968,11 @@
       const pinWord = pinCount === 1 ? 'pin' : 'pins';
       // "3 pins here" only shows when someone has pinned in there
       const pinsHereHtml = pinCount > 0 ? `<span><b>${pinCount}</b> ${pinWord} here</span>` : '';
+      // how far it is from you, like "0.4 mi away" (left out when we don't know where you are)
+      const myPosition = myPositionNow();
+      const distanceText = myPosition
+        ? ` · ${readableDistance(map.distance(myPosition, [business.lat, business.lng]))} away`
+        : '';
 
       // opening hours and phone number, when the business lists them
       const facts = [];
@@ -6985,7 +6990,7 @@
           ${logoTileHtml(business)}
           <div class="pc-id">
             <span class="biz-name-row"><b>${esc(business.name)}</b>${verifiedCheck}</span>
-            <span class="muted">${esc(readableKind(business.kind))}${verifiedText}</span>
+            <span class="muted">${esc(readableKind(business.kind))}${distanceText}${verifiedText}</span>
           </div>
         </div>
         <div class="pc-stats">
