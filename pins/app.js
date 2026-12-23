@@ -1634,14 +1634,39 @@
     // a quick tap somewhere else closes the preview,
     // but dragging or pinching the map keeps it up, stuck to its pin
     const TAP_MOVE_LIMIT = 8; // pixels a finger can slide and still count as a tap
+    // Turning, tilting or pinching the map never closes it either:
+    // a touch with two fingers, or one where the map turned or moved, isn't a tap.
     let pressStart = null;
+    let fingersDown = 0;
+    // how the map is sitting right now, to tell afterwards whether it turned or moved
+    const mapPosition = () => {
+      const center = map.getCenter();
+      return `${center.lat.toFixed(6)},${center.lng.toFixed(6)},${map.getZoom().toFixed(2)},` +
+        `${map.getBearing().toFixed(1)},${map.getPitch().toFixed(1)}`;
+    };
     document.addEventListener('pointerdown', event => {
-      pressStart = { x: event.clientX, y: event.clientY };
+      fingersDown += 1;
+      if (fingersDown > 1) {
+        pressStart = null; // a second finger: this is a pinch or a turn, not a tap
+        return;
+      }
+      pressStart = { x: event.clientX, y: event.clientY, mapWas: mapPosition() };
+    });
+    const fingerLifted = () => {
+      fingersDown = Math.max(0, fingersDown - 1);
+    };
+    document.addEventListener('pointercancel', () => {
+      fingerLifted();
+      pressStart = null;
     });
     document.addEventListener('pointerup', event => {
-      if (postPeek.hidden || !pressStart) return;
-      const slid = Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y);
-      const wasTap = slid < TAP_MOVE_LIMIT;
+      fingerLifted();
+      const start = pressStart;
+      pressStart = null;
+      if (postPeek.hidden || !start) return;
+      const slid = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+      const mapStayedStill = mapPosition() === start.mapWas;
+      const wasTap = slid < TAP_MOVE_LIMIT && mapStayedStill;
       const tappedPeekOrPin = event.target.closest('.post-peek, .plpin');
       if (wasTap && !tappedPeekOrPin) {
         hidePostPeek();
@@ -8135,8 +8160,16 @@
   map.on('click', () => {
     if (!exEl.hidden) closeExplore(true);
   });
+  // when the map was just turning or moving, the "click" at the end of it isn't a real tap
+  const JUST_MOVED_MS = 250;
+  let lastMapMoveTime = 0;
+  map.on('move', () => {
+    lastMapMoveTime = performance.now();
+  });
   map.on('click', () => {
     if (draft) return;
+    const mapJustMoved = performance.now() - lastMapMoveTime < JUST_MOVED_MS;
+    if (mapJustMoved) return;
     // tapped into a cluster of dots earlier: tapping the map again takes you back out to where you were
     if (clusterBack && !(pop && pop.big)) {
       const back = clusterBack;
