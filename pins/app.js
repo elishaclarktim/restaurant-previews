@@ -3475,6 +3475,8 @@
 
     function openPop(id, big = false) {
       if (!U(id)) return;
+      // lets the business card know to close (only one card shows at a time)
+      document.dispatchEvent(new CustomEvent('pins:profile-opened'));
       closeExplore();
       closePanel();
       closeReels();
@@ -6320,46 +6322,33 @@
     }
   });
 
-  /* ---------- business window: tap a shop or restaurant to see its website ----------
-     The map only shows businesses from businesses.json. That list was made ahead of time
-     (tools/build_business_list.py): every Hampton Roads business with a website was tested, and only
-     the ones whose website is allowed to show inside another app were kept. So every dot you
-     can tap opens its website right here in the app. */
+  /* ---------- businesses: tap a dot to see the business's card ----------
+     The map only shows businesses from the businesses/ folder. That list was made ahead of time
+     (tools/build_business_list.py): every business with a website was tested, and only the ones
+     whose website is allowed to show inside another app (and isn't a spam page) were kept.
+
+     Tapping a dot opens a small card beside it, styled like a person's profile card:
+     the business's logo, its name, a blue check if it's a verified business, how many people
+     liked it, how many pins are nearby, and buttons for directions and its website.
+     The website opens in a bigger window, right inside the app. */
   (() => {
-    const BUSINESS_LIST_URL = 'businesses.json';
+    // same colors as the business dots on the map (map3d.js)
+    const GROUP_COLORS = {
+      food: '#ff8a3d',
+      drinks: '#c86bff',
+      shop: '#3da5ff',
+      stay: '#8a7dff',
+      fun: '#2fc98b'
+    };
+    // posts pinned this close to a business count as "pins here"
+    const PINS_NEARBY_METERS = 75;
+    // businesses that have proven they own their Pins page get a blue check.
+    // Add a business's web address here (without "www.") once it's verified, like 'tautogs.com'.
+    const VERIFIED_BUSINESS_WEBSITES = new Set([
+    ]);
+    const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-    // the window, made once and reused
-    const panel = document.createElement('section');
-    panel.className = 'biz-panel';
-    panel.hidden = true;
-    panel.setAttribute('aria-label', 'Business');
-    panel.innerHTML = `
-      <header class="biz-head">
-        <div class="biz-title"><b class="biz-name"></b><small class="biz-kind"></small></div>
-        <button class="biz-close" aria-label="Close">✕</button>
-      </header>
-      <div class="biz-body"></div>
-      <footer class="biz-foot">
-        <a class="biz-open" target="_blank" rel="noopener">Open in browser</a>
-        <a class="biz-directions" target="_blank" rel="noopener">Directions</a>
-      </footer>`;
-    document.body.append(panel);
-    const nameEl = panel.querySelector('.biz-name');
-    const kindEl = panel.querySelector('.biz-kind');
-    const bodyEl = panel.querySelector('.biz-body');
-    const openLink = panel.querySelector('.biz-open');
-    const directionsLink = panel.querySelector('.biz-directions');
-    panel.querySelector('.biz-close').addEventListener('click', closeBusiness);
-    addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !panel.hidden) {
-        closeBusiness();
-      }
-    });
-
-    function closeBusiness() {
-      panel.hidden = true;
-      bodyEl.innerHTML = ''; // stops the website (and any sound or video on it)
-    }
+    /* ----- small helpers ----- */
 
     // "fast_food" → "Fast food"
     function readableKind(kind) {
@@ -6377,37 +6366,416 @@
       return `(${usNumber.slice(0, 3)}) ${usNumber.slice(3, 6)}-${usNumber.slice(6)}`;
     }
 
-    function openBusiness(business) {
+    // Apple Maps on iPhones, iPads and Macs; Google Maps everywhere else
+    function directionsAddress(business) {
+      const destination = `${business.lat},${business.lng}`;
+      const onAppleDevice = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+      if (onAppleDevice) {
+        return `https://maps.apple.com/?daddr=${destination}&dirflg=d`;
+      }
+      return `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+    }
+
+    /* ----- the website window (opens from the card's Website button) ----- */
+
+    const panel = document.createElement('section');
+    panel.className = 'biz-panel';
+    panel.hidden = true;
+    panel.setAttribute('aria-label', 'Business website');
+    panel.innerHTML = `
+      <header class="biz-head">
+        <div class="biz-title"><b class="biz-name"></b><small class="biz-kind"></small></div>
+        <button class="biz-close" aria-label="Close">✕</button>
+      </header>
+      <div class="biz-body"></div>
+      <footer class="biz-foot">
+        <a class="biz-open" target="_blank" rel="noopener">Open in browser</a>
+        <a class="biz-directions" target="_blank" rel="noopener">Directions</a>
+      </footer>`;
+    document.body.append(panel);
+    const nameEl = panel.querySelector('.biz-name');
+    const kindEl = panel.querySelector('.biz-kind');
+    const bodyEl = panel.querySelector('.biz-body');
+    const openLink = panel.querySelector('.biz-open');
+    const directionsLink = panel.querySelector('.biz-directions');
+    panel.querySelector('.biz-close').addEventListener('click', closeWebsite);
+
+    function closeWebsite() {
+      panel.hidden = true;
+      bodyEl.innerHTML = ''; // stops the website (and any sound or video on it)
+    }
+
+    function openWebsite(business) {
       nameEl.textContent = business.name;
       kindEl.textContent = readableKind(business.kind);
-      directionsLink.href = `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`;
+      directionsLink.href = directionsAddress(business);
       openLink.href = business.website;
-      const extras = [business.hours, readablePhone(business.phone)].filter(Boolean).map(esc).join(' · ');
       bodyEl.innerHTML = `
-        ${extras ? `<p class="biz-extras">${extras}</p>` : ''}
         <iframe class="biz-site" src="${esc(business.website)}" title="${esc(business.name)} website"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;
       panel.hidden = false;
     }
 
-    // load the list once the map is up (it's not needed for the first look at the map)
-    async function loadBusinesses() {
-      try {
-        const response = await fetch(BUSINESS_LIST_URL);
-        const businesses = await response.json();
-        map.showBusinesses(businesses);
-      } catch (error) {
-        console.warn('Could not load the business list', error);
+    /* ----- the business card (looks like a person's profile card) ----- */
+
+    const card = document.createElement('article');
+    card.className = 'pop biz-card';
+    card.hidden = true;
+    card.setAttribute('role', 'dialog');
+    card.innerHTML = `
+      <span class="arrow" aria-hidden="true"></span>
+      <div class="pop-tools"><button class="ic biz-card-close" aria-label="Close">${CLOSE_ICON}</button></div>
+      <div class="pop-body biz-card-body"></div>`;
+    document.body.append(card);
+    const cardBody = card.querySelector('.biz-card-body');
+    let cardBusiness = null;   // the business whose card is open
+
+    card.querySelector('.biz-card-close').addEventListener('click', closeCard);
+
+    // the buttons inside the card
+    cardBody.addEventListener('click', event => {
+      const voteButton = event.target.closest('[data-vote]');
+      if (voteButton) {
+        vote(voteButton.dataset.vote);
+        return;
+      }
+      const websiteButton = event.target.closest('[data-biz-action="website"]');
+      if (websiteButton) {
+        openWebsite(cardBusiness);
+        closeCard();
+      }
+    });
+
+    function openCard(business) {
+      closePop(false);            // only one card at a time: close a person's card if one is open
+      const sameBusiness = cardBusiness && cardBusiness.name === business.name
+        && cardBusiness.lat === business.lat;
+      cardBusiness = business;
+      renderCard();
+      card.hidden = false;
+      placeCard();
+      if (!sameBusiness) {
+        // pop in, the same way a person's card does
+        card.classList.remove('in');
+        void card.offsetWidth;
+        card.classList.add('in');
       }
     }
-    map.once('pins-map-ready', loadBusinesses);
+
+    function closeCard() {
+      card.hidden = true;
+      cardBusiness = null;
+    }
+
+    function renderCard() {
+      const business = cardBusiness;
+      const rating = ratingFor(business);
+      const pinCount = pinsNear(business);
+      const verified = isVerified(business);
+      const verifiedCheck = verified ? '<span class="biz-check" title="Verified business" aria-label="Verified">✓</span>' : '';
+      const verifiedText = verified ? '<span class="biz-verified">Verified business</span>' : 'Not verified yet';
+      const pinWord = pinCount === 1 ? 'pin' : 'pins';
+
+      // opening hours and phone number, when the business lists them
+      const facts = [];
+      if (business.hours) {
+        facts.push(`<span>🕒 ${esc(business.hours)}</span>`);
+      }
+      if (business.phone) {
+        const phoneDigits = String(business.phone).replace(/[^\d+]/g, '');
+        facts.push(`<a href="tel:${esc(phoneDigits)}">📞 ${esc(readablePhone(business.phone))}</a>`);
+      }
+
+      card.setAttribute('aria-label', business.name);
+      cardBody.innerHTML = `
+        <div class="pc-head">
+          ${logoTileHtml(business)}
+          <div class="pc-id">
+            <span class="biz-name-row"><b>${esc(business.name)}</b>${verifiedCheck}</span>
+            <span class="muted">${esc(readableKind(business.kind))} · ${verifiedText}</span>
+          </div>
+        </div>
+        <div class="pc-stats">
+          <span>${ratingHtml(rating)}</span>
+          <span><b>${pinCount}</b> ${pinWord} here</span>
+        </div>
+        <div class="biz-rate" role="group" aria-label="Rate ${esc(business.name)}">
+          ${voteButtonHtml('up', '👍 Like it', rating.myVote)}
+          ${voteButtonHtml('down', '👎 Not for me', rating.myVote)}
+        </div>
+        ${facts.length ? `<div class="biz-facts">${facts.join('')}</div>` : ''}
+        <div class="actions">
+          <a class="btn primary" href="${esc(directionsAddress(business))}" target="_blank" rel="noopener">Directions</a>
+          <button class="btn" data-biz-action="website">Website</button>
+        </div>`;
+      useLetterIfLogoFails();
+    }
+
+    // puts the card beside the business's dot (right, left, above or below, wherever it fits),
+    // with the little pointer aimed at the dot, the same way a person's card sits beside their pin
+    function placeCard() {
+      if (!cardBusiness || card.hidden) {
+        return;
+      }
+      const screenWidth = innerWidth;
+      const screenHeight = innerHeight;
+      const margin = screenWidth < 600 ? 8 : 16;
+      const gap = 20;   // space between the dot and the card
+      const cardWidth = Math.min(310, screenWidth - 2 * margin);
+      card.style.width = cardWidth + 'px';
+      card.style.maxHeight = (screenHeight - 2 * margin) + 'px';
+      const cardHeight = card.offsetHeight;
+      const dot = map.latLngToContainerPoint([cardBusiness.lat, cardBusiness.lng]);
+      const keepBetween = (value, lowest, highest) => Math.max(lowest, Math.min(highest, value));
+
+      let side;
+      if (dot.x + gap + cardWidth <= screenWidth - margin) {
+        side = 'right';
+      } else if (dot.x - gap - cardWidth >= margin) {
+        side = 'left';
+      } else if (dot.y - gap - cardHeight >= margin) {
+        side = 'above';
+      } else {
+        side = 'below';
+      }
+
+      let left;
+      let top;
+      if (side === 'right' || side === 'left') {
+        left = side === 'right' ? dot.x + gap : dot.x - gap - cardWidth;
+        top = keepBetween(dot.y - cardHeight / 2, margin, screenHeight - margin - cardHeight);
+      } else {
+        left = keepBetween(dot.x - cardWidth / 2, margin, screenWidth - margin - cardWidth);
+        top = side === 'above' ? dot.y - gap - cardHeight : dot.y + gap;
+      }
+
+      // where the pointer sits along the card's edge
+      const pointerX = keepBetween(dot.x - left, 24, cardWidth - 24);
+      const pointerY = keepBetween(dot.y - top, 24, cardHeight - 24);
+      card.style.left = left + 'px';
+      card.style.top = top + 'px';
+      card.dataset.side = side;
+      card.style.setProperty('--ax', pointerX + 'px');
+      card.style.setProperty('--ay', pointerY + 'px');
+      const growFrom = {
+        right: `0 ${pointerY}px`,
+        left: `100% ${pointerY}px`,
+        above: `${pointerX}px 100%`,
+        below: `${pointerX}px 0`
+      };
+      card.style.transformOrigin = growFrom[side];
+
+      // fade the card out while its dot is off the screen
+      const dotOffScreen = dot.x < -10 || dot.x > screenWidth + 10 || dot.y < -10 || dot.y > screenHeight + 10;
+      card.classList.toggle('off', dotOffScreen);
+    }
+
+    /* ----- logo ----- */
+
+    // the business's logo on a tile. With no logo, the tile shows the first letter of the name.
+    function logoTileHtml(business) {
+      const nameWithoutThe = business.name.replace(/^the\s+/i, '');
+      const firstCharacter = nameWithoutThe.match(/[A-Za-z0-9]/);
+      const letter = firstCharacter ? firstCharacter[0].toUpperCase() : '?';
+      const tileColor = GROUP_COLORS[business.group] || GROUP_COLORS.fun;
+      if (!business.logo) {
+        return `<span class="biz-logo letter" style="--tile:${tileColor}">${esc(letter)}</span>`;
+      }
+      // a white logo goes on a dark tile, so it doesn't disappear
+      const darkTile = business.logoBackground === 'dark' ? ' dark' : '';
+      return `<span class="biz-logo${darkTile}" style="--tile:${tileColor}" data-letter="${esc(letter)}">`
+        + `<img src="${esc(business.logo)}" alt="${esc(business.name)} logo" referrerpolicy="no-referrer"></span>`;
+    }
+
+    // if the logo can't load (the website moved it), show the first letter of the name instead
+    function useLetterIfLogoFails() {
+      const tile = cardBody.querySelector('.biz-logo');
+      const image = tile && tile.querySelector('img');
+      if (!image) {
+        return;
+      }
+      image.addEventListener('error', () => {
+        tile.classList.remove('dark');
+        tile.classList.add('letter');
+        tile.textContent = tile.dataset.letter;
+      });
+    }
+
+    /* ----- verified, likes and pins ----- */
+
+    function isVerified(business) {
+      try {
+        const websiteHost = new URL(business.website).hostname.replace(/^www\./, '');
+        return VERIFIED_BUSINESS_WEBSITES.has(websiteHost);
+      } catch (error) {
+        return false;
+      }
+    }
+
+    // your vote for each business is saved with the rest of your app data
+    S.businessVotes = S.businessVotes || {};
+
+    // one name per business, so a vote stays with the right place
+    function businessKey(business) {
+      return `${business.name}|${Number(business.lat).toFixed(5)}|${Number(business.lng).toFixed(5)}`;
+    }
+
+    // how many people liked it. For now only the votes made on this phone or computer are known;
+    // once Pins has a server, everyone's votes would be added together here.
+    function ratingFor(business) {
+      const myVote = S.businessVotes[businessKey(business)] || null;
+      const likes = myVote === 'up' ? 1 : 0;
+      const dislikes = myVote === 'down' ? 1 : 0;
+      return {
+        likes,
+        dislikes,
+        total: likes + dislikes,
+        myVote
+      };
+    }
+
+    // "92% liked · 25 ratings", or "No ratings yet"
+    function ratingHtml(rating) {
+      if (rating.total === 0) {
+        return 'No ratings yet';
+      }
+      const percentLiked = Math.round(rating.likes / rating.total * 100);
+      const ratingWord = rating.total === 1 ? 'rating' : 'ratings';
+      return `<b>${percentLiked}%</b> liked · ${rating.total} ${ratingWord}`;
+    }
+
+    function voteButtonHtml(choice, label, myVote) {
+      const chosen = myVote === choice;
+      return `<button class="btn" data-vote="${choice}" aria-pressed="${chosen}">${label}</button>`;
+    }
+
+    // tap 👍 or 👎; tapping the same one again takes your vote back
+    function vote(choice) {
+      if (!S.me) {
+        toast('Create an account to rate places.');
+        return;
+      }
+      const key = businessKey(cardBusiness);
+      if (S.businessVotes[key] === choice) {
+        delete S.businessVotes[key];
+      } else {
+        S.businessVotes[key] = choice;
+      }
+      save();
+      renderCard();
+    }
+
+    // how many posts were pinned within a short walk of the business
+    function pinsNear(business) {
+      const businessPosition = [Number(business.lat), Number(business.lng)];
+      let count = 0;
+      for (const post of S.posts) {
+        if (!shown(post) || post.lat == null || post.lng == null) {
+          continue;
+        }
+        const distance = metersBetween([post.lat, post.lng], businessPosition);
+        if (distance <= PINS_NEARBY_METERS) {
+          count++;
+        }
+      }
+      return count;
+    }
+
+    /* ----- closing ----- */
+
+    // the card follows its dot as the map moves
+    map.on('move', placeCard);
+    // tapping empty map closes the card
+    map.on('click', closeCard);
+    // opening a person's card closes the business card
+    document.addEventListener('pins:profile-opened', closeCard);
+    addEventListener('keydown', event => {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      if (!panel.hidden) {
+        closeWebsite();
+      } else if (!card.hidden) {
+        closeCard();
+      }
+    });
+    addEventListener('resize', placeCard);
+
+    /* The business list is split into squares of the map (half a degree, about 35 miles across),
+       in businesses/<south>_<west>.json. businesses/index.json lists the squares that exist.
+       Only squares that are on screen get loaded, and only when zoomed in to street level. */
+    const BUSINESS_FOLDER = 'businesses/';
+    const SQUARE_SIZE = 0.5;
+    let squaresThatExist = null;          // filled from index.json
+    const loadedSquares = new Set();      // squares already downloaded (or downloading)
+    let businessesOnMap = [];
+
+    function squareName(south, west) {
+      return `${south.toFixed(1)}_${west.toFixed(1)}`;
+    }
+
+    // the names of every square touching the visible part of the map
+    function squaresInView(area) {
+      const names = [];
+      const firstSouth = Math.floor(area.south / SQUARE_SIZE) * SQUARE_SIZE;
+      const firstWest = Math.floor(area.west / SQUARE_SIZE) * SQUARE_SIZE;
+      for (let south = firstSouth; south < area.north; south += SQUARE_SIZE) {
+        for (let west = firstWest; west < area.east; west += SQUARE_SIZE) {
+          names.push(squareName(south, west));
+        }
+      }
+      return names;
+    }
+
+    async function loadSquare(name) {
+      loadedSquares.add(name);
+      try {
+        const response = await fetch(`${BUSINESS_FOLDER}${name}.json`);
+        const businesses = await response.json();
+        businessesOnMap = businessesOnMap.concat(businesses);
+        map.showBusinesses(businessesOnMap);
+      } catch (error) {
+        loadedSquares.delete(name); // try again next time the map moves
+        console.warn('Could not load businesses for', name, error);
+      }
+    }
+
+    function loadBusinessesInView() {
+      if (!squaresThatExist) {
+        return;
+      }
+      const area = map.getVisibleArea();
+      if (!area.nearStreetLevel) {
+        return;
+      }
+      for (const name of squaresInView(area)) {
+        if (squaresThatExist.has(name) && !loadedSquares.has(name)) {
+          loadSquare(name);
+        }
+      }
+    }
+
+    // once the map is up, learn which squares exist, then load whatever is on screen as the map moves
+    async function startLoadingBusinesses() {
+      try {
+        const response = await fetch(`${BUSINESS_FOLDER}index.json`);
+        squaresThatExist = new Set(await response.json());
+      } catch (error) {
+        console.warn('Could not load the business list', error);
+        return;
+      }
+      map.showBusinesses([]);
+      loadBusinessesInView();
+      map.on('moveend', loadBusinessesInView);
+    }
+    map.once('pins-map-ready', startLoadingBusinesses);
 
     map.onBusinessTap(business => {
       // while placing a new pin, a tap moves the pin instead
       if (draft) {
         return false;
       }
-      openBusiness(business);
+      openCard(business);
       return true;
     });
   })();

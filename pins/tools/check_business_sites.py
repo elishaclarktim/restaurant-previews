@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
 
 folder = sys.argv[1]
 places = json.load(open(folder + '/osm.json'))['elements']
@@ -16,7 +17,26 @@ def secure_address(website):
         return 'https://' + website
     return website
 
+
+# websites that are really a social media or listing page; these never open inside other apps
+SOCIAL_MEDIA_SITES = {
+    'facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'linktr.ee', 'yelp.com', 'tiktok.com',
+    'twitter.com', 'x.com', 'linkedin.com', 'youtube.com', 'tripadvisor.com', 'doordash.com',
+    'ubereats.com', 'grubhub.com', 'nextdoor.com', 'pinterest.com', 'snapchat.com', 'threads.net'
+}
+
+
+def is_social_media_page(website):
+    host = urlparse(secure_address(website)).netloc.lower().split(':')[0]
+    for site in SOCIAL_MEDIA_SITES:
+        if host == site or host.endswith('.' + site):
+            return True
+    return False
+
+
 def allows_framing(website):
+    if is_social_media_page(website):
+        return False, 'social media page'
     address = secure_address(website)
     result = subprocess.run(
         ['curl', '-s', '-L', '--max-redirs', '6', '-m', '15', '-o', '/dev/null',
@@ -40,7 +60,7 @@ def allows_framing(website):
     return True, 'ok'
 
 websites = sorted(set(p['tags']['website'] for p in places))
-with ThreadPoolExecutor(max_workers=48) as pool:
+with ThreadPoolExecutor(max_workers=96) as pool:
     answers = dict(zip(websites, pool.map(allows_framing, websites)))
 json.dump(answers, open(folder + '/frame-results.json', 'w'))
 allowed = sum(1 for ok, why in answers.values() if ok)

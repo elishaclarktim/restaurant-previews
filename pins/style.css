@@ -6208,3 +6208,122 @@ button.set-row:hover {
 .biz-foot .biz-open {
   background: #ff3347;
 }
+
+/* ---------- business card (looks like a person's profile card) ---------- */
+.biz-card .pop-body {
+  cursor: default;
+}
+
+/* only one button (close) in the corner, so the name can use more of the width */
+.biz-card .pc-head {
+  padding-right: 40px;
+}
+
+.biz-card .pc-id {
+  min-width: 0;
+}
+
+.biz-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.biz-name-row b {
+  min-width: 0;
+}
+
+/* the blue verified check next to the name */
+.biz-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #1d9bf0;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.biz-verified {
+  color: #4db5ff;
+}
+
+/* the logo tile: white behind ordinary logos, dark behind white logos */
+.biz-logo {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+.biz-logo img {
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  box-sizing: border-box;
+  object-fit: contain;
+}
+
+.biz-logo.dark {
+  background: #1b1d22;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+
+/* no logo: the first letter of the name, in the color of its dot */
+.biz-logo.letter {
+  background: var(--tile);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+/* 👍 / 👎 buttons */
+.biz-rate {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.biz-rate .btn {
+  flex: 1;
+  padding: 0 10px;
+  font-size: 13.5px;
+}
+
+.biz-rate .btn[aria-pressed="true"] {
+  background: var(--white);
+  border-color: var(--white);
+  color: #0f1114;
+}
+
+/* opening hours and phone number */
+.biz-facts {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.biz-facts a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* Directions and Website share the bottom row */
+.biz-card .actions .btn {
+  flex: 1;
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
+}

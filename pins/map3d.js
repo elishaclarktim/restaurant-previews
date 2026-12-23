@@ -25,6 +25,7 @@
   }
   const ZOOM_OFFSET = 1;          // Leaflet zoom = MapLibre zoom + 1
   const TILTED_PITCH = 45;        // camera tilt in degrees when 3D is on (0 = straight down).
+  const BUSINESS_FIRST_ZOOM = 15; // business dots show from this map-engine zoom (street level) and closer
                                   // Less tilt = less ground out toward the horizon to load, so it's faster.
   // Very sharp screens (phones, Retina Macs) have 2-3 times the pixels. Drawing the map at up to
   // 1.5 times is still crisp, and makes each frame much less work, so moving the map stays smooth.
@@ -481,7 +482,13 @@
 
     // draws the app's own business dots and names. Only these places can be tapped.
     // list: [{ name, kind, group, website, hours, phone, lat, lng }, ...]
+    // Call it again with a bigger list to replace what's shown.
     showBusinesses(list) {
+      const existingSource = this.gl.getSource('pins-businesses');
+      if (existingSource) {
+        existingSource.setData({ type: 'FeatureCollection', features: this.businessFeatures(list) });
+        return;
+      }
       const addToMap = () => this.addBusinessLayers(list);
       if (this.gl.isStyleLoaded()) {
         addToMap();
@@ -490,12 +497,30 @@
       }
     }
 
-    addBusinessLayers(list) {
-      const features = list.map(business => ({
+    // the edges of what's on screen, and whether we're zoomed in enough for business dots
+    getVisibleArea() {
+      const bounds = this.gl.getBounds();
+      return {
+        south: bounds.getSouth(),
+        west: bounds.getWest(),
+        north: bounds.getNorth(),
+        east: bounds.getEast(),
+        // true when close enough that business dots are about to show (one zoom step early, so they're ready)
+        nearStreetLevel: this.gl.getZoom() >= BUSINESS_FIRST_ZOOM - 1
+      };
+    }
+
+    // turns the business list into map points
+    businessFeatures(list) {
+      return list.map(business => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [business.lng, business.lat] },
         properties: business
       }));
+    }
+
+    addBusinessLayers(list) {
+      const features = this.businessFeatures(list);
       this.gl.addSource('pins-businesses', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features }
@@ -512,7 +537,7 @@
       ];
       // the map's own lettering: Mapbox and MapLibre have different fonts available
       const labelFont = USE_MAPBOX ? ['DIN Pro Medium', 'Arial Unicode MS Regular'] : ['Noto Sans Regular'];
-      const firstZoomShown = 15;   // only when zoomed in to street level
+      const firstZoomShown = BUSINESS_FIRST_ZOOM;   // only when zoomed in to street level
 
       this.gl.addLayer({
         id: 'pins-business-dots',
