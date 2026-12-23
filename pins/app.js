@@ -5148,24 +5148,20 @@
   function drawCrop() {
     const c = $('#avCrop');
     if (!c) return;
-    const zw = $('#avZoomWrap'),
-      rm = $('#avRemove'),
+    const rm = $('#avRemove'),
       hint = $('#avHint');
     if (av.img) {
       const s = avScale();
       c.innerHTML =
         `<img src="${esc(av.img.src)}" alt="" draggable="false" style="width:${av.img.naturalWidth * s}px;height:${av.img.naturalHeight * s}px;left:${av.x}px;top:${av.y}px">`;
       c.classList.add('live');
-      zw.hidden = false;
-      $('#avZoom').value = av.zoom;
       rm.hidden = false;
-      hint.textContent = 'Drag the photo to position it, and use the slider to zoom.';
+      hint.textContent = 'Drag the photo to move it. Pinch with two fingers to zoom.';
     } else {
       const f = $('#profileForm'),
         name = f && f.name.value || (S.me && S.me.name) || '?';
       c.innerHTML = `<span class="av-ph">${SIL}</span>`;
       c.classList.remove('live');
-      zw.hidden = true;
       rm.hidden = true;
       hint.textContent = av.removed ? 'Photo removed. Save to keep this change.' :
         'Pick a photo from your camera roll, files or computer.';
@@ -5214,11 +5210,10 @@
   <form id="profileForm" class="form">
     ${isNew ? '' : coverPickerHtml(u)}
     <div class="av-edit">
-      <div class="av-crop" id="avCrop" tabindex="0" aria-label="Profile photo preview. Drag or use arrow keys to position it.">${hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`}</div>
+      <div class="av-crop" id="avCrop" tabindex="0" aria-label="Profile photo preview. Drag or use the arrow keys to move it; pinch, or press plus and minus, to zoom.">${hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`}</div>
       <div class="av-ctrls">
         <span class="av-btns"><label class="btn primary">${hasPhoto(u) ? 'Change photo' : 'Choose photo'}<input type="file" id="avIn" class="vh" accept="image/*"></label>
         <button type="button" class="btn" data-act="avremove" id="avRemove" ${hasPhoto(u) ? '' : 'hidden'}>Remove</button></span>
-        <label class="av-zoom" id="avZoomWrap" hidden>Zoom<input type="range" id="avZoom" min="1" max="3" step="0.01" value="1"></label>
         <small class="muted" id="avHint">${hasPhoto(u) ? 'Drag the photo to reposition it.' : 'Pick a photo from your camera roll, files or computer.'}</small>
       </div>
     </div>
@@ -6449,27 +6444,83 @@
         .then(showPendingCover)
         .catch(() => toast('Couldn’t open that photo. Try another one.'));
     }
-  }); body.addEventListener('pointerdown', e => {
-    const c = e.target.closest('#avCrop');
-    if (!c || !av.img) return;
-    e.preventDefault();
-    c.setPointerCapture(e.pointerId);
-    let lx = e.clientX,
-      ly = e.clientY;
-    const move = ev => {
-      moveCrop(ev.clientX - lx, ev.clientY - ly);
-      lx = ev.clientX;
-      ly = ev.clientY;
-    };
-    const up = () => {
-      c.removeEventListener('pointermove', move);
-      c.removeEventListener('pointerup', up);
-      c.removeEventListener('pointercancel', up);
-    };
-    c.addEventListener('pointermove', move);
-    c.addEventListener('pointerup', up);
-    c.addEventListener('pointercancel', up);
-  }); body.addEventListener('keydown', e => {
+  });
+
+  /* profile photo editor: one finger (or the mouse) drags the photo around inside the circle,
+     two fingers pinch to zoom in and out. On a computer, the mouse wheel or a trackpad pinch zooms. */
+  const AVATAR_SMALLEST_ZOOM = 1;   // the photo always fills the circle
+  const AVATAR_BIGGEST_ZOOM = 4;
+  const fingersOnPhoto = new Map(); // finger id → where that finger is now
+  let pinchStart = null;            // how far apart the two fingers were, and the zoom, when the pinch began
+
+  function distanceBetweenFingers() {
+    const [first, second] = [...fingersOnPhoto.values()];
+    return Math.hypot(first.x - second.x, first.y - second.y);
+  }
+
+  function zoomAvatarTo(zoom) {
+    const keptInRange = Math.min(AVATAR_BIGGEST_ZOOM, Math.max(AVATAR_SMALLEST_ZOOM, zoom));
+    setZoom(keptInRange);
+  }
+
+  body.addEventListener('pointerdown', event => {
+    const cropBox = event.target.closest('#avCrop');
+    if (!cropBox || !av.img) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      cropBox.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // some browsers refuse for certain pointers; dragging still works without it
+    }
+    fingersOnPhoto.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (fingersOnPhoto.size === 2) {
+      pinchStart = { distance: distanceBetweenFingers(), zoom: av.zoom };
+    }
+  });
+
+  body.addEventListener('pointermove', event => {
+    const finger = fingersOnPhoto.get(event.pointerId);
+    if (!finger || !av.img) {
+      return;
+    }
+    const movedX = event.clientX - finger.x;
+    const movedY = event.clientY - finger.y;
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+    if (fingersOnPhoto.size >= 2 && pinchStart) {
+      // two fingers: zoom by how much farther apart (or closer) they are than when the pinch began,
+      // and slide the photo along with the fingers (half of each finger's move, since there are two)
+      const distanceNow = distanceBetweenFingers();
+      zoomAvatarTo(pinchStart.zoom * distanceNow / pinchStart.distance);
+      moveCrop(movedX / 2, movedY / 2);
+      return;
+    }
+    // one finger or the mouse: drag the photo
+    moveCrop(movedX, movedY);
+  });
+
+  function liftFinger(event) {
+    fingersOnPhoto.delete(event.pointerId);
+    if (fingersOnPhoto.size < 2) {
+      pinchStart = null;
+    }
+  }
+  body.addEventListener('pointerup', liftFinger);
+  body.addEventListener('pointercancel', liftFinger);
+
+  // the mouse wheel, or pinching on a trackpad, zooms the photo
+  body.addEventListener('wheel', event => {
+    if (!event.target.closest('#avCrop') || !av.img) {
+      return;
+    }
+    event.preventDefault();
+    const zoomSpeed = event.ctrlKey ? 0.01 : 0.002;  // a trackpad pinch sends small steps, a wheel big ones
+    zoomAvatarTo(av.zoom * (1 - event.deltaY * zoomSpeed));
+  }, { passive: false });
+
+  body.addEventListener('keydown', e => {
     if (e.target.id !== 'avCrop' || !av.img) return;
     const d = {
       ArrowLeft: [8, 0],
@@ -6480,6 +6531,15 @@
     if (d) {
       e.preventDefault();
       moveCrop(d[0], d[1]);
+    }
+    // + and - zoom in and out
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      zoomAvatarTo(av.zoom * 1.1);
+    }
+    if (e.key === '-') {
+      e.preventDefault();
+      zoomAvatarTo(av.zoom / 1.1);
     }
   }); body.addEventListener('submit', e => {
     e.preventDefault();
@@ -6903,8 +6963,11 @@
       const pinCount = pinsNear(business);
       const verified = isVerified(business);
       const verifiedCheck = verified ? '<span class="biz-check" title="Verified business" aria-label="Verified">✓</span>' : '';
-      const verifiedText = verified ? '<span class="biz-verified">Verified business</span>' : 'Not verified yet';
+      // "Verified business" only shows for verified ones; the rest just show what kind of place it is
+      const verifiedText = verified ? ' · <span class="biz-verified">Verified business</span>' : '';
       const pinWord = pinCount === 1 ? 'pin' : 'pins';
+      // "3 pins here" only shows when someone has pinned in there
+      const pinsHereHtml = pinCount > 0 ? `<span><b>${pinCount}</b> ${pinWord} here</span>` : '';
 
       // opening hours and phone number, when the business lists them
       const facts = [];
@@ -6922,12 +6985,12 @@
           ${logoTileHtml(business)}
           <div class="pc-id">
             <span class="biz-name-row"><b>${esc(business.name)}</b>${verifiedCheck}</span>
-            <span class="muted">${esc(readableKind(business.kind))} · ${verifiedText}</span>
+            <span class="muted">${esc(readableKind(business.kind))}${verifiedText}</span>
           </div>
         </div>
         <div class="pc-stats">
           <span>${ratingHtml(rating)}</span>
-          <span><b>${pinCount}</b> ${pinWord} here</span>
+          ${pinsHereHtml}
         </div>
         <div class="biz-rate" role="group" aria-label="Rate ${esc(business.name)}">
           ${voteButtonHtml('up', '👍 Like it', rating.myVote)}
@@ -7059,14 +7122,31 @@
     // once Pins has a server, everyone's votes would be added together here.
     function ratingFor(business) {
       const myVote = S.businessVotes[businessKey(business)] || null;
-      const likes = myVote === 'up' ? 1 : 0;
-      const dislikes = myVote === 'down' ? 1 : 0;
+      // FOR NOW: made-up sample ratings, so the card shows what ratings will look like.
+      // Each business always gets the same made-up numbers. Remove this once real votes are collected.
+      const sample = sampleRatingFor(business);
+      const likes = sample.likes + (myVote === 'up' ? 1 : 0);
+      const dislikes = sample.dislikes + (myVote === 'down' ? 1 : 0);
       return {
         likes,
         dislikes,
         total: likes + dislikes,
         myVote
       };
+    }
+
+    // FOR NOW: made-up ratings for a business (between 8 and 247 ratings, 68% to 98% liked).
+    // The numbers come from the business's name and spot, so they stay the same every time.
+    function sampleRatingFor(business) {
+      const key = businessKey(business);
+      let hash = 0;
+      for (let index = 0; index < key.length; index++) {
+        hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
+      }
+      const total = 8 + (hash % 240);
+      const percentLiked = 68 + ((hash >>> 8) % 31);
+      const likes = Math.round(total * percentLiked / 100);
+      return { likes, dislikes: total - likes };
     }
 
     // "92% liked · 25 ratings", or "No ratings yet"

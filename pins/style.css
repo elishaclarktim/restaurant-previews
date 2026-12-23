@@ -1243,15 +1243,11 @@ button {
 
 /* little dots along the bottom of the photos: one per photo, the one you're on is bright */
 .vp-dots {
-  position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
   display: flex;
+  justify-content: center;
   gap: 6px;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, .28)
+  padding: 10px 0 2px;
+  background: #0c0d0f   /* the post's own background, under the photo */
 }
 
 .vp-dots button {
@@ -1260,7 +1256,7 @@ button {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .5);
+  background: rgba(255, 255, 255, .3);
   transition: background-color .2s, transform .2s;
   cursor: pointer
 }
@@ -1477,9 +1473,10 @@ img.av {
 /* profile photo editor */
 .av-edit {
   display: flex;
-  gap: 18px;
+  flex-direction: column;
+  gap: 16px;
   align-items: center;
-  flex-wrap: wrap;
+  text-align: center;
   padding: 16px;
   background: rgba(255, 255, 255, .03);
   border: 1px solid var(--line-soft);
@@ -1532,15 +1529,15 @@ img.av {
 }
 
 .av-ctrls {
-  flex: 1;
-  min-width: 170px;
   display: grid;
+  justify-items: center;
   gap: 12px
 }
 
 .av-btns {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px
 }
 
@@ -6677,16 +6674,16 @@ button.set-row:hover {
    A widened profile is dark glass: the map shows through behind it, softly blurred.
    The dimming behind it is lighter too. */
 .pop.big {
-  background: rgba(12, 13, 15, .62)
+  background: rgba(12, 13, 15, .82)
 }
 
 .scrim {
-  background: rgba(0, 0, 0, .28)
+  background: rgba(0, 0, 0, .4)
 }
 
 /* the fade at the bottom of the cover blends into the see-through glass instead of solid black */
 .pop.big .cover::after {
-  background: linear-gradient(to bottom, transparent 45%, rgba(12, 13, 15, .55))
+  background: linear-gradient(to bottom, transparent 45%, rgba(12, 13, 15, .8))
 }
 
 /* ---------- cover photos ---------- */
