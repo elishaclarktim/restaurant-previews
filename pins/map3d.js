@@ -282,7 +282,8 @@
         cancelPendingTileRequestsWhileZooming: false, // keep loading pieces during a zoom
 
         // Mapbox only (MapLibre ignores these):
-        projection: 'mercator',                       // a flat map, not a globe, so the horizon math stays right
+        projection: 'mercator',
+        performanceMetricsCollection: false,          // don't spend time sending speed reports to Mapbox                       // a flat map, not a globe, so the horizon math stays right
         config: {
           basemap: {
             lightPreset: 'night',                           // changed to the real time of day below
@@ -319,6 +320,8 @@
       }
 
       this.lightMode = startInLightMode;
+      // the page uses this to turn off heavy effects (see .light-map in style.css)
+      document.documentElement.classList.toggle('light-map', this.lightMode);
       if (!this.lightMode) {
         this.startSmoothnessCheck();
       }
@@ -405,6 +408,7 @@
       }
       this.lightMode = true;
       localStorage.setItem(LIGHT_MODE_STORAGE_KEY, 'yes');
+      document.documentElement.classList.add('light-map');
       // (the slow spin keeps going: light mode makes each frame cheaper instead)
       // the 3D landmark models are the heaviest part of the Mapbox map
       if (USE_MAPBOX) {
@@ -425,6 +429,19 @@
     // (The app shows far-away people as bubbles on the horizon instead.)
     hideMarkersPastHorizon() {
       const horizonY = this.getHorizonY();
+      // Most of the time the horizon is above the top of the screen, so nothing can be past it.
+      // Then there's nothing to check, except un-hiding markers once, right after it leaves the screen.
+      const horizonIsOnScreen = horizonY > 0;
+      if (!horizonIsOnScreen) {
+        if (this.someMarkersHidden) {
+          for (const marker of this.markersOnMap) {
+            delete marker.element.dataset.pastHorizon;
+          }
+          this.someMarkersHidden = false;
+        }
+        return;
+      }
+      this.someMarkersHidden = true;
       for (const marker of this.markersOnMap) {
         this.hideIfPastHorizon(marker, horizonY);
       }

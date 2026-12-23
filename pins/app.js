@@ -819,6 +819,13 @@
     const FRIEND_DOT_ZOOM = 11; // zoomed out past this, friends are dots too
     const dotNow = id => isDot(id) || (pinGeo.fdots && id !== 'me');
     let clusterBack = null; // where you were before tapping into a cluster of dots
+    // sets a CSS value on an element, but only if it's different from what's there now
+    function setMapStyleValue(element, name, value) {
+      if (element.style.getPropertyValue(name) !== value) {
+        element.style.setProperty(name, value);
+      }
+    }
+
     function pinScale() {
       const z = Math.round(map.getZoom()),
         el = map.getContainer();
@@ -834,16 +841,18 @@
         ps,
         fdots
       };
-      el.style.setProperty('--ps', ps.toFixed(3));
-      el.style.setProperty('--ds', ds.toFixed(3));
+      // Only change the map's size settings when they actually change. Each change makes the
+      // browser restyle every pin, and this runs on every frame of a zoom.
+      setMapStyleValue(el, '--ps', ps.toFixed(2));
+      setMapStyleValue(el, '--ds', ds.toFixed(2));
       if (el.classList.contains('friends-dots') !== fdots) {
         el.classList.toggle('friends-dots', fdots);
         if (!zooming) spreadPins();
       }
       el.classList.toggle('pins-small', ps < 0.62); // small: names fade away
-      el.style.setProperty('--hs', hs + 'px');
-      el.style.setProperty('--nl', nl + 'px');
-      el.style.setProperty('--top', TOPS[S.prefs.top] || TOPS.red);
+      setMapStyleValue(el, '--hs', hs + 'px');
+      setMapStyleValue(el, '--nl', nl + 'px');
+      setMapStyleValue(el, '--top', TOPS[S.prefs.top] || TOPS.red);
       el.classList.toggle('pins-far', hs === 0);
       el.classList.toggle('pins-faces', hs >= 18);
       el.classList.toggle('top-black', S.prefs.top === 'black');
