@@ -8985,14 +8985,114 @@ a {
   transition: opacity .35s
 }
 
-/* the windows pop up one after another (explore-places.js sets each one's delay) */
-.explore-window.popping {
-  animation: explore-pop .55s cubic-bezier(.22, 1.4, .36, 1) backwards
+/* the windows pop up one after another (explore-places.js sets each one's delay;
+   the animation itself is "explore-arrive" further down) */
+
+/* ---------- a profile window warps open (tapping someone's pin) ----------
+   All in under a second: it appears small, swells a bit, twitches back down small,
+   then springs open to full size fast. It grows out of the pin itself
+   (app.js points the window's transform-origin at the pin). */
+.pop.in:not(.big) {
+  animation: warp-open .72s linear
 }
 
-@keyframes explore-pop {
-  from {
+@keyframes warp-open {
+  /* appears small and blurry */
+  0% {
     opacity: 0;
-    scale: .3
+    transform: scale(.14, .14);
+    filter: blur(6px);
+    animation-timing-function: cubic-bezier(.3, 1.4, .5, 1)
+  }
+
+  /* swells (a little wider than tall, like it's being stretched) */
+  20% {
+    opacity: 1;
+    transform: scale(.44, .36);
+    filter: blur(1.5px);
+    animation-timing-function: ease-in-out
+  }
+
+  /* back down small */
+  34% {
+    transform: scale(.28, .32);
+    filter: blur(0);
+    animation-timing-function: ease-in-out
+  }
+
+  /* a quick twitch */
+  42% {
+    transform: scale(.33, .29);
+    animation-timing-function: cubic-bezier(.2, .9, .2, 1)
+  }
+
+  /* then springs open, fast, overshooting a touch */
+  72% {
+    transform: scale(1.05, 1.03)
+  }
+
+  86% {
+    transform: scale(.985, 1)
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0)
+  }
+}
+
+/* ---------- event windows shake, then pop up (see explore-places.js) ----------
+   Each time a window comes into view it starts small, wiggles side to side for a moment,
+   then pops up to full size. (rotate and scale are used, so the window's place on the
+   map, which is set with transform, isn't touched.) */
+.explore-window.on {
+  animation: explore-arrive .8s linear backwards
+}
+
+.explore-window.popping {
+  animation: explore-arrive .8s linear backwards
+}
+
+@keyframes explore-arrive {
+  0% {
+    opacity: 0;
+    scale: .35;
+    rotate: 0deg
+  }
+
+  12% {
+    opacity: 1;
+    scale: .5;
+    rotate: -7deg
+  }
+
+  22% {
+    rotate: 7deg
+  }
+
+  32% {
+    rotate: -5deg
+  }
+
+  42% {
+    rotate: 4deg
+  }
+
+  50% {
+    scale: .5;
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(.2, 1.5, .4, 1)
+  }
+
+  /* pop! */
+  78% {
+    scale: 1.06
+  }
+
+  100% {
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg
   }
 }
