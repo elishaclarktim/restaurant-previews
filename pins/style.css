@@ -8993,7 +8993,7 @@ a {
    then springs open to full size fast. It grows out of the pin itself
    (app.js points the window's transform-origin at the pin). */
 .pop.in:not(.big) {
-  animation: warp-open .72s linear
+  animation: warp-open .5s linear
 }
 
 @keyframes warp-open {
