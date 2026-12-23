@@ -5569,7 +5569,13 @@
   </form>`;
   }
 
-  // a picture of a stack of photos, for the "Add photos" and cover photo buttons
+  // a camera, for the "Add photos" button when pinning in
+  const CAMERA_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>' +
+    '<circle cx="12" cy="13" r="3.5"/></svg>';
+
+  // a picture of a stack of photos, for the cover photo buttons
   const CAMERA_ROLL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
     '<rect x="3" y="5" width="15" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v10"/>' +
@@ -5958,18 +5964,27 @@
     edit: () => profileForm(false),
 
     compose() {
-      return `<h2>Pin in</h2><p class="muted">Drag the big pin, or tap the map, to set the exact spot.</p>
+      // your own profile at the top, then how it works, then the post
+      const me = S.me;
+      return `<div class="compose-me">${avatar(me, 44)}<span><b>@${esc(me.handle)}</b><small>${esc(nameOf(me))}</small></span></div>
+      <h2>Pin in</h2>
+      <p class="muted">Your post gets pinned right where you are now. Pick the place you're at, add a caption and photos, and your friends will see it on the map.</p>
       <form id="composeForm" class="form">
-        <label>Where are you?<input name="place" id="placeIn" list="placeList" required maxlength="60" placeholder="Restaurant, bar, beach…" autocomplete="off"></label>
-        <datalist id="placeList">${places().map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>
-        <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
-        <label class="file photo-pick">
-          <span class="photo-pick-icon" aria-hidden="true">${CAMERA_ROLL_ICON}</span>
-          <span><b>Add photos</b><small>Tap to pick from your recent photos, favorites or albums (up to 4)</small></span>
-          <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
+        <label>Where are you?
+          <input name="place" id="placeIn" type="search" required maxlength="60" placeholder="Search places near you"
+            autocomplete="off" enterkeyhint="search" role="combobox" aria-controls="placeSuggest" aria-autocomplete="list">
         </label>
-        <div class="photos" id="draftPhotos"></div>
-        <button class="btn primary big">Pin me in here</button>
+        <div class="place-suggest" id="placeSuggest" role="listbox" aria-label="Places near you"></div>
+        <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
+        <div class="compose-photos">
+          <label class="camera-btn" title="Add photos (up to 4)">
+            ${CAMERA_ICON}
+            <span class="vh">Add photos (up to 4)</span>
+            <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
+          </label>
+          <div class="photos" id="draftPhotos"></div>
+        </div>
+        <button class="btn primary big">Pin in here</button>
       </form>`;
     },
 
@@ -6072,11 +6087,95 @@
     return best;
   }
 
+  /* ---------- "Where are you?" search ----------
+     With nothing typed, it lists the places closest to you. As you type, it searches places
+     near you (closest first). Tap one to fill it in. Uses Photon, the same free place finder as Search. */
+  const NEARBY_PLACE_COUNT = 6;
+  const NEARBY_RADIUS_KM = 0.5;     // with nothing typed: places within about a third of a mile
+  const PLACE_TYPING_WAIT_MS = 250; // search once you pause typing for this long
+  let placeSearchWait = 0;
+  let placeSearchNumber = 0;        // only the newest search's answer is shown
+
+  // with nothing typed yet: list the places closest to you
   function suggest() {
-    if (placeTyped || !draft) return;
-    const inp = $('#placeIn');
-    if (inp) inp.value = nearestName(draft.getLatLng());
+    if (!draft) return;
+    const input = $('#placeIn');
+    if (input && !input.value.trim()) {
+      searchPlacesNearMe('');
+    }
   }
+
+  function onPlaceTyping() {
+    clearTimeout(placeSearchWait);
+    const typed = $('#placeIn').value.trim();
+    placeSearchWait = setTimeout(() => searchPlacesNearMe(typed), PLACE_TYPING_WAIT_MS);
+  }
+
+  async function searchPlacesNearMe(typed) {
+    if (!draft) return;
+    const searchNumber = ++placeSearchNumber;
+    const spot = draft.getLatLng();
+    let address;
+    if (typed) {
+      address = new URL('https://photon.komoot.io/api/');
+      address.searchParams.set('q', typed);
+      address.searchParams.set('limit', 12);
+      address.searchParams.set('location_bias_scale', 0.1);  // strongly prefer places near you
+      address.searchParams.set('zoom', 15);
+    } else {
+      address = new URL('https://photon.komoot.io/reverse');
+      address.searchParams.set('limit', 12);
+      address.searchParams.set('radius', NEARBY_RADIUS_KM);
+      for (const kind of ['amenity', 'shop', 'leisure', 'tourism']) {
+        address.searchParams.append('osm_tag', kind);
+      }
+    }
+    address.searchParams.set('lat', spot.lat.toFixed(5));
+    address.searchParams.set('lon', spot.lng.toFixed(5));
+    address.searchParams.set('lang', 'en');
+    let places = [];
+    try {
+      const answer = await (await fetch(address)).json();
+      places = answer.features
+        .filter(feature => feature.properties.name && feature.properties.osm_value !== 'parking')
+        .map(feature => {
+          const [lng, lat] = feature.geometry.coordinates;
+          const kind = String(feature.properties.osm_value || '').replace(/_/g, ' ');
+          return { name: feature.properties.name, kind, meters: map.distance(spot, [lat, lng]) };
+        });
+    } catch (error) {
+      places = [];  // no connection: you can still type the place yourself
+    }
+    if (searchNumber !== placeSearchNumber) return;  // a newer search already started
+    // closest first, each name only once
+    places.sort((a, b) => a.meters - b.meters);
+    places = places.filter((place, index) => places.findIndex(other => other.name === place.name) === index);
+    showPlaceChoices(places.slice(0, NEARBY_PLACE_COUNT), typed);
+  }
+
+  function showPlaceChoices(places, typed) {
+    const list = $('#placeSuggest');
+    if (!list) return;
+    if (!places.length) {
+      list.innerHTML = typed ? '<p class="muted">No places found nearby. You can still use what you typed.</p>' : '';
+      return;
+    }
+    list.innerHTML = places.map(place => `
+      <button type="button" class="place-choice" role="option" data-place-name="${esc(place.name)}">
+        <b>${esc(place.name)}</b>
+        <small>${esc(place.kind.charAt(0).toUpperCase() + place.kind.slice(1))} · ${readableDistance(place.meters)}</small>
+      </button>`).join('');
+  }
+
+  // tapping a place fills in "Where are you?"
+  document.addEventListener('click', event => {
+    const choice = event.target.closest('.place-choice');
+    if (!choice) return;
+    const input = $('#placeIn');
+    input.value = choice.dataset.placeName;
+    placeTyped = true;
+    $('#placeSuggest').innerHTML = '';
+  });
 
   function onMapClick(e) {
     if (draft) {
@@ -6173,7 +6272,6 @@
         html: ''
       })
     }).addTo(map);
-    map.on('click', onMapClick);
     const tok = ++composeTok;
     const open = () => {
       if (tok !== composeTok || !draft) return;
@@ -7156,7 +7254,10 @@
     if (e.target === viewer) closeViewer(true);
   }); body.addEventListener('change', onChange); popBody.addEventListener('change', onChange); body.addEventListener(
     'input', e => {
-      if (e.target.id === 'placeIn') placeTyped = true;
+      if (e.target.id === 'placeIn') {
+        placeTyped = true;
+        onPlaceTyping();
+      }
       if (e.target.id === 'avZoom') setZoom(+e.target.value);
     }); body.addEventListener('change', e => {
     if (e.target.id === 'avIn' && e.target.files[0]) {
