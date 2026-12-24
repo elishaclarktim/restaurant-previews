@@ -5948,9 +5948,7 @@ button.set-row:hover {
   padding: 3px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, .14);
-  background: rgba(14, 14, 16, .82);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(14, 14, 16, .9);   /* solid, not frosted glass: it moves with the map (lighter for phones) */
   box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
   color: #fff;
   font: 700 12px/1 var(--font);
@@ -6033,9 +6031,7 @@ button.set-row:hover {
   align-items: center;
   padding: 4px;
   border-radius: 99px;
-  background: rgba(14, 15, 19, .74);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgba(14, 15, 19, .9);   /* solid, not frosted glass: it moves with the map (lighter for phones) */
   border: 1px solid rgba(255, 255, 255, .16);
   box-shadow: 0 8px 20px rgba(0, 0, 0, .5);
   white-space: nowrap;
@@ -8830,9 +8826,11 @@ a {
   transition: transform .5s cubic-bezier(.22, 1, .36, 1), opacity .25s
 }
 
-/* ---------- explore windows: floating over real places and events (see explore-places.js) ----------
-   explore-places.js moves each window every frame to its spot in the air over the address,
-   and shrinks it with distance. Far away windows go "short": just the name and the stars. */
+/* ---------- explore windows: sitting on real places and events (see explore-places.js) ----------
+   explore-places.js moves each window every frame so its point sits on its building's roof,
+   and shrinks it with distance. Far away windows go "short": just the name and the stars.
+   No frosted glass on them: blurring the moving map behind every window on every frame made
+   the map choppy on phones, so they're a solid dark color instead. */
 .explore-windows {
   position: absolute;
   inset: 0;
@@ -8849,9 +8847,7 @@ a {
   box-sizing: border-box;
   padding: 11px 13px 12px;
   transform-origin: 50% 100%;
-  background: rgba(12, 13, 15, .86);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  background: rgba(12, 13, 15, .94);
   border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 18px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(0, 0, 0, .7);
@@ -8861,14 +8857,17 @@ a {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  will-change: transform
+  will-change: transform, opacity;
+  /* fades away when it goes (FADE_MS in explore-places.js), then stops being drawn */
+  transition: opacity .3s ease, visibility 0s linear .3s
 }
 
-/* no fading or growing in: a window is simply there, or not */
+/* a window showing: it fades in gently, no growing or bouncing */
 .explore-window.on {
   opacity: 1;
   visibility: visible;
-  pointer-events: auto
+  pointer-events: auto;
+  transition: opacity .3s ease, visibility 0s
 }
 
 /* tap a window to open it up or shrink it down */
@@ -9017,28 +9016,11 @@ a {
   text-decoration: none
 }
 
-/* the thin line from a window down to its spot on the ground */
-.explore-string {
-  position: absolute;
-  left: -1px;
-  top: 0;
-  width: 2px;
-  transform-origin: 1px 0;
-  background: linear-gradient(rgba(255, 255, 255, .7), rgba(255, 255, 255, .1));
-  border-radius: 1px;
-  opacity: 0;
-  pointer-events: none
-}
-
-.explore-string.on {
-  opacity: 1
-}
-
 /* ---------- event markers (the new look: newLook in map-settings.js) ----------
    In the new look's regions (Virginia for now), an event's small window is a marker instead:
    a shiny ball in the color of its kind of event (--kind, set by explore-places.js), sitting on
-   a glass label with the name, when it is, and friends going. A little point under the label
-   aims down at the event's spot. Tapped, it opens into the usual preview window. */
+   a dark label with the name, when it is, and friends going. The little point under the label
+   sits on the event's building. Tapped, it opens into the usual preview window. */
 .xw-marker {
   display: none
 }
@@ -9106,7 +9088,7 @@ a {
   filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .35))
 }
 
-/* the glass label, tinted with the event's color */
+/* the label, tinted with the event's color (no frosted glass: see "explore windows" above) */
 .xw-tag {
   position: relative;
   display: flex;
@@ -9118,21 +9100,14 @@ a {
   max-width: 184px;
   padding: 19px 12px 8px;      /* the top leaves room for the ball */
   border-radius: 16px;
-  /* the event's color fading across dark glass (--kind-tint comes from explore-places.js) */
-  background: linear-gradient(160deg, var(--kind-tint), rgba(14, 15, 19, 0) 70%), rgba(14, 15, 19, .66);
-  backdrop-filter: blur(14px) saturate(170%);
-  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  /* the event's color fading across the dark label (--kind-tint comes from explore-places.js) */
+  background: linear-gradient(160deg, var(--kind-tint), rgba(14, 15, 19, 0) 70%), rgba(14, 15, 19, .88);
   border: 1px solid rgba(255, 255, 255, .18);
   box-shadow: 0 10px 26px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .16);
   text-align: center
 }
 
-/* light mode has no frosted glass, so the label is less see-through */
-.light-map .xw-tag {
-  background: linear-gradient(160deg, var(--kind-tint), rgba(14, 15, 19, 0) 70%), rgba(14, 15, 19, .9)
-}
-
-/* the little point under the label, aiming down at the event's spot */
+/* the little point under the label: its tip sits on the event's building */
 .xw-tag::after {
   content: '';
   position: absolute;
@@ -9140,7 +9115,7 @@ a {
   bottom: -8px;
   width: 14px;
   height: 8px;
-  background: rgba(14, 15, 19, .78);
+  background: rgba(14, 15, 19, .88);
   clip-path: polygon(0 0, 100% 0, 50% 100%)
 }
 

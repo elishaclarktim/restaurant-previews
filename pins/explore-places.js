@@ -12,13 +12,14 @@
         place, then all about the place: description, regular hours, phone, website.
         Close it and it shrinks back down into its small window on the map.
 
-   The windows hang at a real height above the real address, so they behave like 3D objects:
-     - they get smaller the farther away they are
-     - tilt the map flat and you can see windows standing over other parts of town
+   Each window sits right on top of its building: the little point at its bottom is on the
+   building's roof (see "each event's building"), so the windows behave like 3D objects:
+     - they get smaller the farther away they are, and stay on their building as you zoom in
+     - they stay on their spot: drag the map away and they slide off the screen with it
      - the closest windows win: if two would cover each other, the farther one waits
      - only a few show at a time, so the map never fills up
-     - they hold still: no animations, and windows already showing keep their place. While the
-       map is moving no new ones show up; they wait until it stops, so nothing pops in and out
+     - they fade in gently when they show up and fade out when they go. While the map is
+       moving no new ones show up and the ones showing stay, so nothing pops in and out
 
    Event markers (the new look: newLook in map-settings.js, Virginia for now): inside its regions,
    the small window is a marker instead: a shiny ball in the color of its kind of event (music,
@@ -28,11 +29,13 @@
 
    How it works: Mapbox lets a page hook into every frame it draws ("custom layer").
    This layer draws nothing itself. It only uses the map's camera to work out where on the
-   screen each window's spot in the air is, then moves the window there. */
+   screen each window's spot on its roof is, then moves the window there. */
 (() => {
   // ---------- how the windows behave ----------
   const LAYER_ID = 'pins-explore-windows';
-  const HOVER_HEIGHT = 140;            // meters above the ground the bottom of a window floats
+  const ROOF_HEIGHT_NOT_FOUND = 12;    // meters: a window's point sits this high until its building's roof is found
+  const ROOF_GLIDE_SHARE = 0.25;       // a newly found roof: each frame, the point glides this share of the way there
+  const FADE_MS = 300;                 // how long a window takes to fade in or out (matches style.css)
   const WINDOW_WIDTH_IN_METERS = 700;  // how wide a window is "in the world", which sets how it shrinks with distance
   const FULL_WIDTH_PIXELS = 236;       // how wide a window is drawn when it's close (matches style.css)
   const SMALLEST_SIZE = 0.5;           // far windows never shrink below half size, so they stay readable
@@ -115,10 +118,19 @@
     return Math.sqrt(north * north + east * east);
   }
 
-  // what a place has coming up that isn't over yet (explore-data.js keeps them soonest first)
+  // what a place has coming up that isn't over yet (explore-data.js keeps them soonest first).
+  // The windows ask many times a second, so the answer is kept for half a minute.
+  const UPCOMING_KEPT_MS = 30000;
+  const upcomingAnswers = new WeakMap(); // place → { events, workedOutAt } (forgotten with the place)
   function upcomingAt(group) {
     const now = Date.now();
-    return group.events.filter(event => event.end > now);
+    const saved = upcomingAnswers.get(group);
+    if (saved && now - saved.workedOutAt < UPCOMING_KEPT_MS) {
+      return saved.events;
+    }
+    const events = group.events.filter(event => event.end > now);
+    upcomingAnswers.set(group, { events: events, workedOutAt: now });
+    return events;
   }
 
   // ---------- event markers: how each kind of event looks ----------
@@ -295,17 +307,14 @@
     card.className = 'explore-window';
     card.dataset.place = group.key;
 
-    // the thin line that ties the window down to its spot on the ground
-    const string = document.createElement('div');
-    string.className = 'explore-string';
-
     const item = {
       group: group,
       card: card,
-      string: string,
       drawnFor: '',     // what the window shows right now, so it's only redrawn when that changes
       sizes: {},        // measured width and height, once for "full" and once for "short"
       showing: false,
+      fadingUntil: 0,   // while it fades away it keeps moving with the map, until this time
+      pointHeight: null, // meters above the ground its point is (on the roof, once that's found)
       choice: null,     // 'full' once tapped open ('short' after its big window closes); null = small
       lastSpot: null,   // where it was last drawn: its bottom middle on screen, and its size
     };
@@ -324,7 +333,6 @@
       }
     });
 
-    holder.appendChild(string);
     holder.appendChild(card);
     return item;
   }
@@ -403,13 +411,14 @@
     }
   }
 
-  // takes a window off the map. One you tapped open is small again the next time it shows.
+  // takes a window off the map: it fades away (style.css), still moving with the map while it
+  // does. One you tapped open is small again the next time it shows.
   function hide(item) {
     item.choice = null;
     if (item.showing) {
       item.card.classList.remove('on');
-      item.string.classList.remove('on');
       item.showing = false;
+      item.fadingUntil = performance.now() + FADE_MS;
     }
   }
 
@@ -453,16 +462,65 @@
     };
   }
 
-  // a window's bottom middle point, moved in just enough that the whole window fits inside the room
-  function keepInside(point, width, height, room) {
-    const leftmost = room.left + width / 2;
-    const rightmost = room.right - width / 2;
-    const highest = room.top + height;
-    const lowest = room.bottom;
-    return {
-      x: Math.min(Math.max(point.x, leftmost), rightmost),
-      y: Math.min(Math.max(point.y, highest), lowest)
-    };
+  // where a place is in the map's own units (worked out once per place: places don't move)
+  const placesInMapUnits = new Map(); // "lat,lng" → { x, y, unitsPerMeter }
+  function inMapUnits(place) {
+    const key = place.lat + ',' + place.lng;
+    let spot = placesInMapUnits.get(key);
+    if (!spot) {
+      const onTheGround = window.mapboxgl.MercatorCoordinate.fromLngLat([place.lng, place.lat], 0);
+      spot = {
+        x: onTheGround.x,
+        y: onTheGround.y,
+        unitsPerMeter: onTheGround.meterInMercatorCoordinateUnits()
+      };
+      placesInMapUnits.set(key, spot);
+    }
+    return spot;
+  }
+
+  // true when a place's window is an event marker (inside the new look's regions). Places don't
+  // move, so each answer is kept.
+  const markerAnswers = new Map(); // place → true or false
+  function showsAsMarker(group) {
+    if (!markerAnswers.has(group.key)) {
+      const canAsk = USE_MARKERS && typeof pinsMap.newLookAt === 'function';
+      markerAnswers.set(group.key, canAsk && pinsMap.newLookAt([group.place.lng, group.place.lat]));
+    }
+    return markerAnswers.get(group.key);
+  }
+
+  // the height a place's window point belongs at: its building's roof once that has been found,
+  // until then a little above the ground
+  function wantedPointHeight(group) {
+    const roof = roofHeights.get(group.key);
+    return typeof roof === 'number' ? roof : ROOF_HEIGHT_NOT_FOUND;
+  }
+
+  // how high a window's point is this frame: it glides up onto a newly found roof.
+  // Answers true while it's still gliding.
+  function updatePointHeight(item) {
+    const wanted = wantedPointHeight(item.group);
+    const justShowingUp = !item.showing || item.pointHeight === null;
+    if (justShowingUp) {
+      item.pointHeight = wanted; // a window that's just showing up starts right on it
+      return false;
+    }
+    const stillToGo = wanted - item.pointHeight;
+    const CLOSE_ENOUGH_METERS = 0.3;
+    if (Math.abs(stillToGo) < CLOSE_ENOUGH_METERS) {
+      item.pointHeight = wanted;
+      return false;
+    }
+    item.pointHeight += stillToGo * ROOF_GLIDE_SHARE;
+    return true;
+  }
+
+  // takes every window off the map (zoomed out too far, say)
+  function hideAll() {
+    for (const item of windows.values()) {
+      hide(item);
+    }
   }
 
   function placeWindows(matrix) {
@@ -470,56 +528,55 @@
     const screen = engine.getCanvas();
     const screenWidth = screen.clientWidth;
     const screenHeight = screen.clientHeight;
+    const now = performance.now();
     // with the Events button on, windows show at any zoom (the map flies out to show them all),
     // but never on the round globe: the windows only line up with the map once it's flat
     const zoomedOutTooFar = (!eventsOnly && pinsMap.getZoom() < LEAST_ZOOM) || pinsMap.isRoundGlobe();
-    const mostWindows = eventsOnly ? MOST_WINDOWS_EVENTS_ONLY : MOST_WINDOWS;
     const camera = engine.getFreeCameraOptions().position;
+    if (zoomedOutTooFar || !camera) {
+      hideAll();
+      return;
+    }
+    const mostWindows = eventsOnly ? MOST_WINDOWS_EVENTS_ONLY : MOST_WINDOWS;
     const middle = engine.getCenter();
     // how many pixels one meter takes up, one meter in front of the camera
     const pixelsPerMeterAtOneMeter = (screenHeight / 2) / Math.tan(MAP_FIELD_OF_VIEW / 2);
 
-    // work out every nearby place's spot and distance first
+    // every nearby place with something coming up, and how far it is from the camera
     const candidates = [];
-    const stillWanted = new Set();
     for (const group of groups) {
       const place = group.place;
       // "too far" is measured from the middle of the map (where you're looking), not from the
       // camera, so pulling the camera up high to see the whole area doesn't hide everything
       const fromMiddle = metersApart(middle.lat, middle.lng, place.lat, place.lng);
-      const upcoming = upcomingAt(group);
-      if (zoomedOutTooFar || !camera || fromMiddle > FARTHEST_METERS || upcoming.length === 0) {
+      if (fromMiddle > FARTHEST_METERS) {
         continue;
       }
-      const lngLat = [place.lng, place.lat];
-      const inTheAir = window.mapboxgl.MercatorCoordinate.fromLngLat(lngLat, HOVER_HEIGHT);
-      const top = toScreen(matrix, inTheAir, screenWidth, screenHeight);
-      if (!top) {
-        continue; // behind the camera
+      const upcoming = upcomingAt(group);
+      if (upcoming.length === 0) {
+        continue;
       }
-      const onTheGround = window.mapboxgl.MercatorCoordinate.fromLngLat(lngLat, 0);
-      const ground = toScreen(matrix, onTheGround, screenWidth, screenHeight);
-
-      const metersPerUnit = 1 / inTheAir.meterInMercatorCoordinateUnits();
-      const dx = inTheAir.x - camera.x;
-      const dy = inTheAir.y - camera.y;
-      const dz = inTheAir.z - camera.z;
-      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz) * metersPerUnit;
-
-      let item = windows.get(group.key);
-      if (!item) {
-        item = makeWindow(group);
-        windows.set(group.key, item);
-      }
-      item.group = group; // the newest details for this place
-      // in the new look's regions, the small window is an event marker
-      const asMarker = USE_MARKERS && typeof pinsMap.newLookAt === 'function' && pinsMap.newLookAt(lngLat);
-      drawCard(item, upcoming[0], upcoming.length - 1, asMarker);
-      stillWanted.add(item);
-      candidates.push({ item: item, distance: distance, top: top, ground: ground, asMarker: asMarker });
+      const spot = inMapUnits(place);
+      const dx = spot.x - camera.x;
+      const dy = spot.y - camera.y;
+      const dz = 0 - camera.z;
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz) / spot.unitsPerMeter;
+      candidates.push({
+        group: group,
+        item: windows.get(group.key) || null, // made the first time it gets to show
+        upcoming: upcoming,
+        spot: spot,
+        distance: distance
+      });
     }
 
     // places that are too far, finished, or gone from the list
+    const stillWanted = new Set();
+    for (const candidate of candidates) {
+      if (candidate.item) {
+        stillWanted.add(candidate.item);
+      }
+    }
     for (const item of windows.values()) {
       if (!stillWanted.has(item)) {
         hide(item);
@@ -528,35 +585,86 @@
 
     // how near each one is (0 = nearest): nearer windows sit in front of farther ones
     candidates.sort((a, b) => a.distance - b.distance);
-    candidates.forEach((spot, index) => {
-      spot.nearness = index;
+    candidates.forEach((candidate, index) => {
+      candidate.nearness = index;
     });
 
     // Who gets room first: a window you tapped open, then the windows already showing (so they
     // don't flicker off and on as the map moves), then the rest. Closest first within each.
     const SHOWS_FIRST = { tappedOpen: 0, alreadyShowing: 1, notShowingYet: 2 };
-    function turnFor(spot) {
-      if (spot.item.choice === 'full') {
+    function turnFor(candidate) {
+      const item = candidate.item;
+      if (item && item.choice === 'full') {
         return SHOWS_FIRST.tappedOpen;
       }
-      if (spot.item.showing) {
+      if (item && item.showing) {
         return SHOWS_FIRST.alreadyShowing;
       }
       return SHOWS_FIRST.notShowingYet;
     }
     candidates.sort((a, b) => turnFor(a) - turnFor(b) || a.nearness - b.nearness);
 
-    // while the map is moving, no new windows show up (they wait until it stops)
+    // while the map is moving, no new windows show up (they wait until it stops), and the ones
+    // showing stay where they are, even if they come to cover each other for a moment
     const mapIsMoving = engine.isMoving();
 
     const taken = [];
     const room = roomOnScreen(screenWidth, screenHeight);
-    candidates.forEach(spot => {
-      const item = spot.item;
+    let keepDrawing = false; // a point still gliding up onto its roof needs more frames
+    for (const candidate of candidates) {
+      let item = candidate.item;
+      const isShowing = Boolean(item && item.showing);
+      const isFading = Boolean(item && item.fadingUntil > now);
+      const staysWhileMoving = isShowing && mapIsMoving;
+
+      // a window that isn't on the map, and has no chance of a place this frame, is skipped
+      // (so places that never show never cost anything)
+      const noRoomLeft = taken.length >= mostWindows;
+      const couldShow = !noRoomLeft && !mapIsMoving;
+      if (!isShowing && !isFading && !couldShow) {
+        continue;
+      }
+
+      // a place whose spot is far off the screen (or behind the camera) has no window to show
+      const spot = candidate.spot;
+      const roughly = { x: spot.x, y: spot.y, z: wantedPointHeight(candidate.group) * spot.unitsPerMeter };
+      const roughPoint = toScreen(matrix, roughly, screenWidth, screenHeight);
+      const BIGGEST_WINDOW_PIXELS = 400; // no window is bigger than this
+      const farOffScreen = !roughPoint ||
+        roughPoint.x < -BIGGEST_WINDOW_PIXELS ||
+        roughPoint.x > screenWidth + BIGGEST_WINDOW_PIXELS ||
+        roughPoint.y < -BIGGEST_WINDOW_PIXELS ||
+        roughPoint.y > screenHeight + BIGGEST_WINDOW_PIXELS;
+      if (farOffScreen) {
+        if (item) {
+          hide(item);
+        }
+        continue;
+      }
+
+      if (!item) {
+        item = makeWindow(candidate.group);
+        windows.set(candidate.group.key, item);
+      }
+      item.group = candidate.group; // the newest details for this place
+      // in the new look's regions, the small window is an event marker
+      const asMarker = showsAsMarker(candidate.group);
+      drawCard(item, candidate.upcoming[0], candidate.upcoming.length - 1, asMarker);
+
+      // the window's point sits on the building's roof
+      if (updatePointHeight(item)) {
+        keepDrawing = true;
+      }
+      const onTheRoof = { x: spot.x, y: spot.y, z: item.pointHeight * spot.unitsPerMeter };
+      const point = toScreen(matrix, onTheRoof, screenWidth, screenHeight);
+      if (!point) {
+        hide(item); // behind the camera
+        continue;
+      }
 
       // the size the window would really look at that distance
-      const pixelsWide = pixelsPerMeterAtOneMeter * WINDOW_WIDTH_IN_METERS / spot.distance;
-      const smallest = spot.asMarker ? MARKER_SMALLEST_SIZE : SMALLEST_SIZE;
+      const pixelsWide = pixelsPerMeterAtOneMeter * WINDOW_WIDTH_IN_METERS / candidate.distance;
+      const smallest = asMarker ? MARKER_SMALLEST_SIZE : SMALLEST_SIZE;
       const sizeByDistance = Math.min(1, Math.max(smallest, pixelsWide / FULL_WIDTH_PIXELS));
       let size = sizeByDistance;
 
@@ -574,53 +682,52 @@
       const width = measured.width * size;
       const height = measured.height * size;
 
-      // the window's bottom middle sits on its spot in the air
-      const offScreen = spot.top.x + width / 2 < 0 ||
-        spot.top.x - width / 2 > screenWidth ||
-        spot.top.y < 0 ||
-        spot.top.y - height > screenHeight;
-      // a window partly past an edge (or under the side bar) moves in, so it's never cut off
-      const anchor = keepInside(spot.top, width, height, room);
+      // the window's bottom middle (its point) sits on its spot, wherever that is on screen:
+      // drag the map away and the window goes off the screen with it
       const box = {
-        left: anchor.x - width / 2,
-        right: anchor.x + width / 2,
-        top: anchor.y - height,
-        bottom: anchor.y,
+        left: point.x - width / 2,
+        right: point.x + width / 2,
+        top: point.y - height,
+        bottom: point.y,
       };
-      const covers = taken.some(other => boxesOverlap(box, other));
-      const wouldPopIn = !item.showing && mapIsMoving;
-      if (offScreen || covers || taken.length >= mostWindows || wouldPopIn) {
+      const offScreen = box.right < 0 || box.left > screenWidth || box.bottom < 0 || box.top > screenHeight;
+      if (offScreen) {
         hide(item);
-        return;
+        continue;
       }
-      taken.push(box);
+      const covers = taken.some(other => boxesOverlap(box, other));
+      const wouldPopIn = !isShowing && mapIsMoving;
+      const noRoomForIt = (covers || noRoomLeft) && !staysWhileMoving;
+      const gets = !wouldPopIn && !noRoomForIt;
+
+      if (gets) {
+        taken.push(box);
+      } else {
+        hide(item);
+        const stillFading = item.fadingUntil > now;
+        if (!stillFading) {
+          continue; // gone: nothing more to move
+        }
+      }
 
       // move the window (rounded to half pixels so text stays crisp)
-      const x = Math.round(anchor.x * 2) / 2;
-      const y = Math.round(anchor.y * 2) / 2;
+      const x = Math.round(point.x * 2) / 2;
+      const y = Math.round(point.y * 2) / 2;
       item.card.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%) scale(' + size.toFixed(3) + ')';
-      item.card.style.zIndex = String(100 - spot.nearness); // nearer windows sit in front
+      item.card.style.zIndex = String(100 - candidate.nearness); // nearer windows sit in front
       // (remembered for the big window, which shrinks back down into the small window here)
       item.lastSpot = { x: x, y: y, sizeWhenSmall: sizeByDistance };
 
-      // the string from the window down to the ground (only when looking across, not straight down)
-      if (spot.ground && spot.ground.y > y + 6) {
-        const stringX = spot.ground.x - x;
-        const stringY = spot.ground.y - y;
-        const length = Math.sqrt(stringX * stringX + stringY * stringY);
-        const angle = Math.atan2(-stringX, stringY);
-        item.string.style.height = length.toFixed(1) + 'px';
-        item.string.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + angle.toFixed(4) + 'rad)';
-        item.string.classList.add('on');
-      } else {
-        item.string.classList.remove('on');
-      }
-
-      if (!item.showing) {
-        item.card.classList.add('on');
+      if (gets && !item.showing) {
+        item.card.classList.add('on'); // fades in (style.css)
         item.showing = true;
+        item.fadingUntil = 0;
       }
-    });
+    }
+
+    if (keepDrawing) {
+      engine.triggerRepaint();
+    }
   }
 
   // ---------- the big window ----------
@@ -1186,6 +1293,54 @@
     }
   }
 
+  // ---------- each event's building: its roof is where the window's point sits ----------
+  // Mapbox tells how tall its buildings are, so once an event's building is found, its window's
+  // point sits on the roof. (Some of the detailed buildings in the new look don't say how tall
+  // they are: their windows' points stay a little above the ground.)
+  const roofHeights = new Map();      // place → its building's height in meters
+  const roofSearches = new Map();     // place → how many times its roof has been looked for
+  const MOST_ROOF_SEARCHES = 3;       // a place whose building can't be found isn't looked for forever
+  const MOST_ROOFS_AT_ONCE = 12;      // looking takes a moment, so only this many each time the map stops
+
+  // keeps the height of the building found for a place (if Mapbox says how tall it is)
+  function rememberRoof(placeKey, building) {
+    const height = building && building.properties ? building.properties.height : null;
+    if (typeof height === 'number' && height > 0) {
+      roofHeights.set(placeKey, height);
+    }
+  }
+
+  // When the map stops: looks for the buildings of the events on screen, so their windows show
+  // up with their points right on the roofs. (Mapbox only draws buildings close in.)
+  function findRoofs() {
+    const engine = pinsMap.gl;
+    const buildingsAreDrawn = engine.getZoom() >= BUILDINGS_FROM_ZOOM;
+    const canLook = typeof pinsMap.usesMapbox === 'function' && pinsMap.usesMapbox();
+    if (!buildingsAreDrawn || !canLook || engine.isMoving()) {
+      return;
+    }
+    let looked = 0;
+    for (const group of groups) {
+      if (looked >= MOST_ROOFS_AT_ONCE) {
+        break;
+      }
+      const searches = roofSearches.get(group.key) || 0;
+      if (roofHeights.has(group.key) || searches >= MOST_ROOF_SEARCHES) {
+        continue;
+      }
+      if (upcomingAt(group).length === 0) {
+        continue; // no window for it
+      }
+      const building = buildingAt(group.place);
+      if (building === undefined) {
+        continue; // its spot isn't on screen
+      }
+      looked += 1;
+      roofSearches.set(group.key, searches + 1);
+      rememberRoof(group.key, building);
+    }
+  }
+
   function lightUpBuildings() {
     const engine = pinsMap.gl;
     if (engine.isMoving()) {
@@ -1230,6 +1385,8 @@
       if (building) {
         setBuildingLit(building, true);
         litBuildings.set(placeKey, building);
+        rememberRoof(placeKey, building);
+        engine.triggerRepaint(); // its window's point glides up onto the roof
       }
     }
   }
@@ -1295,8 +1452,16 @@
 
     // event markers: a tap on the map closes an opened one, and their buildings light up
     engine.on('click', closeOpenedWindows);
-    // windows that waited while the map moved show up as soon as it stops
-    engine.on('moveend', () => engine.triggerRepaint());
+    // windows that waited while the map moved show up as soon as it stops,
+    // with their points on their buildings' roofs
+    engine.on('moveend', () => {
+      findRoofs();
+      engine.triggerRepaint();
+    });
+    // a newly loaded map look has its buildings drawn afresh: look for the roofs again
+    engine.on('style.load', () => {
+      roofSearches.clear();
+    });
     startLightingUpBuildings();
   }
 

@@ -85,6 +85,7 @@
   const LIGHT_MODE_STORAGE_KEY = 'pins.lightMap';
   const CHOPPY_FRAMES_PER_SECOND = 30;  // smoother than this is fine
   const SMOOTHNESS_SAMPLE_MS = 2500;    // how long to watch the map moving before deciding
+  const SMOOTHNESS_FROM_ZOOM = 14;      // map-engine zoom (app 15): only the city, with its buildings, is judged
   const startInLightMode = localStorage.getItem(LIGHT_MODE_STORAGE_KEY) === 'yes';
   const EARTH_RADIUS_METERS = 6371000;
   const MOST_TILT = setting('mostTilt', 85);  // degrees: the furthest the map tilts back (Mapbox allows up to 85)
@@ -857,10 +858,6 @@
         if (basemap.getOwnLayer(MAPBOX_DETAILED_BUILDINGS_LAYER)) {
           basemap.setPaintProperty(MAPBOX_DETAILED_BUILDINGS_LAYER, 'building-cutoff-fade-range', range);
         }
-        // the app's own buildings for when you're zoomed out (see addZoomedOutBuildings)
-        if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
-          this.gl.setPaintProperty(ZOOMED_OUT_BUILDINGS_LAYER, 'fill-extrusion-cutoff-fade-range', range);
-        }
         this.gl.triggerRepaint();
       } catch (error) {
         console.warn('Could not change how far buildings show', error);
@@ -888,8 +885,9 @@
       const raisedOffTheGround = ['coalesce', ['get', 'render_min_height'], 0];
       // 0 = not up yet, 1 = all the way up
       const risingUp = ['interpolate', ['linear'], ['zoom'], firstZoom, 0, risenZoom, 1];
-      // far-away buildings stay standing, or shrink away like Mapbox's do (see setFarBuildingsShrink)
-      const farShrinkRange = FAR_BUILDINGS ? 0 : MAPBOX_FAR_SHRINK_RANGE;
+      // zoomed out, the buildings far off toward the horizon fade away (Mapbox's own way):
+      // there are so many of them out there that drawing them all made the map choppy
+      const farShrinkRange = MAPBOX_FAR_SHRINK_RANGE;
       try {
         this.gl.addSource(ZOOMED_OUT_BUILDINGS_LAYER, {
           type: 'vector',
@@ -1078,9 +1076,13 @@
 
       const onFrame = () => {
         const now = performance.now();
-        // moving = being dragged, zoomed or flown (isMoving) or doing the slow spin
-        const isMoving = this.gl.isMoving() || Boolean(this.spin);
-        if (!isMoving) {
+        // Only moving around the city counts (being dragged, zoomed or flown there). The turning
+        // globe and the flight down from it are left out: the globe is quick to draw, so it would
+        // make every phone look smooth, and the flight is still loading the city as it goes.
+        const isMoving = this.gl.isMoving();
+        const atTheCity = this.gl.getZoom() >= SMOOTHNESS_FROM_ZOOM;
+        const inTheOpening = Boolean(this.spin) || Boolean(this.flyingDown);
+        if (!isMoving || !atTheCity || inTheOpening) {
           lastFrameTime = null;
           return;
         }
@@ -1716,6 +1718,7 @@
     // Returns a promise that settles when it lands (or when a touch on the map cuts it short).
     async flyDownFromGlobe(position) {
       this.stopSpin();
+      this.flyingDown = true; // (the smoothness check waits until it has landed)
       const steps = this.flightDownSteps(position);
 
       // a touch on the map during the flight stops it right there
@@ -1739,6 +1742,7 @@
       for (const eventName of touches) {
         container.removeEventListener(eventName, cutShort, { capture: true });
       }
+      this.flyingDown = false;
       // from now on the map keeps to the region it landed in (Virginia, say)
       const center = this.gl.getCenter();
       this.enterRegion(regionForSpot([center.lng, center.lat]), false);

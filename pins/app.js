@@ -1670,7 +1670,8 @@
         // 1 = fully clear, down to FAR_FAINTEST far away
         const shareOfWayFar = Math.min(1, Math.max(0, (farness - FAR_STARTS_FADING) / (FAR_ALL_THE_WAY - FAR_STARTS_FADING)));
         const clearness = 1 - shareOfWayFar * (1 - FAR_FAINTEST);
-        pinElement.style.setProperty('--far-fade', clearness.toFixed(2));
+        // (only when it changed: this runs on every frame the map moves, for every pin)
+        setMapStyleValue(pinElement, '--far-fade', clearness.toFixed(2));
 
         const isFar = farness > FAR_BECOMES_DOT;
         if (pinElement.classList.contains('far-away') !== isFar) {
