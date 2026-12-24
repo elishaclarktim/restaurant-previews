@@ -30,13 +30,17 @@
   const SMALLEST_SIZE = 0.5;           // far windows never shrink below half size, so they stay readable
   const SHORT_BELOW = 0.72;            // smaller than this, a window shows only its name and stars
   const OPENED_BY_TAP_SMALLEST = 0.85; // a far window you tap open is at least this big
-  const MOST_WINDOWS = 4;              // never more than this many on screen at once
+  const MAP_SETTINGS = window.PINS_SETTINGS || {};
+  const MOST_WINDOWS = MAP_SETTINGS.eventWindows || 4; // never more than this many on screen at once (eventWindows in map-settings.js)
   const MOST_WINDOWS_EVENTS_ONLY = 12; // with the Events button on, the map is clear, so more fit
   const FARTHEST_METERS = 60000;       // windows farther than this from where you're looking are hidden
   const LEAST_ZOOM = 9.5;              // app zoom: zoomed out more than this, the windows rest
   const GAP_BETWEEN = 8;               // pixels of room kept between two windows
   const MAP_FIELD_OF_VIEW = 0.6435;    // radians: how wide the map's camera sees, top to bottom (Mapbox's default)
   const MOST_LISTED_HERE = 30;         // the big window lists up to this many other events at the place
+  const EDGE_ROOM = 8;                 // pixels kept clear between a window and the edge of the screen
+  const TOP_TEXT_ROOM = 88;            // pixels kept clear at the top for the line of text and the location switcher (see map-overlays.js)
+  const PHONE_WIDTH = 600;             // narrower screens than this are phones
 
   let pinsMap = null;
   let holder = null;        // the layer the small windows live in, on top of the map
@@ -260,13 +264,58 @@
     return !apart;
   }
 
+  // a phone's notch and home bar (in pixels), read once and again whenever the screen changes size
+  // (reading them on every frame would slow the map down)
+  let safeAreas = null;
+  function readSafeAreas() {
+    const rootStyle = getComputedStyle(document.documentElement);
+    safeAreas = {
+      top: parseFloat(rootStyle.getPropertyValue('--sat')) || 0,
+      bottom: parseFloat(rootStyle.getPropertyValue('--sab')) || 0
+    };
+  }
+  window.addEventListener('resize', () => {
+    safeAreas = null;
+  });
+
+  // the part of the screen windows must stay inside: clear of the edges, the side bar,
+  // the line of text at the top, and a phone's notch and home bar
+  function roomOnScreen(screenWidth, screenHeight) {
+    if (!safeAreas) {
+      readSafeAreas();
+    }
+    const safeTop = safeAreas.top;
+    const safeBottom = safeAreas.bottom;
+    const isPhone = screenWidth < PHONE_WIDTH;
+    const sideBarRoom = isPhone ? BIG_WINDOW_PHONE_SIDE_BAR : BIG_WINDOW_SIDE_BAR_ROOM;
+    return {
+      left: EDGE_ROOM,
+      right: screenWidth - sideBarRoom,
+      top: safeTop + TOP_TEXT_ROOM,
+      bottom: screenHeight - safeBottom - EDGE_ROOM
+    };
+  }
+
+  // a window's bottom middle point, moved in just enough that the whole window fits inside the room
+  function keepInside(point, width, height, room) {
+    const leftmost = room.left + width / 2;
+    const rightmost = room.right - width / 2;
+    const highest = room.top + height;
+    const lowest = room.bottom;
+    return {
+      x: Math.min(Math.max(point.x, leftmost), rightmost),
+      y: Math.min(Math.max(point.y, highest), lowest)
+    };
+  }
+
   function placeWindows(matrix) {
     const engine = pinsMap.gl;
     const screen = engine.getCanvas();
     const screenWidth = screen.clientWidth;
     const screenHeight = screen.clientHeight;
-    // with the Events button on, windows show at any zoom (the map flies out to show them all)
-    const zoomedOutTooFar = !eventsOnly && pinsMap.getZoom() < LEAST_ZOOM;
+    // with the Events button on, windows show at any zoom (the map flies out to show them all),
+    // but never on the round globe: the windows only line up with the map once it's flat
+    const zoomedOutTooFar = (!eventsOnly && pinsMap.getZoom() < LEAST_ZOOM) || pinsMap.isRoundGlobe();
     const mostWindows = eventsOnly ? MOST_WINDOWS_EVENTS_ONLY : MOST_WINDOWS;
     const camera = engine.getFreeCameraOptions().position;
     const middle = engine.getCenter();
@@ -322,6 +371,7 @@
     candidates.sort((a, b) => a.distance - b.distance);
 
     const taken = [];
+    const room = roomOnScreen(screenWidth, screenHeight);
     candidates.forEach((spot, rank) => {
       const item = spot.item;
 
@@ -344,15 +394,24 @@
       }
       switchMode(item, mode);
       const measured = sizeOf(item, mode);
+      // on a small phone, a window never gets wider than the room there is
+      size = Math.min(size, (room.right - room.left) / measured.width);
+      const width = measured.width * size;
+      const height = measured.height * size;
 
       // the window's bottom middle sits on its spot in the air
+      const offScreen = spot.top.x + width / 2 < 0 ||
+        spot.top.x - width / 2 > screenWidth ||
+        spot.top.y < 0 ||
+        spot.top.y - height > screenHeight;
+      // a window partly past an edge (or under the side bar) moves in, so it's never cut off
+      const anchor = keepInside(spot.top, width, height, room);
       const box = {
-        left: spot.top.x - (measured.width * size) / 2,
-        right: spot.top.x + (measured.width * size) / 2,
-        top: spot.top.y - measured.height * size,
-        bottom: spot.top.y,
+        left: anchor.x - width / 2,
+        right: anchor.x + width / 2,
+        top: anchor.y - height,
+        bottom: anchor.y,
       };
-      const offScreen = box.right < 0 || box.left > screenWidth || box.bottom < 0 || box.top > screenHeight;
       const covers = taken.some(other => boxesOverlap(box, other));
       if (offScreen || covers || taken.length >= mostWindows) {
         hide(item);
@@ -361,8 +420,8 @@
       taken.push(box);
 
       // move the window (rounded to half pixels so text stays crisp)
-      const x = Math.round(spot.top.x * 2) / 2;
-      const y = Math.round(spot.top.y * 2) / 2;
+      const x = Math.round(anchor.x * 2) / 2;
+      const y = Math.round(anchor.y * 2) / 2;
       item.card.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%) scale(' + size.toFixed(3) + ')';
       item.card.style.zIndex = String(100 - rank); // nearer windows sit in front
       // (remembered for the big window, which shrinks back down into the small window here)

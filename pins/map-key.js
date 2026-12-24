@@ -8,10 +8,7 @@
      3. Paste it between the quotes below and save */
 window.PINS_MAPBOX_KEY = 'pk.eyJ1IjoiZWxpc2hhY2xhcmt0aW0iLCJhIjoiY214czR4eGhyMDQ2NTJ5bzg5azhjd2pveiJ9.LZcDYq_wiIjCqjgiXA-c9A';
 
-// the lighting on the Mapbox map:
-//   'auto' = the real time of day wherever you're looking (sunrise in Tokyo, night in Paris...)
-//   or always one look: 'day', 'dusk', 'dawn' or 'night'
-window.PINS_MAPBOX_LIGHT = 'auto';
+// (the map's lighting moved to map-settings.js: see lightPreset there)
 
 /* events from Ticketmaster (concerts, games, shows all over Virginia), on the event windows.
    It's free (up to 5,000 lookups a day). With no key, the windows still show the live event

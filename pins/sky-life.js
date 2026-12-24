@@ -951,5 +951,9 @@
     return picture;
   }
 
-  waitForMap();
+  // the sky can be switched off in map-settings.js (skyLife: false), for a lighter map
+  const settings = window.PINS_SETTINGS || {};
+  if (settings.skyLife !== false) {
+    waitForMap();
+  }
 })();

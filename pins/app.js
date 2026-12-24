@@ -1190,8 +1190,10 @@
     }
 
     /* ---------- map ---------- */
-    // the 3D map (see map3d.js): tilted, with 3D buildings, using OpenFreeMap's free dark style
-    const map = L.map('map').setView(CENTER, 14);
+    // the 3D map (see map3d.js): tilted, with 3D buildings. It opens at city zoom (cityZoom in
+    // map-settings.js), where the buildings stand, until it moves to your pin or where you are.
+    const OPENING_ZOOM = (window.PINS_SETTINGS || {}).cityZoom || 16.4;
+    const map = L.map('map').setView(CENTER, OPENING_ZOOM);
     const heatLayer = L.layerGroup().addTo(map);
     const pinLayer = L.layerGroup().addTo(map);
     const placeLayer = L.layerGroup().addTo(map); // a person's places, while their card is open
@@ -1482,6 +1484,7 @@
         if (dotNow(id) || el.classList.contains('far-away')) {
           el.style.translate = '';
           el.classList.remove('crowded');
+          setFoldedCount(el, null, 0);
           continue;
         }
         const p = map.latLngToLayerPoint(m.getLatLng());
@@ -1495,6 +1498,7 @@
         items.push({
           id,
           el,
+          latLng: m.getLatLng(),
           rank,
           x: p.x,
           y: p.y,
@@ -1509,6 +1513,7 @@
         const p = map.latLngToLayerPoint(m.getLatLng());
         items.push({
           el,
+          latLng: m.getLatLng(),
           rank: 2,
           x: p.x,
           y: p.y,
@@ -1529,6 +1534,7 @@
             .bot + gap) return false;
         return true;
       };
+      const crowdedOnes = []; // pins with no room right now: they fold into a nearby pin's count
       for (const it of items) {
         if (it.x < tl.x || it.x > br.x || it.y < tl.y || it.y > br.y) {
           it.el.style.translate = '';
@@ -1548,6 +1554,7 @@
         it.el.classList.toggle('crowded', !spot);
         if (!spot) {
           it.el.style.translate = '';
+          crowdedOnes.push(it);
           continue;
         }
         place({
@@ -1555,10 +1562,75 @@
           y: it.y + spot[1],
           w: it.w,
           top: it.top,
-          bot: it.bot
+          bot: it.bot,
+          item: it // which pin this is, for the "+3" counts below
         });
         if (it.id) pinShift.set(it.id, spot);
         it.el.style.translate = spot[0] || spot[1] ? `${spot[0]}px ${spot[1]}px` : '';
+      }
+      showFoldedCounts(items, placed, crowdedOnes);
+    }
+
+    /* ---------- crowded pins fold into a count ----------
+       A pin with no room to show folds into the nearest pin that has room, and that pin shows
+       how many it stands for, like "+3" (clusterPins in map-settings.js). Tap the count to zoom in. */
+    function showFoldedCounts(items, placed, crowdedOnes) {
+      const countFor = new Map(); // a pin with room -> how many crowded pins folded into it
+      if (map.clustersPins()) {
+        for (const crowded of crowdedOnes) {
+          const nearest = nearestPlacedPin(placed, crowded);
+          if (nearest) {
+            const countSoFar = countFor.get(nearest.item) || 0;
+            countFor.set(nearest.item, countSoFar + 1);
+          }
+        }
+      }
+      for (const it of items) {
+        setFoldedCount(it.el, it.latLng, countFor.get(it) || 0);
+      }
+    }
+
+    // the pin with room that's closest to where a crowded pin really is
+    function nearestPlacedPin(placed, crowded) {
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (const placedPin of placed) {
+        const distance = Math.hypot(placedPin.x - crowded.x, placedPin.y - crowded.y);
+        if (distance < nearestDistance) {
+          nearest = placedPin;
+          nearestDistance = distance;
+        }
+      }
+      return nearest;
+    }
+
+    // shows "+3" on a pin, or takes the count away when it's 0
+    function setFoldedCount(pinElement, latLng, count) {
+      let badge = pinElement.querySelector(':scope > .fold-count');
+      if (count === 0) {
+        if (badge) badge.remove();
+        return;
+      }
+      if (!badge) {
+        badge = document.createElement('button');
+        badge.type = 'button';
+        badge.className = 'fold-count';
+        // a tap zooms in on this spot, so the folded pins get room to show
+        badge.addEventListener('click', event => {
+          event.stopPropagation(); // a tap on the count isn't a tap on the pin
+          const ZOOM_IN_STEPS = 2;
+          const CLOSEST_ZOOM = 18;
+          const zoomTo = Math.min(CLOSEST_ZOOM, map.getZoom() + ZOOM_IN_STEPS);
+          map.flyTo(badge.foldedAt, zoomTo, { duration: 0.7 });
+        });
+        pinElement.appendChild(badge);
+      }
+      badge.foldedAt = latLng;
+      const label = '+' + count;
+      if (badge.textContent !== label) {
+        badge.textContent = label;
+        const pinsWord = count === 1 ? 'pin' : 'pins';
+        badge.setAttribute('aria-label', `${count} more ${pinsWord} here. Tap to zoom in`);
       }
     }
     /* ---------- far-away people fade and gather into dots ----------
@@ -10554,8 +10626,10 @@
   // Opening the app and the location button both land here: close enough to see the buildings,
   // tilted well back (but not all the way) so you can look out across the area and see the
   // event windows standing over other parts of town.
-  const LOOK_OUT_ZOOM = 15.6;
-  const LOOK_OUT_TILT = 72;   // degrees (the most the map tilts is 85)
+  // (both are set in map-settings.js: cityZoom and cityTilt)
+  const MAP_SETTINGS = window.PINS_SETTINGS || {};
+  const LOOK_OUT_ZOOM = MAP_SETTINGS.cityZoom || 16.4;
+  const LOOK_OUT_TILT = MAP_SETTINGS.cityTilt || 60;   // degrees (the most the map tilts is 85)
 
   /* ---------- start ---------- */
   pinScale(); refresh();

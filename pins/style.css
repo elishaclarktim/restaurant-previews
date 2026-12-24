@@ -9466,3 +9466,245 @@ a {
     transition: opacity .2s ease
   }
 }
+
+/* ---------- the line of text at the top of the screen (see map-overlays.js) ---------- */
+.tagline {
+  position: fixed;
+  z-index: 900;                       /* over the map, under the side bar and every window */
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: calc(var(--sat, 0px) + 10px) 16px 26px;
+  text-align: center;
+  font: 650 13px/1.35 var(--font);
+  letter-spacing: .01em;
+  color: rgba(255, 255, 255, .94);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .65);
+  /* a soft dark fade behind it, so it reads over a bright map */
+  background: linear-gradient(to bottom, rgba(6, 8, 12, .55), rgba(6, 8, 12, 0));
+  pointer-events: none;
+  transition: opacity .35s ease
+}
+
+@media (min-width:640px) {
+  .tagline {
+    padding-top: 14px;
+    font-size: 15px
+  }
+}
+
+/* ---------- the location switcher, top left (see map-overlays.js) ---------- */
+.region-switcher {
+  position: fixed;
+  z-index: 1010;                      /* its list opens over the side bar */
+  top: calc(var(--sat, 0px) + 44px);
+  left: calc(12px + env(safe-area-inset-left, 0px))
+}
+
+.region-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px 0 9px;
+  border-radius: 999px;
+  color: #fff;
+  font: 650 13px/1 var(--font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  /* the same shaded glass as the map buttons */
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .02) 50%, rgba(0, 0, 0, .12)),
+    rgba(20, 22, 26, .55);
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 16px rgba(0, 0, 0, .4);
+  transition: transform .15s
+}
+
+.region-button:active {
+  transform: scale(.95)
+}
+
+.region-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
+
+.region-button svg:first-child {
+  color: #ff3347
+}
+
+.region-button .region-arrow {
+  width: 14px;
+  height: 14px;
+  opacity: .7
+}
+
+.region-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(14, 15, 18, .92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .6);
+  animation: popin .2s var(--ease)
+}
+
+.region-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink, #fff);
+  font: 600 14px/1.2 var(--font);
+  text-align: left;
+  cursor: pointer
+}
+
+.region-choice:hover,
+.region-choice:focus-visible {
+  background: rgba(255, 255, 255, .08);
+  outline: none
+}
+
+/* a check mark next to the region the map is in */
+.region-choice[aria-checked="true"]::after {
+  content: '';
+  width: 6px;
+  height: 11px;
+  margin-right: 3px;
+  border: solid #ff3347;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg) translateY(-2px)
+}
+
+/* ---------- "Be the first to pin here." (see map-overlays.js) ----------
+   It sits inside the map, under the event windows (they're z-index 2), low on the screen
+   above the friends wheel and the buttons at the bottom. */
+.first-pin-hint {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(var(--sab, 0px) + 140px);
+  /* centered in the map, clear of the side bar on the right on phones */
+  left: calc((100% - 80px - env(safe-area-inset-right, 0px)) / 2);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100vw - 120px);
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+  color: #fff;
+  font: 650 14px/1.25 var(--font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .02) 50%, rgba(0, 0, 0, .12)),
+    rgba(20, 22, 26, .6);
+  backdrop-filter: blur(10px) saturate(160%);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 26px rgba(0, 0, 0, .45);
+  animation: first-pin-in .5s var(--ease)
+}
+
+@media (min-width:640px) {
+  .first-pin-hint {
+    left: 50%;
+    bottom: 190px                       /* above the zoom bar and the friends wheel */
+  }
+}
+
+.first-pin-hint svg {
+  flex: none;
+  width: 13px;
+  height: 22px
+}
+
+.first-pin-hint:active {
+  transform: translateX(-50%) scale(.96)
+}
+
+/* it floats up gently when it shows */
+@keyframes first-pin-in {
+  from {
+    opacity: 0;
+    translate: 0 10px
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0
+  }
+}
+
+/* ---------- "+3": crowded pins folded into this one (see showFoldedCounts in app.js) ---------- */
+.fold-count {
+  position: absolute;
+  left: 9px;
+  bottom: 36px;
+  min-width: 24px;
+  height: 21px;
+  padding: 0 6px;
+  border: 1.5px solid rgba(255, 255, 255, .92);
+  border-radius: 11px;
+  background: #ff3347;
+  color: #fff;
+  font: 800 11px/18px var(--font);
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .5)
+}
+
+/* on a place pin (the Pins logo), the count sits by the round head */
+.plpin .fold-count {
+  left: 5px;
+  bottom: 24px
+}
+
+/* ---------- the speed box (debugOverlay in map-settings.js, or ?debug in the address) ---------- */
+.speed-box {
+  position: fixed;
+  z-index: 1005;                      /* under the location switcher's list, so the list can open over it */
+  top: calc(var(--sat, 0px) + 86px);
+  left: 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .74);
+  color: #9ef0b0;
+  font: 11px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre;
+  pointer-events: none
+}
+
+/* while the map moves, the text and buttons on top fade back so the map shows */
+body.map-moving .tagline,
+body.map-moving .region-switcher {
+  opacity: .45
+}
+
+.region-switcher {
+  transition: opacity .35s ease
+}

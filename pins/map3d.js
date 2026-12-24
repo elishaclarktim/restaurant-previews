@@ -24,14 +24,47 @@
     mapboxgl.accessToken = window.PINS_MAPBOX_KEY;
   }
   const ZOOM_OFFSET = 1;          // Leaflet zoom = MapLibre zoom + 1
-  const TILTED_PITCH = 45;        // camera tilt in degrees when 3D is on (0 = straight down).
-                                  // Less tilt = less ground out toward the horizon to load, so it's faster.
+
+  // the settings in map-settings.js (each one has a fallback, in case it's missing there)
+  const SETTINGS = window.PINS_SETTINGS || {};
+  function setting(name, fallback) {
+    if (SETTINGS[name] === undefined) {
+      return fallback;
+    }
+    return SETTINGS[name];
+  }
+
+  // camera tilt in degrees over a city (0 = straight down). Less tilt = less ground out toward
+  // the horizon to load, so it's faster.
+  const TILTED_PITCH = setting('cityTilt', 60);
+  // zooming in past this into a city, a flat camera leans back to TILTED_PITCH (engine zoom)
+  const CITY_FROM_ZOOM = setting('cityFromZoom', 13) - ZOOM_OFFSET;
   // business dots show from this map-engine zoom (neighborhood level) and closer.
   // It's how close the "find me" button zooms in, so stores show right where it lands.
-  const BUSINESS_FIRST_ZOOM = 14;
+  const BUSINESS_FIRST_ZOOM = setting('businessDotsFromZoom', 15) - ZOOM_OFFSET;
   // Very sharp screens (phones, Retina Macs) have 2-3 times the pixels. Drawing the map at up to
   // 1.5 times is still crisp, and makes each frame much less work, so moving the map stays smooth.
-  const MAX_MAP_SHARPNESS = 1.5;
+  const MAX_MAP_SHARPNESS = setting('mostSharpness', 1.5);
+
+  // the map's look (Mapbox only)
+  const LIGHT_PRESET = setting('lightPreset', 'dusk');     // 'dusk', 'dawn', 'day', 'night' or 'auto'
+  const USE_GLOBE = setting('globe', true);
+  const SHOW_BUILDINGS = setting('buildings', true);
+  const FAR_BUILDINGS = setting('farBuildings', true);       // false = far buildings shrink away (lighter)
+  const SHOW_LANDMARKS = setting('landmarks', true);
+  const SHOW_FACADES = setting('facades', false);
+  const TREES_ALLOWED = setting('trees', false);             // the one switch for 3D trees
+  const TREES_FROM_ZOOM = setting('treesFromZoom', 17) - ZOOM_OFFSET;
+
+  // pins farther than this many pixels past the screen's edges are taken off the map until you get close
+  const PINS_LOAD_MARGIN = setting('pinsLoadMargin', 200);
+  const CLUSTER_PINS = setting('clusterPins', true);
+  const BUSINESS_CLUSTER_RADIUS = 36;    // pixels: business dots this close together fold into one bubble
+  const BUSINESS_CLUSTER_UNTIL_ZOOM = 15; // map-engine zoom: closer in than this, every business has its own dot
+
+  // the regions the map can stay inside, and the one it starts in (see "regions" below)
+  const REGIONS = setting('regions', []);
+  const START_REGION = setting('startRegion', 'virginia');
 
   /* Light mode, for slower computers (like older Macs with built-in graphics).
      The map checks how smoothly it moves. If it's choppy, it switches to light mode:
@@ -42,7 +75,18 @@
   const SMOOTHNESS_SAMPLE_MS = 2500;    // how long to watch the map moving before deciding
   const startInLightMode = localStorage.getItem(LIGHT_MODE_STORAGE_KEY) === 'yes';
   const EARTH_RADIUS_METERS = 6371000;
-  const MOST_TILT = 85;  // degrees: the furthest the map tilts back (Mapbox allows up to 85)
+  const MOST_TILT = setting('mostTilt', 85);  // degrees: the furthest the map tilts back (Mapbox allows up to 85)
+
+  // Mapbox's own 3D building layer, inside its "Standard" map (see keepBuildingsStanding)
+  const MAPBOX_BUILDINGS_LAYER = '3d-building';
+  const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used in light mode)
+
+  // Below this map-engine zoom the globe is round. From here in it's flat, and the app's own
+  // drawings over the map (event windows, birds) line up with it. (Mapbox's GLOBE_ZOOM_THRESHOLD_MAX)
+  const GLOBE_FLAT_FROM_ZOOM = 6;
+  const WORLD_VIEW_ZOOM = 1.2;          // map-engine zoom where the whole planet shows
+  const LOWEST_ZOOM = 0;                // never zoom out farther than this (map-engine zoom)
+  const REGION_ZOOM_OUT_ROOM = 0.25;    // how much farther out than "the whole region fits" you can zoom
 
   /* ---------- screen points (pixels) ---------- */
 
@@ -261,6 +305,65 @@
     startListening() {}
   }
 
+  /* ---------- regions: the part of the world the map keeps to ----------
+     The map stays inside one region at a time (see "regions" in map-settings.js). Dragging or
+     flinging it stops at the region's edges, and it can only zoom out a little past the whole
+     region. Moving somewhere else on purpose (the location switcher, a search, tapping a friend
+     who's far away) switches to the region that spot is in. A region with no edges is the whole world. */
+
+  const WHOLE_WORLD = REGIONS.find(region => !region.edges) || { id: 'world', name: 'Whole world' };
+
+  // the region with this id, or null if there isn't one
+  function findRegion(id) {
+    return REGIONS.find(region => region.id === id) || null;
+  }
+
+  // true when a spot ([lng, lat]) is inside a region's edges
+  function regionHasSpot(region, lngLat) {
+    if (!region.edges) {
+      return true; // the whole world has everything
+    }
+    const [west, south, east, north] = region.edges;
+    const [lng, lat] = lngLat;
+    const insideWestToEast = lng >= west && lng <= east;
+    const insideSouthToNorth = lat >= south && lat <= north;
+    return insideWestToEast && insideSouthToNorth;
+  }
+
+  // how big a region's box is (in square degrees), for finding the smallest one around a spot
+  function regionSize(region) {
+    if (!region.edges) {
+      return Infinity;
+    }
+    const [west, south, east, north] = region.edges;
+    return (east - west) * (north - south);
+  }
+
+  // the region a spot ([lng, lat]) belongs to: the smallest one it's inside, or the whole world
+  function regionForSpot(lngLat) {
+    let best = WHOLE_WORLD;
+    for (const region of REGIONS) {
+      const isSmaller = regionSize(region) < regionSize(best);
+      if (isSmaller && regionHasSpot(region, lngLat)) {
+        best = region;
+      }
+    }
+    return best;
+  }
+
+  // the middle of a region ([lng, lat])
+  function regionMiddle(region) {
+    const [west, south, east, north] = region.edges;
+    return [(west + east) / 2, (south + north) / 2];
+  }
+
+  // true when a screen point is on a screen this size, or within pinsLoadMargin pixels of it
+  function pointIsNearScreen(point, width, height) {
+    const nearLeftAndRight = point.x > -PINS_LOAD_MARGIN && point.x < width + PINS_LOAD_MARGIN;
+    const nearTopAndBottom = point.y > -PINS_LOAD_MARGIN && point.y < height + PINS_LOAD_MARGIN;
+    return nearLeftAndRight && nearTopAndBottom;
+  }
+
   /* ---------- the map ---------- */
 
   class PinsMap extends Evented {
@@ -270,11 +373,17 @@
       container.classList.add('pins-map');
       container.pinsMap = this; // handy for checking the map from the browser console
 
+      // the region the map keeps to (see "regions" above). It opens over the middle of it,
+      // never zoomed out on the globe; the app moves it to your spot right away (see app.js).
+      const startRegion = findRegion(START_REGION) || WHOLE_WORLD;
+      const startCenter = startRegion.edges ? regionMiddle(startRegion) : [0, 0];
+      const START_ZOOM = 13;   // map-engine zoom: a city, until the app moves the camera
+
       this.gl = new mapLibrary.Map({
         container,
         style: USE_MAPBOX ? MAPBOX_STYLE_URL : STYLE_URL,
-        center: [0, 0],
-        zoom: 2,
+        center: startCenter,
+        zoom: START_ZOOM,
         pitch: TILTED_PITCH,
         maxPitch: MOST_TILT,  // tilt far enough back to look up at the sky over the buildings
         pixelRatio: startInLightMode ? 1 : Math.min(window.devicePixelRatio || 1, MAX_MAP_SHARPNESS),
@@ -288,15 +397,19 @@
         cancelPendingTileRequestsWhileZooming: false, // keep loading pieces during a zoom
 
         // Mapbox only (MapLibre ignores these):
-        projection: 'mercator',
-        performanceMetricsCollection: false,          // don't spend time sending speed reports to Mapbox                       // a flat map, not a globe, so the horizon math stays right
+        // a round globe when zoomed far out, that flattens smoothly into a flat map as you zoom in
+        // (it's completely flat from app zoom 7 in, so the horizon math still works over cities)
+        projection: USE_GLOBE ? 'globe' : 'mercator',
+        performanceMetricsCollection: false,          // don't spend time sending speed reports to Mapbox
         config: {
           basemap: {
-            lightPreset: 'night',                           // changed to the real time of day below
-            show3dObjects: true,                            // 3D buildings and landmarks
-            show3dTrees: true,                              // 3D trees in parks, yards and along streets
-            show3dFacades: false,                           // detailed windows on every building: also slow
-            show3dLandmarks: !startInLightMode,             // landmark models (Eiffel Tower...): off in light mode
+            // the light: a set look ('dusk'...), or with 'auto' the real time of day (see startLighting)
+            lightPreset: LIGHT_PRESET === 'auto' ? 'night' : LIGHT_PRESET,
+            show3dObjects: true,                            // the main switch for everything 3D below
+            show3dBuildings: SHOW_BUILDINGS,                // 3D buildings
+            show3dTrees: false,                             // 3D trees: only close in, if "trees" is on (see startTreesByZoom)
+            show3dFacades: SHOW_FACADES,                    // detailed windows on every building: slow
+            show3dLandmarks: SHOW_LANDMARKS && !startInLightMode, // landmark models (Eiffel Tower...): off in light mode
             // fewer labels and icons to load and place = a smoother map.
             // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
             showPointOfInterestLabels: false,               // Mapbox's own shop icons: off. Pins draws only places whose website opens in the app
@@ -325,11 +438,6 @@
         });
       }
 
-      // Mapbox lighting follows the real time of day where you're looking
-      if (USE_MAPBOX) {
-        this.startTimeOfDayLighting();
-      }
-
       this.lightMode = startInLightMode;
       // the page uses this to turn off heavy effects (see .light-map in style.css)
       document.documentElement.classList.toggle('light-map', this.lightMode);
@@ -337,11 +445,225 @@
         this.startSmoothnessCheck();
       }
 
-      // every marker on the map, so ones past the horizon can be hidden as the camera moves
+      // Mapbox: the light (a set look, or the real time of day), and the 3D buildings and trees
+      if (USE_MAPBOX) {
+        this.startLighting();
+        this.gl.on('style.load', () => this.keepBuildingsStanding());
+        this.startTreesByZoom();
+      }
+
+      // every marker the app has put on the map. Ones past the horizon are hidden as the camera moves,
+      // and ones far off screen are taken off the map until they come near (see keepOnlyNearbyMarkers).
       this.markersOnMap = new Set();
-      this.gl.on('move', () => this.hideMarkersPastHorizon());
+      this.gl.on('move', () => {
+        this.hideMarkersPastHorizon();
+        this.keepOnlyNearbyMarkersNowAndThen();
+      });
+      this.gl.on('moveend', () => this.keepOnlyNearbyMarkers());
 
       this.keepDragsNearby();
+      this.tiltWhenZoomingIntoACity();
+
+      // keep to the start region (see "regions" above)
+      this.region = startRegion;
+      this.applyRegionLimits();
+      this.gl.on('moveend', () => this.finishRegionSwitch());
+      // turning a phone changes how far out the whole region fits on screen
+      this.gl.on('resize', () => {
+        if (!this.regionLimitsWaiting) {
+          this.applyRegionLimits();
+        }
+      });
+    }
+
+    /* ---------- regions (see "regions" above the map) ---------- */
+
+    // the region the map is keeping to right now: { id, name, edges }
+    getRegion() {
+      return this.region;
+    }
+
+    // every region, for the location switcher
+    getRegions() {
+      return REGIONS.slice();
+    }
+
+    // Keep to a region from now on. With waitForMove, the camera is about to fly there: the old
+    // edges come off now (so the flight isn't stopped at them) and the new ones go on when it lands.
+    enterRegion(region, waitForMove) {
+      const isNewRegion = region !== this.region;
+      this.region = region;
+      if (waitForMove) {
+        this.removeRegionLimits();
+        this.regionLimitsWaiting = true;
+      } else {
+        this.applyRegionLimits();
+      }
+      if (isNewRegion) {
+        this.fire('regionchange', { region });
+      }
+    }
+
+    removeRegionLimits() {
+      this.gl.setMaxBounds(null);
+      this.gl.setMinZoom(LOWEST_ZOOM);
+    }
+
+    // the region's edges, and the farthest out you can zoom: a little past where the whole region fits
+    applyRegionLimits() {
+      this.regionLimitsWaiting = false;
+      const region = this.region;
+      if (!region || !region.edges) {
+        this.removeRegionLimits(); // the whole world: no limits
+        return;
+      }
+      const [west, south, east, north] = region.edges;
+      const corners = [[west, south], [east, north]];
+      // the zoom where the whole region fits on screen, looking straight down
+      const fit = this.gl.cameraForBounds(corners, { pitch: 0, bearing: 0 });
+      let farthestOut = fit ? fit.zoom - REGION_ZOOM_OUT_ROOM : LOWEST_ZOOM;
+      // if the camera is already farther out than that, the limit starts where it is (so it doesn't jump)
+      farthestOut = Math.min(farthestOut, this.gl.getZoom());
+      this.gl.setMinZoom(Math.max(LOWEST_ZOOM, farthestOut));
+      this.gl.setMaxBounds(corners);
+    }
+
+    // After a flight to a new region lands, its edges go on. If the flight was cut short somewhere
+    // outside that region (a touch stops it), the map keeps to the region it stopped in instead.
+    finishRegionSwitch() {
+      if (!this.regionLimitsWaiting || this.gl.isMoving()) {
+        return;
+      }
+      const center = this.gl.getCenter();
+      const spot = [center.lng, center.lat];
+      if (!regionHasSpot(this.region, spot)) {
+        this.enterRegion(regionForSpot(spot), false);
+        return;
+      }
+      this.applyRegionLimits();
+    }
+
+    // The app is about to move the camera to a spot ([lng, lat]). If it's outside the region the
+    // map is keeping to, the map switches to the region that spot is in, so the camera can get there.
+    // From the whole world, flying back to a spot inside a region (like home in Virginia) keeps to that region again.
+    prepareToReach(lngLat) {
+      const insideCurrentRegion = this.region && this.region.edges && regionHasSpot(this.region, lngLat);
+      if (insideCurrentRegion) {
+        return;
+      }
+      const regionThere = regionForSpot(lngLat);
+      if (regionThere === this.region) {
+        return; // still the whole world: nothing to change
+      }
+      this.enterRegion(regionThere, true);
+    }
+
+    // the location switcher: fly to a region on purpose, and keep to it from then on
+    goToRegion(id) {
+      const region = findRegion(id);
+      if (!region) {
+        return;
+      }
+      this.stopSpin();
+      this.enterRegion(region, true);
+      const FLIGHT_MS = 2600;
+      if (!region.edges) {
+        // the whole world: rise straight up from here until the whole planet shows
+        this.gl.flyTo({ zoom: WORLD_VIEW_ZOOM, pitch: 0, bearing: 0, duration: FLIGHT_MS, essential: true });
+        return;
+      }
+      const [west, south, east, north] = region.edges;
+      const fit = this.gl.cameraForBounds([[west, south], [east, north]], { pitch: 0, bearing: 0 });
+      const REGION_VIEW_TILT = 30;   // tilted a little, so it looks like land and not a paper map
+      this.gl.flyTo({
+        center: fit ? fit.center : regionMiddle(region),
+        zoom: fit ? fit.zoom : this.gl.getZoom(),
+        pitch: REGION_VIEW_TILT,
+        bearing: 0,
+        duration: FLIGHT_MS,
+        essential: true
+      });
+    }
+
+    // true while the map is a round globe (zoomed far out). The app's own drawings over the map
+    // don't line up with a round globe, so they hide until it's flat (see explore-places.js).
+    isRoundGlobe() {
+      return USE_GLOBE && this.gl.getZoom() < GLOBE_FLAT_FROM_ZOOM;
+    }
+
+    /* ---------- the camera leans back over a city ----------
+       Zooming in from far out into a city, a flat camera tilts back (see cityTilt in map-settings.js),
+       so you look out across the buildings. You can still tilt it flat or turn it by hand afterward. */
+    tiltWhenZoomingIntoACity() {
+      const TILT_MS = 700;
+      const SETTLE_MS = 250;        // the map has to sit still this long to count as stopped
+                                    // (the zoom bar zooms in several small glides in a row)
+      const ROOM_BELOW_TILT = 10;   // already tilted within this many degrees: leave it alone
+      let zoomWhenStill = this.gl.getZoom();
+      let settleTimer = null;
+      this.gl.on('moveend', () => {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          if (this.gl.isMoving()) {
+            return; // moving again: check at the next stop
+          }
+          const zoomNow = this.gl.getZoom();
+          const cameIntoTheCity = zoomWhenStill < CITY_FROM_ZOOM && zoomNow >= CITY_FROM_ZOOM;
+          zoomWhenStill = zoomNow;
+          const isFlat = this.gl.getPitch() < TILTED_PITCH - ROOM_BELOW_TILT;
+          if (cameIntoTheCity && isFlat) {
+            this.gl.easeTo({ pitch: TILTED_PITCH, duration: TILT_MS, essential: true });
+          }
+        }, SETTLE_MS);
+      });
+    }
+
+    /* ---------- pins far off screen come off the map ----------
+       Every pin on the map costs a little work each frame as the map moves. Pins more than
+       pinsLoadMargin pixels past the screen's edges (see map-settings.js) are taken off the map,
+       and put back as they come near. */
+    keepOnlyNearbyMarkers() {
+      this.lastNearbyCheck = performance.now();
+      // the screen's size, read once (reading it between changes to the page would be slow)
+      const box = this.gl.getContainer();
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      for (const marker of this.markersOnMap) {
+        const point = this.gl.project(toLngLatArray(marker.position));
+        marker.showOnMap(pointIsNearScreen(point, width, height));
+      }
+    }
+
+    // while the map moves, check every so often (not every frame)
+    keepOnlyNearbyMarkersNowAndThen() {
+      const CHECK_EVERY_MS = 100;
+      const sinceLastCheck = performance.now() - (this.lastNearbyCheck || 0);
+      if (sinceLastCheck >= CHECK_EVERY_MS) {
+        this.keepOnlyNearbyMarkers();
+      }
+    }
+
+    // true when a spot is on screen or within the margin around it
+    isNearScreen(position) {
+      const point = this.gl.project(toLngLatArray(position));
+      const box = this.gl.getContainer();
+      return pointIsNearScreen(point, box.clientWidth, box.clientHeight);
+    }
+
+    // how many pins are on the map right now, and how many are waiting off screen (for the speed box)
+    countMarkers() {
+      let onMap = 0;
+      for (const marker of this.markersOnMap) {
+        if (marker.onMap) {
+          onMap++;
+        }
+      }
+      return { onMap, offScreen: this.markersOnMap.size - onMap };
+    }
+
+    // whether crowded pins should fold into one pin with a count (clusterPins in map-settings.js)
+    clustersPins() {
+      return CLUSTER_PINS;
     }
 
     /* On a tilted map, a swipe that starts near the top of the screen grabs ground that is miles away,
@@ -395,26 +717,31 @@
       });
     }
 
-    /* lighting that matches the real time of day where you're looking (Mapbox only).
-       Fly from Virginia at noon to Paris and the map turns to night as you arrive. */
-    startTimeOfDayLighting() {
+    /* the map's lighting (Mapbox only), from lightPreset in map-settings.js:
+       - a set look ('dusk', 'dawn', 'day' or 'night') stays that way all the time
+       - 'auto' matches the real time of day where you're looking. Fly from Virginia at noon to
+         Paris and the map turns to night as you arrive.
+       Either way, opening an old post lights the map like the moment it was taken (see showLightFrom). */
+    startLighting() {
       const LIGHT_CHECK_EVERY_MS = 60 * 1000; // the sun moves slowly, so once a minute is plenty
       const MOVE_CHECK_EVERY_MS = 400;        // while moving, check at most this often
+      // the plain daytime look is too flat: where the real time is daytime, the warmer sunset look is used
+      const DAYTIME_LOOK = 'dusk';
       let lastMoveCheck = 0;
 
       const updateLight = () => {
-        const chosen = window.PINS_MAPBOX_LIGHT || 'auto';
-        let light = chosen;
+        let light = LIGHT_PRESET;
         if (this.lightFromPast) {
           // looking at an old post: the map shows the light from when it was taken (see showLightFrom)
           light = lightForPlace(this.lightFromPast.place, this.lightFromPast.date);
-        } else if (chosen === 'auto') {
+          if (light === 'day') {
+            light = DAYTIME_LOOK;
+          }
+        } else if (LIGHT_PRESET === 'auto') {
           light = lightForPlace(this.getCenter(), new Date());
-        }
-        // the plain daytime look is too flat: during the day the map uses the warmer sunset look instead
-        const DAYTIME_LOOK = 'dusk';
-        if (light === 'day') {
-          light = DAYTIME_LOOK;
+          if (light === 'day') {
+            light = DAYTIME_LOOK;
+          }
         }
         if (light === this.currentLight) {
           return; // no change
@@ -424,7 +751,11 @@
         this.gl.setConfigProperty('basemap', 'lightPreset', light);
       };
 
-      this.gl.on('style.load', updateLight);
+      // once the map's look has loaded, set the light (Mapbox ignores changes made before that)
+      this.gl.on('style.load', () => {
+        this.currentLight = null;
+        updateLight();
+      });
       this.gl.on('moveend', updateLight);
       // also while gliding across the world, so the light changes on the way
       this.gl.on('move', () => {
@@ -449,7 +780,7 @@
       }
     }
 
-    // back to the real time of day where you're looking
+    // back to the map's normal light (see startLighting)
     showLightNow() {
       if (!this.lightFromPast) {
         return;
@@ -458,6 +789,63 @@
       if (this.updateLight) {
         this.updateLight();
       }
+    }
+
+    /* Mapbox's own 3D buildings.
+       - Where they start: Mapbox's map data only has buildings from app zoom 16 in (checked in its
+         map tiles for downtown Norfolk: none at zoom 14 or 15, over a hundred at 16). They fade in
+         between app zoom 16 and 16.3, so the app opens over a city at cityZoom 16.4 (map-settings.js).
+       - Sinking: on a tilted map Mapbox shrinks the buildings in the distance down into the ground
+         to save work, and the farther out you zoom, the closer to you that starts. That looked like
+         the city sinking as you zoomed out. With farBuildings on (map-settings.js) they stay standing.
+         In light mode, for slower phones, Mapbox's shrinking comes back (less to draw).
+       Mapbox has no setting for the shrinking, so this changes its building layer directly. If a
+       future Mapbox version moves things around, this does nothing and buildings behave the default way. */
+    keepBuildingsStanding() {
+      if (!SHOW_BUILDINGS) {
+        return;
+      }
+      this.setFarBuildingsShrink(!FAR_BUILDINGS || this.lightMode);
+    }
+
+    // true: far-away buildings on a tilted map shrink into the ground (Mapbox's default, lighter).
+    // false: they stay standing all the way out.
+    setFarBuildingsShrink(shrink) {
+      try {
+        const basemap = this.gl.style.getFragmentStyle('basemap');
+        if (!basemap || !basemap.getOwnLayer(MAPBOX_BUILDINGS_LAYER)) {
+          return;
+        }
+        const range = shrink ? MAPBOX_FAR_SHRINK_RANGE : 0;    // 0 = no shrinking
+        basemap.setPaintProperty(MAPBOX_BUILDINGS_LAYER, 'fill-extrusion-cutoff-fade-range', range);
+        this.gl.triggerRepaint();
+      } catch (error) {
+        console.warn('Could not change how far buildings show', error);
+      }
+    }
+
+    /* 3D trees (Mapbox only): off unless "trees" is on in map-settings.js. Then they show only
+       from treesFromZoom in (street level), and not in light mode. */
+    startTreesByZoom() {
+      if (!TREES_ALLOWED) {
+        return;
+      }
+      let treesShown = false;
+      const showOrHideTrees = () => {
+        const closeEnough = this.gl.getZoom() >= TREES_FROM_ZOOM;
+        const wanted = closeEnough && !this.lightMode;
+        if (wanted === treesShown) {
+          return; // no change
+        }
+        treesShown = wanted;
+        this.gl.setConfigProperty('basemap', 'show3dTrees', wanted);
+      };
+      this.gl.on('style.load', () => {
+        treesShown = false; // the map's look just loaded with trees off
+        showOrHideTrees();
+      });
+      this.gl.on('moveend', showOrHideTrees);
+      this.on('lightmode', showOrHideTrees);
     }
 
     /* smoothness check: count how many frames per second the map draws while it's moving */
@@ -504,9 +892,11 @@
       localStorage.setItem(LIGHT_MODE_STORAGE_KEY, 'yes');
       document.documentElement.classList.add('light-map');
       // (the slow spin keeps going: light mode makes each frame cheaper instead)
-      // the 3D landmark models are the heaviest part of the Mapbox map
+      // the 3D landmark models are the heaviest part of the Mapbox map,
+      // and far-away buildings go back to shrinking away (less to draw)
       if (USE_MAPBOX) {
         this.gl.setConfigProperty('basemap', 'show3dLandmarks', false);
+        this.setFarBuildingsShrink(true);
       }
       // fewer pixels to draw (MapLibre can change this now; Mapbox picks it up next time the app opens)
       if (typeof this.gl.setPixelRatio === 'function') {
@@ -568,7 +958,7 @@
       this.businessTapHandler = handler;
       // show a pointing hand over businesses on a computer
       this.gl.on('mousemove', glEvent => {
-        const business = this.businessAt(glEvent.point);
+        const business = this.businessAt(glEvent.point) || this.businessBubbleAt(glEvent.point);
         this.gl.getCanvas().style.cursor = business ? 'pointer' : '';
       });
     }
@@ -616,8 +1006,15 @@
       const features = this.businessFeatures(list);
       this.gl.addSource('pins-businesses', {
         type: 'geojson',
-        data: { type: 'FeatureCollection', features }
+        data: { type: 'FeatureCollection', features },
+        // crowded spots: dots close together fold into one bubble with a count (clusterPins in map-settings.js)
+        cluster: CLUSTER_PINS,
+        clusterRadius: BUSINESS_CLUSTER_RADIUS,
+        clusterMaxZoom: BUSINESS_CLUSTER_UNTIL_ZOOM
       });
+      // a bubble of folded dots has a count; a single business doesn't
+      const isBubble = ['has', 'point_count'];
+      const isSingleBusiness = ['!', isBubble];
 
       // a color for each kind of place
       const dotColor = [
@@ -637,6 +1034,7 @@
         type: 'circle',
         source: 'pins-businesses',
         minzoom: firstZoomShown,
+        filter: isSingleBusiness,
         paint: {
           'circle-radius': 7,
           'circle-color': dotColor,
@@ -652,6 +1050,7 @@
         type: 'symbol',
         source: 'pins-businesses',
         minzoom: firstZoomShown,
+        filter: isSingleBusiness,
         layout: {
           'text-field': ['get', 'name'],
           'text-font': labelFont,
@@ -668,6 +1067,46 @@
           ...(USE_MAPBOX ? { 'text-emissive-strength': 1 } : {})     // same for the names
         }
       });
+
+      if (!CLUSTER_PINS) {
+        return;
+      }
+      // the bubbles of folded dots: a dark circle with a white ring, bigger for more places
+      this.gl.addLayer({
+        id: 'pins-business-bubbles',
+        type: 'circle',
+        source: 'pins-businesses',
+        minzoom: firstZoomShown,
+        filter: isBubble,
+        paint: {
+          'circle-radius': ['step', ['get', 'point_count'], 12, 10, 15, 50, 18],
+          'circle-color': '#1c1f26',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': this.businessesHidden ? 0 : 0.92,
+          'circle-stroke-opacity': this.businessesHidden ? 0 : 1,
+          ...(USE_MAPBOX ? { 'circle-emissive-strength': 1 } : {})
+        }
+      });
+      // how many places are folded into each bubble
+      this.gl.addLayer({
+        id: 'pins-business-bubble-counts',
+        type: 'symbol',
+        source: 'pins-businesses',
+        minzoom: firstZoomShown,
+        filter: isBubble,
+        layout: {
+          'text-field': ['get', 'point_count_abbreviated'],
+          'text-font': labelFont,
+          'text-size': 12,
+          'text-allow-overlap': true
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-opacity': this.businessesHidden ? 0 : 1,
+          ...(USE_MAPBOX ? { 'text-emissive-strength': 1 } : {})
+        }
+      });
     }
 
     // fades the business dots out or back in (they step aside while you look at one person's pins)
@@ -680,6 +1119,12 @@
       this.gl.setPaintProperty('pins-business-dots', 'circle-opacity', opacity);
       this.gl.setPaintProperty('pins-business-dots', 'circle-stroke-opacity', opacity);
       this.gl.setPaintProperty('pins-business-names', 'text-opacity', opacity);
+      if (this.gl.getLayer('pins-business-bubbles')) {
+        const BUBBLE_STRENGTH = 0.92;   // the bubbles are a little see-through
+        this.gl.setPaintProperty('pins-business-bubbles', 'circle-opacity', visible ? BUBBLE_STRENGTH : 0);
+        this.gl.setPaintProperty('pins-business-bubbles', 'circle-stroke-opacity', opacity);
+        this.gl.setPaintProperty('pins-business-bubble-counts', 'text-opacity', opacity);
+      }
     }
 
     // the business drawn at a screen point (dot or name), if there is one
@@ -705,7 +1150,47 @@
       return features[0].properties;
     }
 
+    // the bubble of folded business dots at a screen point, if there is one
+    businessBubbleAt(screenPoint) {
+      if (!this.gl.getLayer('pins-business-bubbles') || this.businessesHidden) {
+        return null;
+      }
+      const reach = 6;
+      const tapArea = [
+        [screenPoint.x - reach, screenPoint.y - reach],
+        [screenPoint.x + reach, screenPoint.y + reach]
+      ];
+      const features = this.gl.queryRenderedFeatures(tapArea, {
+        layers: ['pins-business-bubbles', 'pins-business-bubble-counts']
+      });
+      return features.length > 0 ? features[0] : null;
+    }
+
+    // tapping a bubble zooms in until its places spread apart into their own dots
+    zoomIntoBubble(bubble) {
+      const source = this.gl.getSource('pins-businesses');
+      const middle = bubble.geometry.coordinates;
+      const zoomIn = zoom => {
+        const EXTRA_ZOOM = 0.3;   // a little past where it splits, so the dots have room
+        this.gl.easeTo({ center: middle, zoom: zoom + EXTRA_ZOOM, duration: 600, essential: true });
+      };
+      // Mapbox answers by calling back; MapLibre answers with a promise. This works with either.
+      const answer = source.getClusterExpansionZoom(bubble.properties.cluster_id, (error, zoom) => {
+        if (!error) {
+          zoomIn(zoom);
+        }
+      });
+      if (answer && typeof answer.then === 'function') {
+        answer.then(zoomIn).catch(() => {});
+      }
+    }
+
     handleMapClick(glEvent) {
+      const bubble = this.businessBubbleAt(glEvent.point);
+      if (bubble) {
+        this.zoomIntoBubble(bubble);
+        return;
+      }
       if (this.businessTapHandler) {
         const business = this.businessAt(glEvent.point);
         if (business) {
@@ -735,6 +1220,7 @@
     setView(position, zoom, options = {}) {
       this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const camera = { center: toLngLatArray(position) };
+      this.prepareToReach(camera.center);
       if (zoom !== undefined) {
         camera.zoom = zoom - ZOOM_OFFSET;
       }
@@ -749,6 +1235,7 @@
     flyTo(position, zoom, options = {}) {
       this.stopSpin(); // the app is moving the camera, so a slow spin should stop
       const camera = { center: toLngLatArray(position), essential: true };
+      this.prepareToReach(camera.center);
       if (zoom !== undefined) {
         camera.zoom = zoom - ZOOM_OFFSET;
       }
@@ -765,6 +1252,9 @@
 
     flyToBounds(bounds, options = {}) {
       this.stopSpin(); // the app is moving the camera, so a slow spin should stop
+      const area = bounds.toMapLibre();
+      const areaMiddle = [(area[0][0] + area[1][0]) / 2, (area[0][1] + area[1][1]) / 2];
+      this.prepareToReach(options.center ? toLngLatArray(options.center) : areaMiddle);
       const topLeft = options.paddingTopLeft || [0, 0];
       const bottomRight = options.paddingBottomRight || [0, 0];
       const fitOptions = {
@@ -813,6 +1303,7 @@
        Starting a new glide in the middle of one carries on smoothly from where the map is. */
     smoothMoveTo(position, zoom, seconds) {
       this.stopSpin(); // the app is moving the camera, so a slow spin should stop
+      this.prepareToReach(toLngLatArray(position));
       const easeInAndOut = t => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
       this.gl.easeTo({
         center: toLngLatArray(position),
@@ -826,6 +1317,7 @@
 
     panTo(position, options = {}) {
       this.stopSpin(); // the app is moving the camera, so a slow spin should stop
+      this.prepareToReach(toLngLatArray(position));
       const duration = options.animate === false ? 0 : 300;
       this.gl.easeTo({ center: toLngLatArray(position), duration });
       return this;
@@ -1155,17 +1647,33 @@
 
     attach(pinsMap) {
       this.map = pinsMap;
-      this.glMarker.addTo(pinsMap.gl);
       pinsMap.markersOnMap.add(this);
+      // only put it on the map if it's on screen or close to it (see keepOnlyNearbyMarkers)
+      this.showOnMap(pinsMap.isNearScreen(this.position));
       pinsMap.hideIfPastHorizon(this);
     }
 
     detach() {
       this.glMarker.remove();
+      this.onMap = false;
       if (this.map) {
         this.map.markersOnMap.delete(this);
       }
       this.map = null;
+    }
+
+    // puts the marker's picture on the map, or takes it off while it's far off screen.
+    // Either way the app still has the marker, so it can move it, change it or remove it.
+    showOnMap(show) {
+      if (!this.map || show === Boolean(this.onMap)) {
+        return; // no change
+      }
+      this.onMap = show;
+      if (show) {
+        this.glMarker.addTo(this.map.gl);
+      } else {
+        this.glMarker.remove();
+      }
     }
 
     remove() {
@@ -1185,6 +1693,8 @@
       this.position = toLatLng(position);
       this.glMarker.setLngLat(toLngLatArray(this.position));
       if (this.map) {
+        // it may have moved onto the screen, or off it (a friend's live location, for example)
+        this.showOnMap(this.map.isNearScreen(this.position));
         this.map.hideIfPastHorizon(this);
       }
       return this;
