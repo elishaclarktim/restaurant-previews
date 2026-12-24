@@ -1,13 +1,11 @@
 /* map-overlays.js — the small things that sit on top of the map:
-     1. the line of text at the top of the screen
-     2. the location switcher (top left): jump to another region on purpose
-     3. "Be the first to pin here." when there are no pins where you're looking
-     4. the speed box: frame rate and how many pins are drawn (debugOverlay in map-settings.js,
+     1. the location switcher (top left): jump to another region on purpose
+     2. "Be the first to pin here." when there are no pins where you're looking
+     3. the speed box: frame rate and how many pins are drawn (debugOverlay in map-settings.js,
         or add ?debug to the end of the web address)
    The map itself is in map3d.js; its settings are in map-settings.js. */
 (() => {
   const SETTINGS = window.PINS_SETTINGS || {};
-  const TAGLINE = "Whether you're new or native, this city's yours.";
   const FIRST_PIN_TEXT = 'Be the first to pin here.';
   // app zoom: zoomed out farther than this, an empty view isn't "here" yet, so no hint
   const HINT_FROM_ZOOM = SETTINGS.cityFromZoom || 13;
@@ -28,7 +26,6 @@
   }
 
   function start() {
-    addTagline();
     addLocationSwitcher();
     addFirstPinHint();
     const debugInAddress = new URLSearchParams(location.search).has('debug');
@@ -37,15 +34,7 @@
     }
   }
 
-  /* ---------- 1. the line of text at the top ---------- */
-  function addTagline() {
-    const line = document.createElement('p');
-    line.className = 'tagline';
-    line.textContent = TAGLINE;
-    document.body.appendChild(line);
-  }
-
-  /* ---------- 2. the location switcher ----------
+  /* ---------- 1. the location switcher ----------
      A small button at the top left shows the region the map is keeping to ("Virginia").
      Tap it for the list of regions (from map-settings.js); pick one and the map flies there. */
   function addLocationSwitcher() {
@@ -139,7 +128,7 @@
     showCurrentRegion();
   }
 
-  /* ---------- 3. "Be the first to pin here." ----------
+  /* ---------- 2. "Be the first to pin here." ----------
      Shows over the map while you're looking at a city or neighborhood with no pins in it.
      Tapping it does what the pin button does: pins in where you are. */
   function addFirstPinHint() {
@@ -218,7 +207,7 @@
     return count;
   }
 
-  /* ---------- 4. the speed box ----------
+  /* ---------- 3. the speed box ----------
      How smoothly the page is running, and how much is drawn on the map right now. */
   function addSpeedBox() {
     const speedBox = document.createElement('pre');

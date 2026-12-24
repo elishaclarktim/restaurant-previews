@@ -1354,8 +1354,8 @@ button {
   .sheet {
     left: 16px;
     right: auto;
-    /* starts below the location switcher (top 44px, 34px tall) so it doesn't cover it */
-    top: 88px;
+    /* starts below the location switcher (top 12px, 34px tall) so it doesn't cover it */
+    top: 56px;
     bottom: 16px;
     width: 420px;
     max-height: none;
@@ -4781,14 +4781,15 @@ button.set-row:hover {
   transition: none
 }
 
-/* sign-up / sign-in on phones: a smaller floating window so the map shows around it */
+/* sign-up / sign-in on phones: a smaller floating window, low on the screen,
+   so the turning globe shows above it */
 @media (max-width:599px) {
   .sheet.compact {
     left: 12px;
     right: calc(90px + env(safe-area-inset-right));
-    top: 50%;
-    bottom: auto;
-    transform: translateY(-50%);
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    transform: none;
     animation: cardin .32s var(--ease);
     max-height: min(68dvh, 560px);
     padding: 12px 18px 18px;
@@ -4906,12 +4907,12 @@ button.set-row:hover {
 @keyframes cardin {
   from {
     opacity: 0;
-    transform: translateY(-46%) scale(.97)
+    transform: translateY(16px) scale(.97)
   }
 
   to {
     opacity: 1;
-    transform: translateY(-50%)
+    transform: none
   }
 }
 
@@ -6014,6 +6015,81 @@ button.set-row:hover {
 .pins-marker[data-past-horizon] {
   visibility: hidden;
   pointer-events: none;
+}
+
+/* ---------- friends stacked in a bubble (see "friends stack together" in app.js) ----------
+   Zoomed out, friends near each other share one bubble: their faces overlapping side by side,
+   and a white circle with how many friends are in it. A little point under it aims at the spot. */
+.pins-marker[data-in-stack] {
+  display: none;              /* the friend's own pin, while they're in a bubble */
+}
+
+.friend-stack {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% calc(-100% - 7px);   /* the bubble sits just above its spot */
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 99px;
+  background: rgba(14, 15, 19, .74);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .5);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* the little point under the bubble */
+.friend-stack::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-bottom: 0;
+  border-top-color: rgba(14, 15, 19, .74);
+}
+
+.fs-face {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  margin-left: -10px;         /* each face tucks a little under the one before it */
+  border-radius: 50%;
+  border: 2px solid var(--c, #fff);
+  background: #3a3d43;
+  overflow: hidden;
+}
+
+.fs-face:first-child {
+  margin-left: 0;
+}
+
+.fs-face img,
+.fs-face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fs-count {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  margin: 0 3px 0 5px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #fff;
+  color: #0b0b0c;
+  font: 800 12px/24px var(--font);
+  text-align: center;
 }
 
 /* ---------- loading cover over the map (see "loading cover" in app.js) ---------- */
@@ -8785,15 +8861,14 @@ a {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity .3s, visibility 0s .3s;
   will-change: transform
 }
 
+/* no fading or growing in: a window is simply there, or not */
 .explore-window.on {
   opacity: 1;
   visibility: visible;
-  pointer-events: auto;
-  transition: opacity .3s
+  pointer-events: auto
 }
 
 /* tap a window to open it up or shrink it down */
@@ -8801,8 +8876,7 @@ a {
   cursor: pointer
 }
 
-/* the small window: the details fold down out of sight (the window shrinks down toward its
-   spot, since its bottom stays put) */
+/* the small window: the details are tucked away (the window's bottom stays put on its spot) */
 .explore-window.short .xw-more {
   max-height: 0;
   margin-top: 0;
@@ -8894,8 +8968,7 @@ a {
   overflow: hidden;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, .08);
-  transition: max-height .34s var(--ease), margin-top .34s var(--ease), padding-top .34s var(--ease), opacity .22s, border-top-color .22s
+  border-top: 1px solid rgba(255, 255, 255, .08)
 }
 
 .xw-venue {
@@ -8954,8 +9027,7 @@ a {
   background: linear-gradient(rgba(255, 255, 255, .7), rgba(255, 255, 255, .1));
   border-radius: 1px;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity .3s
+  pointer-events: none
 }
 
 .explore-string.on {
@@ -9161,9 +9233,6 @@ a {
   transition: opacity .35s
 }
 
-/* the windows pop up one after another (explore-places.js sets each one's delay;
-   the animation itself is "explore-arrive" further down) */
-
 /* ---------- a profile window warps open (tapping someone's pin) ----------
    All in under a second: it appears small, swells a bit, twitches back down small,
    then springs open to full size fast. It grows out of the pin itself
@@ -9215,98 +9284,6 @@ a {
     opacity: 1;
     transform: scale(1);
     filter: blur(0)
-  }
-}
-
-/* ---------- event windows rise out of the ground (see explore-places.js) ----------
-   A window comes into view right where it belongs: it grows up out of the ground at its
-   spot (it's pinned at its bottom middle), overshoots a touch, then gives a little shake.
-   (scale and translate are used, so the window's place on the map, which is set with
-   transform, isn't touched.) */
-.explore-window.on {
-  animation: explore-arrive .7s linear backwards
-}
-
-.explore-window.popping {
-  animation: explore-arrive .7s linear backwards
-}
-
-@keyframes explore-arrive {
-  /* flat in the ground */
-  0% {
-    opacity: 0;
-    scale: .7 0;
-    animation-timing-function: cubic-bezier(.2, .9, .3, 1.2)
-  }
-
-  /* up and a bit past full height */
-  42% {
-    opacity: 1;
-    scale: 1 1.08;
-    animation-timing-function: ease-in-out
-  }
-
-  /* settles, with a little side-to-side shake */
-  56% {
-    scale: 1 .97;
-    translate: -4px 0
-  }
-
-  68% {
-    scale: 1 1;
-    translate: 4px 0
-  }
-
-  80% {
-    translate: -2.5px 0
-  }
-
-  90% {
-    translate: 1.5px 0
-  }
-
-  100% {
-    opacity: 1;
-    scale: 1;
-    translate: 0 0
-  }
-}
-
-/* opening up into the big window (you got close, or tapped it): a little pop */
-.explore-window.on.opening {
-  animation: explore-open .42s cubic-bezier(.2, 1.4, .4, 1)
-}
-
-@keyframes explore-open {
-  0% {
-    scale: .9
-  }
-
-  55% {
-    scale: 1.04
-  }
-
-  100% {
-    scale: 1
-  }
-}
-
-/* shrinking down into the small window: a quick squash as it lands */
-.explore-window.on.closing {
-  animation: explore-close .38s var(--ease)
-}
-
-@keyframes explore-close {
-  0% {
-    scale: 1.03 .9
-  }
-
-  60% {
-    scale: .98 1.02
-  }
-
-  100% {
-    scale: 1
   }
 }
 
@@ -9628,38 +9605,11 @@ a {
   }
 }
 
-/* ---------- the line of text at the top of the screen (see map-overlays.js) ---------- */
-.tagline {
-  position: fixed;
-  z-index: 900;                       /* over the map, under the side bar and every window */
-  top: 0;
-  left: 0;
-  right: 0;
-  margin: 0;
-  padding: calc(var(--sat, 0px) + 10px) 16px 26px;
-  text-align: center;
-  font: 650 13px/1.35 var(--font);
-  letter-spacing: .01em;
-  color: rgba(255, 255, 255, .94);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, .65);
-  /* a soft dark fade behind it, so it reads over a bright map */
-  background: linear-gradient(to bottom, rgba(6, 8, 12, .55), rgba(6, 8, 12, 0));
-  pointer-events: none;
-  transition: opacity .35s ease
-}
-
-@media (min-width:640px) {
-  .tagline {
-    padding-top: 14px;
-    font-size: 15px
-  }
-}
-
 /* ---------- the location switcher, top left (see map-overlays.js) ---------- */
 .region-switcher {
   position: fixed;
   z-index: 1010;                      /* its list opens over the side bar */
-  top: calc(var(--sat, 0px) + 44px);
+  top: calc(var(--sat, 0px) + 12px);
   left: calc(12px + env(safe-area-inset-left, 0px))
 }
 
@@ -9861,11 +9811,56 @@ a {
 }
 
 /* while the map moves, the text and buttons on top fade back so the map shows */
-body.map-moving .tagline,
 body.map-moving .region-switcher {
   opacity: .45
 }
 
 .region-switcher {
   transition: opacity .35s ease
+}
+
+/* ---------- "Finding you" while the app opens (see "opening the app" in app.js) ----------
+   A small note at the bottom of the screen while the globe turns. Its three dots take turns
+   lighting up, so you can tell the app is still working. (The sign-up button uses the same dots.) */
+.finding-you {
+  position: fixed;
+  z-index: 950;
+  left: 50%;
+  bottom: calc(var(--sab, 0px) + 110px);
+  translate: -50% 0;
+  padding: 10px 20px;
+  border-radius: 99px;
+  background: rgba(14, 15, 19, .72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #fff;
+  font: 700 15px/1.2 var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.finding-dots i {
+  font-style: normal;
+  animation: finding-dot 1.2s infinite;
+}
+
+.finding-dots i:nth-child(2) {
+  animation-delay: .2s;
+}
+
+.finding-dots i:nth-child(3) {
+  animation-delay: .4s;
+}
+
+@keyframes finding-dot {
+  0%,
+  60%,
+  100% {
+    opacity: .25;
+  }
+
+  30% {
+    opacity: 1;
+  }
 }

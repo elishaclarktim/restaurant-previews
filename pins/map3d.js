@@ -51,6 +51,7 @@
   const USE_GLOBE = setting('globe', true);
   const SHOW_BUILDINGS = setting('buildings', true);
   const FAR_BUILDINGS = setting('farBuildings', true);       // false = far buildings shrink away (lighter)
+  const ZOOMED_OUT_BUILDINGS = setting('zoomedOutBuildings', true); // buildings from app zoom 14 in, not just 16 (see addZoomedOutBuildings)
   const SHOW_LANDMARKS = setting('landmarks', true);
   const SHOW_FACADES = setting('facades', false);
   const TREES_ALLOWED = setting('trees', false);             // the one switch for 3D trees everywhere
@@ -93,12 +94,28 @@
   const MAPBOX_DETAILED_BUILDINGS_LAYER = 'procedural-buildings'; // the detailed ones ("facades")
   const MAPBOX_LAND_LAYER = 'land';     // the ground under everything (see setLandGlow)
   const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used in light mode)
+  const MAPBOX_BUILDINGS_RISEN_ZOOM = 15.3; // map-engine zoom where Mapbox's own buildings have finished rising
+
+  // the buildings shown while zoomed out, where Mapbox's map has none (see addZoomedOutBuildings)
+  const ZOOMED_OUT_BUILDINGS_LAYER = 'pins-zoomed-out-buildings';
+  const ZOOMED_OUT_BUILDINGS_MAP_DATA = 'https://tiles.openfreemap.org/planet'; // OpenFreeMap: free map data from OpenStreetMap
+  const ZOOMED_OUT_BUILDINGS_FROM_ZOOM = 13;  // map-engine zoom (app zoom 14): OpenFreeMap's data has buildings from here
+  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.3; // they rise out of the ground over this much zooming in, like Mapbox's own
 
   // Below this map-engine zoom the globe is round. From here in it's flat, and the app's own
   // drawings over the map (event windows, birds) line up with it. (Mapbox's GLOBE_ZOOM_THRESHOLD_MAX)
   const GLOBE_FLAT_FROM_ZOOM = 6;
   const WORLD_VIEW_ZOOM = 1.2;          // map-engine zoom where the whole planet shows
   const LOWEST_ZOOM = 0;                // never zoom out farther than this (map-engine zoom)
+
+  // the opening: a spinning globe, then the flight down to you (see showSpinningGlobe and flyDownFromGlobe)
+  const GLOBE_SPIN_DEGREES_PER_SECOND = 4;   // how fast the planet turns while the app finds you
+  const GLOBE_SHARE_OF_SCREEN = 0.85;        // the globe is this wide, as a share of the screen's shorter side
+  const STATE_VIEW_ZOOM = 6;                 // map-engine zoom: about a whole state on screen
+  const CITY_COMING_IN_ZOOM = 12.5;          // map-engine zoom: the city below, as the camera comes in
+  const COMING_IN_METERS = 3500;             // the camera comes in this far short of your spot...
+  const LAST_STRETCH_METERS = 1200;          // ...is down among the buildings this far out, then travels in
+  const OPENING_SECONDS = setting('openingFlightSeconds', 13); // the whole flight down, from the globe to your spot
   const REGION_ZOOM_OUT_ROOM = 0.25;    // how much farther out than "the whole region fits" you can zoom
 
   /* ---------- screen points (pixels) ---------- */
@@ -463,6 +480,7 @@
       if (USE_MAPBOX) {
         this.startLighting();
         this.gl.on('style.load', () => this.keepBuildingsStanding());
+        this.gl.on('style.load', () => this.addZoomedOutBuildings());
         this.startNewLook();
         this.startTreesByZoom();
       }
@@ -839,9 +857,73 @@
         if (basemap.getOwnLayer(MAPBOX_DETAILED_BUILDINGS_LAYER)) {
           basemap.setPaintProperty(MAPBOX_DETAILED_BUILDINGS_LAYER, 'building-cutoff-fade-range', range);
         }
+        // the app's own buildings for when you're zoomed out (see addZoomedOutBuildings)
+        if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
+          this.gl.setPaintProperty(ZOOMED_OUT_BUILDINGS_LAYER, 'fill-extrusion-cutoff-fade-range', range);
+        }
         this.gl.triggerRepaint();
       } catch (error) {
         console.warn('Could not change how far buildings show', error);
+      }
+    }
+
+    /* Buildings while zoomed out (zoomedOutBuildings in map-settings.js).
+       Mapbox's map data only has buildings from app zoom 16 in, so zooming out a little made the
+       whole city disappear. OpenFreeMap's free map data (from OpenStreetMap) has them from app zoom
+       14 in, so these fill that stretch: the same color as Mapbox's, rising out of the ground the
+       same way. Once Mapbox's own buildings have finished rising (app zoom 16.3), these step aside.
+       Farther out than app zoom 14 there are no buildings in either map's data.
+       Light mode (slower phones) skips them: less to draw. */
+    addZoomedOutBuildings() {
+      if (!ZOOMED_OUT_BUILDINGS || !SHOW_BUILDINGS || this.lightMode) {
+        return;
+      }
+      if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
+        return; // already on the map
+      }
+      const firstZoom = ZOOMED_OUT_BUILDINGS_FROM_ZOOM;
+      const risenZoom = firstZoom + ZOOMED_OUT_BUILDINGS_RISE_ZOOMS;
+      // each building's own height in meters, or a small one when it isn't known
+      const height = ['coalesce', ['get', 'render_height'], 6];
+      const raisedOffTheGround = ['coalesce', ['get', 'render_min_height'], 0];
+      // 0 = not up yet, 1 = all the way up
+      const risingUp = ['interpolate', ['linear'], ['zoom'], firstZoom, 0, risenZoom, 1];
+      // far-away buildings stay standing, or shrink away like Mapbox's do (see setFarBuildingsShrink)
+      const farShrinkRange = FAR_BUILDINGS ? 0 : MAPBOX_FAR_SHRINK_RANGE;
+      try {
+        this.gl.addSource(ZOOMED_OUT_BUILDINGS_LAYER, {
+          type: 'vector',
+          url: ZOOMED_OUT_BUILDINGS_MAP_DATA
+        });
+        this.gl.addLayer({
+          id: ZOOMED_OUT_BUILDINGS_LAYER,
+          type: 'fill-extrusion',
+          source: ZOOMED_OUT_BUILDINGS_LAYER,
+          'source-layer': 'building',
+          slot: 'middle',
+          minzoom: firstZoom,
+          maxzoom: MAPBOX_BUILDINGS_RISEN_ZOOM,
+          // a building drawn in separate parts also has a plain outline, marked hide_3d: leave that out
+          filter: ['!', ['has', 'hide_3d']],
+          paint: {
+            'fill-extrusion-color': ['config', 'colorBuildings', 'basemap'], // the same color as Mapbox's buildings
+            'fill-extrusion-height': height,
+            'fill-extrusion-base': raisedOffTheGround,
+            'fill-extrusion-opacity': risingUp,
+            'fill-extrusion-vertical-scale': risingUp,
+            'fill-extrusion-ambient-occlusion-intensity': 0.15,   // the same soft shading as Mapbox's
+            'fill-extrusion-cutoff-fade-range': farShrinkRange
+          }
+        });
+      } catch (error) {
+        console.warn('Could not add the buildings for zoomed out', error);
+      }
+    }
+
+    // light mode: the zoomed-out buildings come off the map (less to draw)
+    hideZoomedOutBuildings() {
+      if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
+        this.gl.setLayoutProperty(ZOOMED_OUT_BUILDINGS_LAYER, 'visibility', 'none');
       }
     }
 
@@ -907,6 +989,12 @@
       // Mapbox ignores changes made before its map look has loaded (the 'style.load' above catches up)
       const basemapLoaded = this.gl.getConfigProperty('basemap', 'lightPreset') !== null;
       if (!basemapLoaded) {
+        return;
+      }
+      // While the globe turns (as the app opens), the look stays as it is. Switching it on and
+      // off as Virginia turns past would make the map redo the pieces it's loading ahead for the
+      // flight down (see loadFlightDownAhead). It catches up when the flight's first move ends.
+      if (this.spin) {
         return;
       }
       const middle = this.gl.getCenter();
@@ -1030,6 +1118,7 @@
       if (USE_MAPBOX) {
         this.gl.setConfigProperty('basemap', 'show3dLandmarks', false);
         this.setFarBuildingsShrink(true);
+        this.hideZoomedOutBuildings();
       }
       // fewer pixels to draw (MapLibre can change this now; Mapbox picks it up next time the app opens)
       if (typeof this.gl.setPixelRatio === 'function') {
@@ -1501,13 +1590,61 @@
       return this.gl.getBearing();
     }
 
-    // slowly turns the camera around a place, like a drone circling it.
-    // It turns a tiny bit every frame. Touching the map, or the app moving the camera, stops it.
-    slowSpinAround(position, degreesPerSecond) {
+    /* ---------- the opening: a spinning globe, then the flight down to you ----------
+       The app opens on the whole planet, turning slowly, while it finds you (see app.js).
+       Then flyDownFromGlobe takes the camera down to your spot. */
+
+    // the zoom where the whole globe fits nicely in the open part of the screen.
+    // coveredBy: the pixels a window covers at the { left } or { bottom } (see showSpinningGlobe)
+    // latitude: how far north or south the middle of the screen is
+    globeZoomForScreen(coveredBy = {}, latitude = 0) {
+      const box = this.gl.getContainer();
+      const openWidth = box.clientWidth - (coveredBy.left || 0);
+      const openHeight = box.clientHeight - (coveredBy.bottom || 0);
+      const SMALLEST_OPEN_SIDE = 200; // pixels: the globe never gets smaller than this fits
+      const shorterSide = Math.max(SMALLEST_OPEN_SIDE, Math.min(openWidth, openHeight));
+      const globeWidth = shorterSide * GLOBE_SHARE_OF_SCREEN;
+      // Mapbox draws the globe bigger the farther the middle of the screen is from the equator
+      // (1 / cos(latitude) times: 25% bigger over Virginia), so it matches the flat map's size there
+      const FARTHEST_LATITUDE = 80; // the poles would divide by zero
+      const latitudeKeptIn = Math.max(-FARTHEST_LATITUDE, Math.min(FARTHEST_LATITUDE, latitude));
+      const latitudeInRadians = latitudeKeptIn * Math.PI / 180;
+      const biggerByLatitude = 1 / Math.cos(latitudeInRadians);
+      // at map-engine zoom z, the globe is 512 x 2^z / pi pixels across (at the equator)
+      const zoom = Math.log2(globeWidth * Math.PI / (512 * biggerByLatitude));
+      return Math.max(LOWEST_ZOOM, zoom);
+    }
+
+    // Shows the whole planet, turning slowly like the real one, until the flight down starts
+    // (or a touch stops it). There are no region edges while it shows.
+    // lookingAt: where to start ([lat, lng]). coveredBy: the pixels a window covers at the
+    // { left } or { bottom } of the screen, so the globe turns in the open part.
+    showSpinningGlobe(lookingAt, coveredBy = {}) {
+      this.stopSpin();
+      this.enterRegion(WHOLE_WORLD, false);
+      const padding = {
+        top: 0,
+        right: 0,
+        bottom: coveredBy.bottom || 0,
+        left: coveredBy.left || 0
+      };
+      const [lng, lat] = toLngLatArray(lookingAt);
+      this.gl.jumpTo({
+        center: [lng, lat],
+        zoom: this.globeZoomForScreen(coveredBy, lat),
+        pitch: 0,
+        bearing: 0,
+        padding
+      });
+      this.spinGlobe();
+    }
+
+    // the planet turns a little every frame (west to east, like the real one) until stopSpin().
+    // Touching the map, or the app moving the camera, stops it too.
+    spinGlobe() {
       this.stopSpin();
       const spin = { active: true };
       this.spin = spin;
-      const around = toLngLatArray(position);
       let lastFrameTime = performance.now();
 
       const turnALittle = now => {
@@ -1516,11 +1653,9 @@
         }
         const secondsSinceLastFrame = (now - lastFrameTime) / 1000;
         lastFrameTime = now;
-        this.gl.easeTo({
-          bearing: this.gl.getBearing() + degreesPerSecond * secondsSinceLastFrame,
-          around,
-          duration: 0
-        });
+        const center = this.gl.getCenter();
+        const turnedTo = center.lng - GLOBE_SPIN_DEGREES_PER_SECOND * secondsSinceLastFrame;
+        this.gl.jumpTo({ center: [turnedTo, center.lat] });
         requestAnimationFrame(turnALittle);
       };
       requestAnimationFrame(turnALittle);
@@ -1531,6 +1666,116 @@
       for (const eventName of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
         container.addEventListener(eventName, stopOnTouch, { once: true, capture: true });
       }
+    }
+
+    // The steps of the flight down from the globe to a spot ([lat, lng]), each with its share of
+    // the whole flight (the zooming steps go at about the same speed).
+    flightDownSteps(position) {
+      const [lng, lat] = toLngLatArray(position);
+      // the camera faces north, so it comes in from the south: spots a little short of yours
+      const METERS_PER_DEGREE_OF_LATITUDE = 111320;
+      const comingInFrom = [lng, lat - COMING_IN_METERS / METERS_PER_DEGREE_OF_LATITUDE];
+      const lastStretchFrom = [lng, lat - LAST_STRETCH_METERS / METERS_PER_DEGREE_OF_LATITUDE];
+      // the planet turns the short way round to the spot
+      const lngNow = this.gl.getCenter().lng;
+      const fullTurnsAway = Math.round((lngNow - lng) / 360);
+      const lngTheShortWay = lng + 360 * fullTurnsAway;
+      const cityZoom = setting('cityZoom', 16.4) - ZOOM_OFFSET;
+      const noPadding = { top: 0, right: 0, bottom: 0, left: 0 };
+
+      const linear = t => t;
+      const easeInAndOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const easeOut = t => 1 - Math.pow(1 - t, 3);
+      return [
+        // 1. the planet turns until your spot faces you
+        { center: [lngTheShortWay, lat], zoom: this.globeZoomForScreen({}, lat), pitch: 0, bearing: 0, padding: noPadding, share: 0.16, easing: easeInAndOut },
+        // 2. down over your state, looking straight down
+        { center: [lng, lat], zoom: STATE_VIEW_ZOOM, pitch: 0, share: 0.2, easing: linear },
+        // 3. tilting back over the land there, coming in over the city
+        { center: comingInFrom, zoom: CITY_COMING_IN_ZOOM, pitch: TILTED_PITCH - 10, share: 0.3, easing: linear },
+        // 4. down among the buildings
+        { center: lastStretchFrom, zoom: cityZoom, pitch: TILTED_PITCH, share: 0.14, easing: linear },
+        // 5. traveling over the buildings to your spot
+        { center: [lng, lat], zoom: cityZoom, pitch: TILTED_PITCH, share: 0.2, easing: easeOut }
+      ];
+    }
+
+    // Starts loading the map pieces the flight down to a spot will need (the state, the city
+    // and the buildings around the spot) while the globe is still turning, so they're ready
+    // when the camera gets there. The camera doesn't move.
+    loadFlightDownAhead(position) {
+      for (const step of this.flightDownSteps(position)) {
+        const camera = { center: step.center, zoom: step.zoom, pitch: step.pitch, preloadOnly: true };
+        this.gl.jumpTo(camera);
+      }
+    }
+
+    // The flight down from the globe to a spot ([lat, lng]): the planet turns until the spot faces
+    // you, the camera comes down over the state, tilts back over the land, comes in over the city
+    // with the buildings standing, and travels the last stretch to the spot.
+    // Returns a promise that settles when it lands (or when a touch on the map cuts it short).
+    async flyDownFromGlobe(position) {
+      this.stopSpin();
+      const steps = this.flightDownSteps(position);
+
+      // a touch on the map during the flight stops it right there
+      const flight = { cutShort: false };
+      const cutShort = () => {
+        flight.cutShort = true;
+      };
+      const container = this.gl.getContainer();
+      const touches = ['pointerdown', 'touchstart', 'wheel'];
+      for (const eventName of touches) {
+        container.addEventListener(eventName, cutShort, { capture: true, once: true });
+      }
+
+      for (const step of steps) {
+        if (flight.cutShort) {
+          break;
+        }
+        await this.glideCamera(step, step.share * OPENING_SECONDS * 1000);
+      }
+
+      for (const eventName of touches) {
+        container.removeEventListener(eventName, cutShort, { capture: true });
+      }
+      // from now on the map keeps to the region it landed in (Virginia, say)
+      const center = this.gl.getCenter();
+      this.enterRegion(regionForSpot([center.lng, center.lat]), false);
+      return !flight.cutShort;
+    }
+
+    // one smooth camera move. The promise settles when it ends (or is stopped by a touch).
+    glideCamera(step, durationMs) {
+      return new Promise(resolve => {
+        let ended = false;
+        const end = () => {
+          if (!ended) {
+            ended = true;
+            resolve();
+          }
+        };
+        this.gl.once('moveend', end);
+        // a safety net, in case the map never says it stopped
+        const SAFETY_MS = 1000;
+        setTimeout(end, durationMs + SAFETY_MS);
+        const camera = {
+          center: step.center,
+          zoom: step.zoom,
+          pitch: step.pitch,
+          duration: durationMs,
+          easing: step.easing,
+          essential: true
+        };
+        // only some steps turn the camera or change the room around the map
+        if (step.bearing !== undefined) {
+          camera.bearing = step.bearing;
+        }
+        if (step.padding !== undefined) {
+          camera.padding = step.padding;
+        }
+        this.gl.easeTo(camera);
+      });
     }
 
     stopSpin() {

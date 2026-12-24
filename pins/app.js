@@ -1471,6 +1471,7 @@
     SPOTS_UPTO[60] = SPOTS_UPTO(60);
 
     function spreadPins() {
+      updateFriendStacks(); // friends in a bubble don't take up room
       fadeFarPins(); // first decide who's far away (they don't take up room)
       pinShift.clear();
       const ps = pinGeo.ps,
@@ -1480,8 +1481,9 @@
         if ((placeMode && id !== placeMode) || (placeHold && id !== placeHold)) continue; // off the map for now
         const el = m.getElement() && m.getElement().querySelector('.cpin');
         if (!el) continue;
-        // dots are tiny, and far-away pins gather together: neither needs room
-        if (dotNow(id) || el.classList.contains('far-away')) {
+        // dots are tiny, far-away pins gather together, and friends in a bubble are hidden: none need room
+        const inStack = m.getElement().dataset.inStack === 'yes';
+        if (dotNow(id) || el.classList.contains('far-away') || inStack) {
           el.style.translate = '';
           el.classList.remove('crowded');
           setFoldedCount(el, null, 0);
@@ -1674,6 +1676,203 @@
         if (pinElement.classList.contains('far-away') !== isFar) {
           pinElement.classList.toggle('far-away', isFar);
         }
+      }
+    }
+
+    /* ---------- friends stack together until you're close ----------
+       Zoomed out farther than friendStacksUntilZoom (map-settings.js: where the buildings show),
+       friends near each other share one bubble: their faces side by side, and how many friends
+       are in it. Zoom in that close and everyone gets their own pin again.
+       Tap a bubble to zoom in on those friends.
+       Who's in which bubble is worked out as if the map were flat, so it only changes when the
+       zoom does (not while you drag, turn or tilt), and never while the map is moving. */
+    const STACK_SETTINGS = window.PINS_SETTINGS || {};
+    const STACK_UNTIL_ZOOM = STACK_SETTINGS.friendStacksUntilZoom || 16;
+    const STACK_LANDING_ZOOM = STACK_SETTINGS.cityZoom || 16.4;   // a tap lands here when everyone fits
+    const STACK_LANDING_TILT = STACK_SETTINGS.cityTilt || 60;
+    const STACK_ROOM_PIXELS = 110;   // friends closer together than this share a bubble
+    const STACK_MOST_FACES = 3;      // faces shown in a bubble (the number counts everyone in it)
+    const STACK_FLIGHT_SECONDS = 1.2;
+    const stackLayer = L.layerGroup().addTo(map);
+    let stacksDrawnFor = null;       // which bubbles are on the map now ('' = none), so they're only redrawn when that changes
+    let friendsInStacks = new Set(); // friends whose own pin is hidden, because they're in a bubble
+
+    // where a spot would be, in pixels, on a flat map (not tilted or turned) at this zoom
+    function flatPixels(latLng, zoom) {
+      const SQUARE_PIXELS = 256;   // the app's zoom numbers count 256-pixel map squares
+      const worldPixels = SQUARE_PIXELS * Math.pow(2, zoom);
+      const latInRadians = latLng.lat * Math.PI / 180;
+      const x = (latLng.lng + 180) / 360 * worldPixels;
+      const mercatorY = Math.log(Math.tan(latInRadians) + 1 / Math.cos(latInRadians));
+      const y = (1 - mercatorY / Math.PI) / 2 * worldPixels;
+      return { x, y };
+    }
+
+    // true when friends should be in bubbles right now
+    function friendsStackNow() {
+      const showingSomeonesPlaces = Boolean(placeMode || placeHold);
+      return map.getZoom() < STACK_UNTIL_ZOOM && !showingSomeonesPlaces;
+    }
+
+    function compareIds(a, b) {
+      if (a.id < b.id) {
+        return -1;
+      }
+      if (a.id > b.id) {
+        return 1;
+      }
+      return 0;
+    }
+
+    // friends near each other, in groups: [{ members: [{ id, latLng, flat }], middle: [lat, lng] }]
+    function groupFriends() {
+      const zoom = map.getZoom();
+      const friends = [];
+      for (const [id, marker] of markers) {
+        const profileIsOpen = Boolean(pop && pop.id === id); // whoever's card is open keeps their own pin
+        if (id === 'me' || profileIsOpen) {
+          continue;
+        }
+        const latLng = marker.getLatLng();
+        friends.push({ id, latLng, flat: flatPixels(latLng, zoom) });
+      }
+      // the same order every time, so the same friends end up together
+      friends.sort(compareIds);
+      const groups = [];
+      for (const friend of friends) {
+        const nearbyGroup = groups.find(group => {
+          const distance = Math.hypot(group.firstSpot.x - friend.flat.x, group.firstSpot.y - friend.flat.y);
+          return distance <= STACK_ROOM_PIXELS;
+        });
+        if (nearbyGroup) {
+          nearbyGroup.members.push(friend);
+        } else {
+          groups.push({ firstSpot: friend.flat, members: [friend] });
+        }
+      }
+      // each bubble sits in the middle of its friends
+      for (const group of groups) {
+        let latTotal = 0;
+        let lngTotal = 0;
+        for (const member of group.members) {
+          latTotal += member.latLng.lat;
+          lngTotal += member.latLng.lng;
+        }
+        group.middle = [latTotal / group.members.length, lngTotal / group.members.length];
+      }
+      return groups;
+    }
+
+    // a bubble's insides: up to three faces, then how many friends are in it (when it's 2 or more)
+    function stackHtml(group) {
+      const count = group.members.length;
+      let faces = '';
+      for (const member of group.members.slice(0, STACK_MOST_FACES)) {
+        const user = U(member.id);
+        const photo = picOf(user);
+        const face = photo ? `<img src="${esc(photo)}" alt="">` : SIL;
+        faces += `<span class="fs-face" style="--c:${esc(user.color)}">${face}</span>`;
+      }
+      const countHtml = count >= 2 ? `<span class="fs-count">${count}</span>` : '';
+      const label = count === 1 ? `${first(group.members[0].id)}. Tap to zoom in` : `${count} friends here. Tap to zoom in`;
+      return `<div class="friend-stack" role="button" aria-label="${esc(label)}">${faces}${countHtml}</div>`;
+    }
+
+    // Tap a bubble: zoom in on its friends. If they all fit on screen close up, the map goes right in
+    // to where the buildings show (and everyone gets their own pin). If they're spread out, it zooms
+    // in just far enough to fit them, and the bubble splits into smaller ones.
+    function zoomIntoStack(group) {
+      const zoomNow = map.getZoom();
+      let widest = 0;
+      for (const member of group.members) {
+        for (const other of group.members) {
+          const across = Math.max(Math.abs(member.flat.x - other.flat.x), Math.abs(member.flat.y - other.flat.y));
+          widest = Math.max(widest, across);
+        }
+      }
+      const screenSize = map.getSize();
+      const roomToFitThem = Math.min(screenSize.x, screenSize.y) * 0.5;
+      let zoomTo = STACK_LANDING_ZOOM;
+      if (widest > 0) {
+        const zoomThatFitsThem = zoomNow + Math.log2(roomToFitThem / widest);
+        zoomTo = Math.min(STACK_LANDING_ZOOM, zoomThatFitsThem);
+      }
+      zoomTo = Math.max(zoomTo, zoomNow + 1); // always at least a step closer
+      const options = { duration: STACK_FLIGHT_SECONDS };
+      const landsWhereBuildingsShow = zoomTo >= STACK_UNTIL_ZOOM;
+      if (landsWhereBuildingsShow) {
+        options.pitch = STACK_LANDING_TILT; // tilted back, so the buildings stand up
+      }
+      map.flyTo(group.middle, zoomTo, options);
+    }
+
+    // hides the pins of friends who are in a bubble, and shows everyone else's.
+    // (A mark on the pin's outer box: it stays even when the pin's picture is redrawn.)
+    function hideFriendPinsInStacks() {
+      for (const [id, marker] of markers) {
+        const box = marker.getElement();
+        if (!box) {
+          continue;
+        }
+        const inStack = friendsInStacks.has(id);
+        if (inStack && box.dataset.inStack !== 'yes') {
+          box.dataset.inStack = 'yes';
+        }
+        if (!inStack && box.dataset.inStack) {
+          delete box.dataset.inStack;
+        }
+      }
+    }
+
+    function updateFriendStacks() {
+      // never regroup while the map is moving: that waits until it stops (the zoom bar, a pinch
+      // or a flight all end with "zoomend"). Pins drawn again meanwhile keep their last state.
+      const mapIsMoving = Boolean(map.gl && map.gl.isMoving());
+      const drawnBefore = stacksDrawnFor !== null;
+      if (mapIsMoving && drawnBefore) {
+        hideFriendPinsInStacks();
+        return;
+      }
+      if (!friendsStackNow()) {
+        friendsInStacks = new Set();
+        hideFriendPinsInStacks();
+        if (stacksDrawnFor !== '') {
+          stackLayer.clearLayers();
+          stacksDrawnFor = '';
+        }
+        return;
+      }
+      const groups = groupFriends();
+      friendsInStacks = new Set();
+      for (const group of groups) {
+        for (const member of group.members) {
+          friendsInStacks.add(member.id);
+        }
+      }
+      hideFriendPinsInStacks();
+      // only redraw the bubbles when who's in them, or where they are, has changed
+      const drawingKey = groups.map(group => {
+        const ids = group.members.map(member => member.id).join('+');
+        const spot = group.middle.map(number => number.toFixed(5)).join(',');
+        return ids + '@' + spot;
+      }).join('|');
+      if (drawingKey === stacksDrawnFor) {
+        return;
+      }
+      stacksDrawnFor = drawingKey;
+      stackLayer.clearLayers();
+      for (const group of groups) {
+        const bubble = L.marker(group.middle, {
+          icon: L.divIcon({
+            className: 'pinwrap',
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+            html: stackHtml(group)
+          }),
+          zIndexOffset: 400 // under your own pin, over everything else
+        });
+        bubble.on('click', () => zoomIntoStack(group));
+        bubble.addTo(stackLayer);
       }
     }
 
@@ -2178,8 +2377,14 @@
       } else setTimeout(land, 380);
     }
 
+    // hotspots: red circles where lots of people pinned in this week (hotspots in map-settings.js)
+    const SHOW_HOTSPOTS = (window.PINS_SETTINGS || {}).hotspots === true;
+
     function drawHeat() {
       heatLayer.clearLayers();
+      if (!SHOW_HOTSPOTS) {
+        return; // turned off for now
+      }
       for (const c of places()) {
         const w = c.week.size;
         if (w < 2) continue;
@@ -7434,78 +7639,6 @@
   // a slow sightseeing trip at city height: glide across the city you're looking at, visit a couple of
   // other famous cities on the way, then glide in to your spot. Far-apart places are joined with a quick
   // fade instead of zooming the whole map out.
-  function tourTo(p, done) {
-    const Z = 13,
-      wait = ms => new Promise(r => setTimeout(r, ms));
-    const moved = fn => new Promise(r => {
-      map.once('moveend', r);
-      fn();
-    });
-    const glide = (to, s) => moved(() => map.panTo(to, {
-      animate: true,
-      duration: s,
-      easeLinearity: 0.35
-    }));
-    const mapEl = map.getContainer();
-    const jump = async to => {
-      await mapEl.animate([{
-        opacity: 1
-      }, {
-        opacity: 0
-      }], {
-        duration: 300,
-        fill: 'forwards'
-      }).finished;
-      map.setView(to, Z, {
-        animate: false
-      });
-      await wait(250); // let the new place start loading while it's dark
-      await mapEl.animate([{
-        opacity: 0
-      }, {
-        opacity: 1
-      }], {
-        duration: 450,
-        fill: 'forwards'
-      }).finished;
-      mapEl.getAnimations().forEach(a => a.cancel());
-    };
-    const ends = c => { // the two landmarks farthest apart, so the glide passes over the most pins
-      let best = [c.spots[0], c.spots[1]],
-        bd = -1;
-      for (const a of c.spots)
-        for (const b of c.spots) {
-          const d = map.distance([a[1], a[2]], [b[1], b[2]]);
-          if (d > bd) {
-            bd = d;
-            best = [a, b];
-          }
-        }
-      return best.map(s => [s[1], s[2]]);
-    };
-    const here = map.getCenter(),
-      dist = c => map.distance(here, [c.view[0], c.view[1]]);
-    const start = SHOWCASE.reduce((a, b) => dist(a) < dist(b) ? a : b);
-    const stops = SHOWCASE.filter(c => c !== start).sort(() => Math.random() - 0.5).slice(0, 2);
-    (async () => {
-      if (map.getZoom() > Z) await moved(() => map.setZoom(Z)); // ease out just a little
-      if (dist(start) < 50000) await glide(ends(start)[1], 3.5);
-      for (const c of stops) {
-        const [a, b] = ends(c);
-        await jump(a);
-        await wait(300);
-        await glide(b, 3.5);
-      }
-      // last stretch: arrive a few kilometres out, glide in, then settle onto the spot
-      await jump([p[0] + 0.03, p[1] - 0.06]);
-      await wait(300);
-      await glide(p, 3);
-      await moved(() => map.flyTo(p, 15, {
-        duration: 1.6
-      }));
-      done();
-    })();
-  }
   // touch the dock and it grows; glide your finger up and down to highlight each button and see its name,
   // then let go to open the one you're on
   (() => {
@@ -7960,31 +8093,31 @@
       delay: 200 + items.length * 110
     });
   }
-  // a new account: find where you are, fly there, and drop your pin out of the sign-up window
+  // A new account: "Finding you" while the globe keeps turning, then the flight down to where
+  // you are (see "opening the app"), and your pin drops onto your spot.
   function landNewAccount(form) {
     const btn = form.querySelector('.btn.big');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Finding you…';
+      btn.innerHTML = 'Finding you' + FINDING_DOTS;
     }
     save();
+    const findingSince = performance.now();
     let landed = false;
     const land = (p, note) => {
       if (landed) return;
       landed = true;
       S.me.home = p;
       save();
-      const drop = () => dropPinFromSheet(p, () => {
-        refresh();
-        expandDock(true);
-        toast(note || 'Your pin is down. Tap the pin button to post your first spot.');
-      });
-      if (calm() || map.distance(map.getCenter(), p) < 30) {
-        map.setView(p, Math.max(map.getZoom(), 15), {
-          animate: false
+      whenReadyToFlyDown(p, findingSince, () => {
+        hideSheet(); // out of the way, so the whole flight shows
+        refresh();   // your pin waits on your spot
+        flyDownTo(p, () => {
+          dropPinEmoji(p);
+          expandDock(true);
+          toast(note || 'Your pin is down. Tap the pin button to post your first spot.');
         });
-        drop();
-      } else tourTo(p, drop);
+      });
     };
     // no location: land at the app's home spot, not in whichever city the sign-up screen showed
     const fallback = why => land(CENTER.slice(), `${why} Your pin is at Virginia Beach for now.`);
@@ -10665,51 +10798,179 @@
     return { count: goingIds.length, faces: faces };
   };
 
+  /* ---------- opening the app: the spinning globe, then the flight down to you ----------
+     The app opens on the whole planet, turning slowly, while it finds where you are and loads.
+     Signing up, the sign-up window sits over the turning globe; press the button and it says
+     "Finding you" (with dots that keep going) while the globe keeps turning.
+     Once you're found and things have loaded, the planet turns to you, the camera comes down
+     over your state, tilts back over the land there, and travels in over the buildings to your
+     spot (see flyDownFromGlobe in map3d.js). */
+  const GLOBE_TURNS_AT_LEAST_MS = 2500;  // "Finding you" shows at least this long, so you see the globe turn
+  const LOADING_AHEAD_AT_LEAST_MS = 2000; // the map pieces for the flight get at least this long to load
+  const LONGEST_WAIT_TO_LOAD_MS = 6000;  // once you're found, the flight never waits longer than this
+  const OPENING_LOCATION_WAIT_MS = 10000; // give up on finding you after this long
+  const SAME_SPOT_AS_PIN_METERS = 150;   // you're this close to your pin: the flight lands on your pin
+  const FINDING_DOTS = '<span class="finding-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>';
+
+  // "Finding you" over the globe while the app opens (signed in), with its moving dots
+  function showFindingYou(show) {
+    let note = document.getElementById('findingYou');
+    if (!show) {
+      if (note) {
+        note.remove();
+      }
+      return;
+    }
+    if (!note) {
+      note = document.createElement('div');
+      note.id = 'findingYou';
+      note.className = 'finding-you';
+      note.setAttribute('role', 'status');
+      note.innerHTML = 'Finding you' + FINDING_DOTS;
+      document.body.appendChild(note);
+    }
+  }
+
+  // how much of the screen the sign-up window covers, so the globe turns in the open part
+  function screenCoveredBySignUpWindow() {
+    const sheetBox = $('#sheet').getBoundingClientRect();
+    const isWideScreen = innerWidth >= 800;
+    if (isWideScreen) {
+      return { left: Math.round(sheetBox.right) };
+    }
+    return { bottom: Math.max(0, Math.round(innerHeight - sheetBox.top)) };
+  }
+
+  // Asks the phone where you are. Calls back once with [lat, lng], or with null if location is
+  // off, not allowed, or takes too long.
+  function findMeForTheOpening(callback) {
+    let answered = false;
+    const answer = here => {
+      if (answered) {
+        return;
+      }
+      answered = true;
+      callback(here);
+    };
+    if (!navigator.geolocation) {
+      answer(null);
+      return;
+    }
+    const ask = () => navigator.geolocation.getCurrentPosition(
+      found => answer([found.coords.latitude, found.coords.longitude]),
+      () => answer(null),
+      { enableHighAccuracy: true, timeout: OPENING_LOCATION_WAIT_MS, maximumAge: 30000 }
+    );
+    // don't ask again if location was turned off for this site
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' })
+        .then(status => {
+          if (status.state === 'denied') {
+            answer(null);
+          } else {
+            ask();
+          }
+        })
+        .catch(ask);
+    } else {
+      ask();
+    }
+    // a safety net: some browsers never answer at all
+    const SAFETY_MS = 2000;
+    setTimeout(() => answer(null), OPENING_LOCATION_WAIT_MS + SAFETY_MS);
+  }
+
+  // Waits until it's time to fly down to a spot: the globe has turned for a moment since
+  // "Finding you" showed (findingSince), the map pieces for the flight have had time to load,
+  // the map is up, and the events have loaded (but never waits too long for those).
+  function whenReadyToFlyDown(destination, findingSince, callback) {
+    map.loadFlightDownAhead(destination);
+    const loadingSince = performance.now();
+    const CHECK_EVERY_MS = 200;
+    const check = () => {
+      const now = performance.now();
+      const globeTurnedLongEnough = now - findingSince >= GLOBE_TURNS_AT_LEAST_MS;
+      const loadedAheadLongEnough = now - loadingSince >= LOADING_AHEAD_AT_LEAST_MS;
+      const mapIsUp = Boolean(window.mapRevealedAt);
+      const eventsLoaded = Boolean(window.PinsExplore && window.PinsExplore.places().length > 0);
+      const waitedLongEnough = now - loadingSince >= LONGEST_WAIT_TO_LOAD_MS;
+      const everythingLoaded = mapIsUp && eventsLoaded;
+      if (globeTurnedLongEnough && loadedAheadLongEnough && (everythingLoaded || waitedLongEnough)) {
+        callback();
+        return;
+      }
+      setTimeout(check, CHECK_EVERY_MS);
+    };
+    check();
+  }
+
+  // the flight down from the globe to a spot, then landed().
+  // People who turned off motion skip the flight: the map just goes there.
+  function flyDownTo(destination, landed) {
+    if (calm()) {
+      map.setView(destination, LOOK_OUT_ZOOM, {
+        animate: false
+      });
+      map.moveCamera({
+        pitch: LOOK_OUT_TILT
+      });
+      landed();
+      return;
+    }
+    map.flyDownFromGlobe(destination).then(() => landed());
+  }
+
+  // true when a spot ([lat, lng]) is on the screen
+  function spotIsOnScreen(position) {
+    const point = map.latLngToContainerPoint(position);
+    const screenSize = map.getSize();
+    const insideLeftAndRight = point.x >= 0 && point.x <= screenSize.x;
+    const insideTopAndBottom = point.y >= 0 && point.y <= screenSize.y;
+    return insideLeftAndRight && insideTopAndBottom;
+  }
+
+  // Opening the app, signed in: the globe turns while the app finds you, then flies down to
+  // where you are (or to your pin, if you're near it or location is off). Your 📍 drops onto
+  // your pin when you land near it.
+  function openOnGlobeAndFlyHome() {
+    const myPin = posOf('me');
+    map.showSpinningGlobe(myPin || CENTER);
+    showFindingYou(true);
+    const findingSince = performance.now();
+    findMeForTheOpening(here => {
+      if (here) {
+        setYou(here);
+        drawPins();
+      }
+      const nearMyPin = here && myPin && metersBetween(here, myPin) < SAME_SPOT_AS_PIN_METERS;
+      let destination = here || myPin || CENTER;
+      if (nearMyPin) {
+        destination = myPin;
+      }
+      whenReadyToFlyDown(destination, findingSince, () => {
+        showFindingYou(false);
+        flyDownTo(destination, () => {
+          const pinNow = posOf('me');
+          if (pinNow && spotIsOnScreen(pinNow)) {
+            dropPinEmoji(pinNow);
+          }
+          // your @name shows under your pin once the 📍 has landed
+          const NAME_AFTER_DROP_MS = 900;
+          setTimeout(updateMyName, NAME_AFTER_DROP_MS);
+        });
+      });
+    });
+  }
+
   /* ---------- start ---------- */
   pinScale(); refresh();
   if (!S.me) {
-    // signing up: open close-up on a famous skyline, tilted so the 3D buildings stand tall,
-    // then slowly circle it like a drone. A different one each time.
-    const SKYLINES = [
-      // name, latitude, longitude, which way the camera faces (degrees, 0 = north)
-      { name: 'Times Square', lat: 40.7580, lng: -73.9855, facing: 20 },
-      { name: 'Eiffel Tower', lat: 48.8584, lng: 2.2945, facing: 135 },
-      { name: 'Burj Khalifa, Dubai', lat: 25.1972, lng: 55.2744, facing: 330 },
-      { name: 'Shinjuku, Tokyo', lat: 35.6896, lng: 139.6950, facing: 30 },
-      { name: 'Lower Manhattan', lat: 40.7127, lng: -74.0134, facing: 40 },
-      { name: 'Big Ben, London', lat: 51.5007, lng: -0.1246, facing: 250 },
-      { name: 'Central, Hong Kong', lat: 22.2800, lng: 114.1588, facing: 160 }
-    ];
-    const SKYLINE_ZOOM = 16.4;       // close enough to see the buildings, far enough to see the skyline
-    const SKYLINE_TILT = 62;         // degrees; tilted to look across the city
-    const SPIN_DEGREES_PER_SECOND = 2.5;
-
-    const skyline = SKYLINES[Math.floor(Math.random() * SKYLINES.length)];
-    const landmark = [skyline.lat, skyline.lng];
-    map.setView(landmark, SKYLINE_ZOOM, {
-      animate: false
-    });
-    map.moveCamera({
-      bearing: skyline.facing,
-      pitch: SKYLINE_TILT
-    });
-    // nudge the view so the landmark isn't hidden behind the sign-up window
-    const isWideScreen = innerWidth >= 800;
-    if (isWideScreen) {
-      map.panBy([-220, 0], {
-        animate: false
-      });
-    } else {
-      map.panBy([0, Math.round(innerHeight * 0.25)], {
-        animate: false
-      });
-    }
+    // signing up: the sign-up window sits over the slowly turning globe
     openSheet('onboard');
-    // start circling once the map has finished loading (see the loading cover below)
-    map.once('pins-map-ready', () => map.slowSpinAround(landmark, SPIN_DEGREES_PER_SECOND));
+    map.showSpinningGlobe(CENTER, screenCoveredBySignUpWindow());
   } else {
     if (S.me.live) startWatch();
-    flyHomeAndDropPin();
+    openOnGlobeAndFlyHome();
   }
 
   /* ---------- a little tick when you press and hold ----------
@@ -10800,69 +11061,6 @@
       );
     });
   })();
-
-  /* Signed in: open right where your pin is, close up and tilted. When the map is ready,
-     a 📍 falls from the sky onto your spot, and your pin drops in under it. */
-  function flyHomeAndDropPin() {
-    const MY_PIN_ZOOM = LOOK_OUT_ZOOM;
-    const MY_PIN_TILT = LOOK_OUT_TILT;
-    const myPosition = posOf('me');
-    if (!myPosition) {
-      showWhereIAmNow(); // no pin yet: still show where you are
-      return;
-    }
-    map.setView(myPosition, MY_PIN_ZOOM, {
-      animate: false
-    });
-    map.moveCamera({
-      pitch: MY_PIN_TILT
-    });
-    map.once('pins-map-ready', () => {
-      dropPinEmoji(myPosition);
-      // the map didn't move to get here, so show your @name under your pin now
-      const NAME_AFTER_DROP_MS = 900;
-      setTimeout(updateMyName, NAME_AFTER_DROP_MS);
-    });
-    showWhereIAmNow();
-  }
-
-  /* Opening the app: find where you are right now. Your "you are here" dot shows up there, and
-     if you're away from your last pin, the map glides over to you (unless you've already moved it). */
-  function showWhereIAmNow() {
-    if (!navigator.geolocation) return;
-    const FAR_FROM_PIN_METERS = 150;
-    const LOCATION_WAIT_MS = 10000;
-    const CLOSE_UP_ZOOM = 16.5;
-    let movedByHand = false;
-    const noticeHandMove = () => {
-      movedByHand = true;
-    };
-    map.once('dragstart', noticeHandMove);
-    const findMe = () => navigator.geolocation.getCurrentPosition(
-      found => {
-        const here = [found.coords.latitude, found.coords.longitude];
-        setYou(here);
-        drawPins();
-        const myPin = posOf('me');
-        const farFromPin = !myPin || metersBetween(myPin, here) > FAR_FROM_PIN_METERS;
-        if (farFromPin && !movedByHand) {
-          map.flyTo(here, LOOK_OUT_ZOOM, { duration: 1.4, pitch: LOOK_OUT_TILT });
-        }
-      },
-      () => {}, // no location (not allowed or not found): the map stays on your pin
-      { enableHighAccuracy: true, timeout: LOCATION_WAIT_MS, maximumAge: 30000 }
-    );
-    // don't ask again if location was turned off for this site
-    if (navigator.permissions && navigator.permissions.query) {
-      navigator.permissions.query({ name: 'geolocation' })
-        .then(status => {
-          if (status.state !== 'denied') findMe();
-        })
-        .catch(findMe);
-    } else {
-      findMe();
-    }
-  }
 
   function dropPinEmoji(position) {
     const FALL_HEIGHT = 260;         // pixels above your spot that the 📍 falls from
@@ -12204,6 +12402,8 @@
     } else {
       // 'idle' means the map has finished loading and drawing what's on screen
       engine.once('idle', showButtons);
+      // the turning globe at the opening never sits still, so the map being up counts too
+      map.once('pins-map-ready', showButtons);
     }
     setTimeout(showButtons, LONGEST_WAIT_MS);
   })();

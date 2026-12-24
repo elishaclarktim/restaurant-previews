@@ -24,6 +24,10 @@ window.PINS_SETTINGS = {
   // like the city sinking as you zoom out. true = they stay standing. false = lighter.
   // (Slower phones switch to light mode by themselves, and that turns this off.)
   farBuildings: true,
+  // Buildings from zoom 14 in, not just 16: between 14 and 16.3 they come from OpenFreeMap's
+  // free map data (OpenStreetMap), in the same color. Farther out than 14 no map has buildings.
+  // (Light mode, for slower phones, skips these.)
+  zoomedOutBuildings: true,
   landmarks: true,          // famous buildings as detailed 3D models: the heaviest part of the map
   facades: false,           // windows drawn on every building: slow
 
@@ -63,7 +67,10 @@ window.PINS_SETTINGS = {
   /* ---------- pins ---------- */
   pinsLoadMargin: 200,      // pixels past the screen's edges where pins stay loaded; farther ones come off the map until you get close
   clusterPins: true,        // crowded pins fold into the nearest pin as a count, like "+3". Tap the count to zoom in.
+  friendStacksUntilZoom: 16, // zoomed out farther than this, friends near each other share one bubble (faces and
+                             // how many). From here in (where the buildings show) everyone has their own pin.
   businessDotsFromZoom: 15, // shops and restaurants show from this zoom in
+  hotspots: false,          // red circles where lots of people pinned in this week. Off for now.
 
   /* ---------- where the map can go ---------- */
   // The map stays inside the region you're in: dragging or flinging it stops at the edges,

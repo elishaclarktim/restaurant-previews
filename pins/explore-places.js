@@ -5,8 +5,9 @@
    update by themselves). Each place gets one window, showing what's next there.
 
    Three sizes, one after another:
-     1. small window (far away): what's on, and the place's stars
-     2. preview (get close, or tap the small window): when, where, the address, Directions
+     1. small window: what's on, and the place's stars
+     2. preview (tap the small window; a tap on the map closes it again): when, where, the
+        address, Directions
      3. big window (tap the preview): the event at the top, everything else coming up at that
         place, then all about the place: description, regular hours, phone, website.
         Close it and it shrinks back down into its small window on the map.
@@ -15,8 +16,9 @@
      - they get smaller the farther away they are
      - tilt the map flat and you can see windows standing over other parts of town
      - the closest windows win: if two would cover each other, the farther one waits
-     - each one rises up out of the ground at its spot, with a little shake
      - only a few show at a time, so the map never fills up
+     - they hold still: no animations, and windows already showing keep their place. While the
+       map is moving no new ones show up; they wait until it stops, so nothing pops in and out
 
    Event markers (the new look: newLook in map-settings.js, Virginia for now): inside its regions,
    the small window is a marker instead: a shiny ball in the color of its kind of event (music,
@@ -34,7 +36,6 @@
   const WINDOW_WIDTH_IN_METERS = 700;  // how wide a window is "in the world", which sets how it shrinks with distance
   const FULL_WIDTH_PIXELS = 236;       // how wide a window is drawn when it's close (matches style.css)
   const SMALLEST_SIZE = 0.5;           // far windows never shrink below half size, so they stay readable
-  const SHORT_BELOW = 0.72;            // smaller than this, a window shows only its name and stars
   const OPENED_BY_TAP_SMALLEST = 0.85; // a far window you tap open is at least this big
   const MAP_SETTINGS = window.PINS_SETTINGS || {};
   const MOST_WINDOWS = MAP_SETTINGS.eventWindows || 4; // never more than this many on screen at once (eventWindows in map-settings.js)
@@ -45,7 +46,7 @@
   const MAP_FIELD_OF_VIEW = 0.6435;    // radians: how wide the map's camera sees, top to bottom (Mapbox's default)
   const MOST_LISTED_HERE = 30;         // the big window lists up to this many other events at the place
   const EDGE_ROOM = 8;                 // pixels kept clear between a window and the edge of the screen
-  const TOP_TEXT_ROOM = 88;            // pixels kept clear at the top for the line of text and the location switcher (see map-overlays.js)
+  const TOP_TEXT_ROOM = 56;            // pixels kept clear at the top for the location switcher (see map-overlays.js)
   const PHONE_WIDTH = 600;             // narrower screens than this are phones
 
   // event markers, in the new look's regions (newLook in map-settings.js)
@@ -305,8 +306,7 @@
       drawnFor: '',     // what the window shows right now, so it's only redrawn when that changes
       sizes: {},        // measured width and height, once for "full" and once for "short"
       showing: false,
-      choice: null,     // 'full' or 'short' after a tap; null = open or small by distance
-      byDistance: null, // what the distance alone says it should be ('full' or 'short')
+      choice: null,     // 'full' once tapped open ('short' after its big window closes); null = small
       lastSpot: null,   // where it was last drawn: its bottom middle on screen, and its size
     };
 
@@ -393,27 +393,21 @@
     return item.sizes[mode];
   }
 
-  // open up into the preview, or shrink down into the small window, with a little bounce
+  // open up into the preview, or go back to the small window (at once, no animation)
   function switchMode(item, mode) {
     const card = item.card;
     const isSmallNow = card.classList.contains('short');
     const wantsSmall = mode === 'short';
-    if (isSmallNow === wantsSmall) {
-      return;
+    if (isSmallNow !== wantsSmall) {
+      card.classList.toggle('short', wantsSmall);
     }
-    card.classList.toggle('short', wantsSmall);
-    if (!item.showing) {
-      return; // hidden: no need to animate
-    }
-    card.classList.remove('opening', 'closing');
-    void card.offsetWidth; // restart the animation
-    card.classList.add(wantsSmall ? 'closing' : 'opening');
   }
 
+  // takes a window off the map. One you tapped open is small again the next time it shows.
   function hide(item) {
+    item.choice = null;
     if (item.showing) {
-      // forget the last open/shrink animation, so next time it rises out of the ground again
-      item.card.classList.remove('on', 'opening', 'closing', 'popping');
+      item.card.classList.remove('on');
       item.string.classList.remove('on');
       item.showing = false;
     }
@@ -442,7 +436,7 @@
   });
 
   // the part of the screen windows must stay inside: clear of the edges, the side bar,
-  // the line of text at the top, and a phone's notch and home bar
+  // the location switcher at the top, and a phone's notch and home bar
   function roomOnScreen(screenWidth, screenHeight) {
     if (!safeAreas) {
       readSafeAreas();
@@ -532,12 +526,32 @@
       }
     }
 
-    // closest first: near windows get their room, far ones fit in around them
+    // how near each one is (0 = nearest): nearer windows sit in front of farther ones
     candidates.sort((a, b) => a.distance - b.distance);
+    candidates.forEach((spot, index) => {
+      spot.nearness = index;
+    });
+
+    // Who gets room first: a window you tapped open, then the windows already showing (so they
+    // don't flicker off and on as the map moves), then the rest. Closest first within each.
+    const SHOWS_FIRST = { tappedOpen: 0, alreadyShowing: 1, notShowingYet: 2 };
+    function turnFor(spot) {
+      if (spot.item.choice === 'full') {
+        return SHOWS_FIRST.tappedOpen;
+      }
+      if (spot.item.showing) {
+        return SHOWS_FIRST.alreadyShowing;
+      }
+      return SHOWS_FIRST.notShowingYet;
+    }
+    candidates.sort((a, b) => turnFor(a) - turnFor(b) || a.nearness - b.nearness);
+
+    // while the map is moving, no new windows show up (they wait until it stops)
+    const mapIsMoving = engine.isMoving();
 
     const taken = [];
     const room = roomOnScreen(screenWidth, screenHeight);
-    candidates.forEach((spot, rank) => {
+    candidates.forEach(spot => {
       const item = spot.item;
 
       // the size the window would really look at that distance
@@ -546,15 +560,9 @@
       const sizeByDistance = Math.min(1, Math.max(smallest, pixelsWide / FULL_WIDTH_PIXELS));
       let size = sizeByDistance;
 
-      // close enough: the window opens into the preview. Far away: it's the small window.
-      // A marker stays a marker however close it is, until it's tapped.
-      const byDistance = spot.asMarker || size < SHORT_BELOW ? 'short' : 'full';
-      // moving closer or farther (past the switch point) wins over an earlier tap
-      if (item.byDistance !== byDistance) {
-        item.choice = null;
-        item.byDistance = byDistance;
-      }
-      const mode = item.choice || byDistance;
+      // every window stays small (and a marker stays a marker) until it's tapped open.
+      // A tap on the map, or the window leaving the screen, makes it small again.
+      const mode = item.choice || 'short';
       // a far window you tapped open is drawn big enough to read
       if (mode === 'full') {
         size = Math.max(size, OPENED_BY_TAP_SMALLEST);
@@ -580,7 +588,8 @@
         bottom: anchor.y,
       };
       const covers = taken.some(other => boxesOverlap(box, other));
-      if (offScreen || covers || taken.length >= mostWindows) {
+      const wouldPopIn = !item.showing && mapIsMoving;
+      if (offScreen || covers || taken.length >= mostWindows || wouldPopIn) {
         hide(item);
         return;
       }
@@ -590,7 +599,7 @@
       const x = Math.round(anchor.x * 2) / 2;
       const y = Math.round(anchor.y * 2) / 2;
       item.card.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%) scale(' + size.toFixed(3) + ')';
-      item.card.style.zIndex = String(100 - rank); // nearer windows sit in front
+      item.card.style.zIndex = String(100 - spot.nearness); // nearer windows sit in front
       // (remembered for the big window, which shrinks back down into the small window here)
       item.lastSpot = { x: x, y: y, sizeWhenSmall: sizeByDistance };
 
@@ -960,13 +969,11 @@
   }
 
   // ---------- the Events button ----------
-  // Press it: everyone's pins, businesses and hotspots fade away, the map pulls back to show
-  // the events around you, and their windows pop up one after another.
+  // Press it: everyone's pins and businesses fade away, the map pulls back to show
+  // the events around you, and their windows show once it gets there.
   // Press it again (or another side bar button) and everything comes back.
   const EVENTS_AROUND_METERS = 60000;   // events this close to where you're looking get shown
   const EVENTS_VIEW_TILT = 60;          // degrees: tilted, so the windows stand up over the area
-  const POP_ONE_AFTER_ANOTHER_MS = 110; // the gap between each window popping up
-  const RISING_MS = 700;                // how long rising out of the ground takes (explore-arrive in style.css)
   const BUSINESS_LAYERS = ['pins-business-dots', 'pins-business-names'];
 
   function showBusinesses(show) {
@@ -1012,29 +1019,6 @@
     });
   }
 
-  // the windows on screen pop up again, one after another
-  // (the ones that come into view while the map pulls back rise up as they arrive)
-  function popWindowsIn() {
-    let index = 0;
-    for (const item of windows.values()) {
-      if (!item.showing) {
-        continue;
-      }
-      const card = item.card;
-      const delay = index * POP_ONE_AFTER_ANOTHER_MS;
-      card.style.animationDelay = delay + 'ms';
-      card.classList.remove('popping');
-      void card.offsetWidth; // restart the animation
-      card.classList.add('popping');
-      // once it has popped, forget the delay (so opening and closing it later aren't held back)
-      setTimeout(() => {
-        card.classList.remove('popping');
-        card.style.animationDelay = '';
-      }, delay + RISING_MS);
-      index += 1;
-    }
-  }
-
   function setEventsOnly(turnOn) {
     if (eventsOnly === turnOn) {
       return;
@@ -1048,7 +1032,6 @@
     showBusinesses(!turnOn);
     if (turnOn) {
       showAllEvents(placesNearby());
-      popWindowsIn();
     }
     pinsMap.gl.triggerRepaint();
   }
@@ -1068,13 +1051,13 @@
     }
   }, true);
 
-  // ---------- markers close again when the map is tapped ----------
-  // (markers only open when tapped, so a tap anywhere else on the map closes them back down)
-  function closeOpenedMarkers() {
+  // ---------- windows close again when the map is tapped ----------
+  // (windows only open when tapped, so a tap anywhere else on the map closes them back down)
+  function closeOpenedWindows() {
     let closedAny = false;
     for (const item of windows.values()) {
-      const isOpenMarker = item.choice === 'full' && item.card.classList.contains('marker');
-      if (isOpenMarker) {
+      const isOpen = item.choice === 'full';
+      if (isOpen) {
         item.choice = null;
         closedAny = true;
       }
@@ -1311,7 +1294,9 @@
     engine.triggerRepaint();
 
     // event markers: a tap on the map closes an opened one, and their buildings light up
-    engine.on('click', closeOpenedMarkers);
+    engine.on('click', closeOpenedWindows);
+    // windows that waited while the map moved show up as soon as it stops
+    engine.on('moveend', () => engine.triggerRepaint());
     startLightingUpBuildings();
   }
 
