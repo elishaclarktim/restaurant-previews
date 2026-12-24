@@ -1354,7 +1354,8 @@ button {
   .sheet {
     left: 16px;
     right: auto;
-    top: 72px;
+    /* starts below the location switcher (top 44px, 34px tall) so it doesn't cover it */
+    top: 88px;
     bottom: 16px;
     width: 420px;
     max-height: none;
