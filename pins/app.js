@@ -10631,6 +10631,40 @@
   const LOOK_OUT_ZOOM = MAP_SETTINGS.cityZoom || 16.4;
   const LOOK_OUT_TILT = MAP_SETTINGS.cityTilt || 60;   // degrees (the most the map tilts is 85)
 
+  /* ---------- friends going to an event (asked for by explore-places.js) ----------
+     The event markers show the faces of friends who are going.
+     FOR NOW (sample data): there's no "Going" button yet, so each event gets a few of your friends,
+     picked the same way every time from the event's id. Replace this with people's real answers
+     once they can say they're going. Signed out, nobody is your friend yet, so nobody shows. */
+  window.PinsFriendsGoing = function friendsGoingTo(eventId) {
+    const MOST_GOING = 5;
+    const nobody = { count: 0, faces: [] };
+    if (!S.me) {
+      return nobody;
+    }
+    const friendIds = S.friends.filter(id => U(id) && !isBlocked(id));
+    if (friendIds.length === 0) {
+      return nobody;
+    }
+    // how many friends are going (0 to 5), and which friend in the list they start from
+    const eventName = String(eventId);
+    const howMany = Math.min(hsh(eventName, 3) % (MOST_GOING + 1), friendIds.length);
+    const startAt = hsh(eventName, 5) % friendIds.length;
+    const goingIds = [];
+    for (let step = 0; step < howMany; step++) {
+      goingIds.push(friendIds[(startAt + step) % friendIds.length]);
+    }
+    // a face for each friend going who has a photo
+    const faces = [];
+    for (const id of goingIds) {
+      const photo = picOf(U(id));
+      if (photo) {
+        faces.push({ name: first(id), photo: photo });
+      }
+    }
+    return { count: goingIds.length, faces: faces };
+  };
+
   /* ---------- start ---------- */
   pinScale(); refresh();
   if (!S.me) {

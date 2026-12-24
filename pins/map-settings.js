@@ -28,8 +28,26 @@ window.PINS_SETTINGS = {
   facades: false,           // windows drawn on every building: slow
 
   /* ---------- 3D trees ---------- */
-  trees: false,             // THE switch for 3D trees. Off = lighter map.
+  trees: false,             // THE switch for 3D trees everywhere. Off = lighter map. (The new look below has its own.)
   treesFromZoom: 17,        // with trees on, they only show this close in (street level)
+
+  /* ---------- the new look (being tried out in Virginia first) ----------
+     Inside the regions listed here, the map gets 3D trees, detailed buildings, warmer colors and
+     event markers. Everywhere else keeps the usual look. To try it in another region, add that
+     region's id (from "regions" below). To turn it off, empty the list: regions: []
+     Slower phones (light mode) skip the trees and detailed buildings, the heavy part. */
+  newLook: {
+    regions: ['virginia'],
+    trees: true,                       // 3D trees in the city view (Mapbox has trees from zoom 16 in)
+    facades: true,                     // detailed buildings: windows, doors and roof shapes
+    landColor: 'hsl(38, 60%, 80%)',    // sandier land            (Mapbox's own: hsl(20, 20%, 95%))
+    landGlow: 0.25,                    // how much the land lights itself up, so the sand shows at dusk
+                                       // (0 = dark like Mapbox's own; 0.45 starts to look like daytime)
+    waterColor: 'hsl(204, 100%, 68%)', // bluer water             (Mapbox's own: hsl(200, 100%, 80%))
+    parkColor: 'hsl(122, 55%, 68%)',   // greener parks and trees (Mapbox's own: hsl(115, 60%, 84%))
+    eventMarkers: true,                // events show as a shiny icon on a glass label (tap one for its window)
+    eventBuildingColor: '#ff3347'      // the building where an event is lights up in this color
+  },
 
   /* ---------- the camera ---------- */
   cityZoom: 16.4,           // how close the app opens, and where the location button lands (buildings stand from 16.3)

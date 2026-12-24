@@ -18,6 +18,12 @@
      - each one rises up out of the ground at its spot, with a little shake
      - only a few show at a time, so the map never fills up
 
+   Event markers (the new look: newLook in map-settings.js, Virginia for now): inside its regions,
+   the small window is a marker instead: a shiny ball in the color of its kind of event (music,
+   sports, food...) sitting on a glass label with the name, when it is, and friends going. Markers
+   stay markers until you tap one (then it opens into the preview, and a tap on the map closes it
+   again), and the building the event is in lights up (see "the event's building lights up").
+
    How it works: Mapbox lets a page hook into every frame it draws ("custom layer").
    This layer draws nothing itself. It only uses the map's camera to work out where on the
    screen each window's spot in the air is, then moves the window there. */
@@ -41,6 +47,13 @@
   const EDGE_ROOM = 8;                 // pixels kept clear between a window and the edge of the screen
   const TOP_TEXT_ROOM = 88;            // pixels kept clear at the top for the line of text and the location switcher (see map-overlays.js)
   const PHONE_WIDTH = 600;             // narrower screens than this are phones
+
+  // event markers, in the new look's regions (newLook in map-settings.js)
+  const NEW_LOOK = MAP_SETTINGS.newLook || {};
+  const USE_MARKERS = NEW_LOOK.eventMarkers === true;
+  const MARKER_SMALLEST_SIZE = 0.75;   // far markers never shrink below this, so their names stay readable
+  const MOST_FACES = 3;                // friends' faces shown on a marker (the rest are a count)
+  const ASK_FRIENDS_EVERY_MS = 5000;   // how often to ask app.js again who's going (friends can change)
 
   let pinsMap = null;
   let holder = null;        // the layer the small windows live in, on top of the map
@@ -105,6 +118,147 @@
   function upcomingAt(group) {
     const now = Date.now();
     return group.events.filter(event => event.end > now);
+  }
+
+  // ---------- event markers: how each kind of event looks ----------
+  // A shiny ball in the kind's own color, with a simple white drawing on it (on a 24 × 24 grid).
+  const ICON_MUSIC = '<path d="M9 17.5a2.5 2.5 0 1 1-2-2.45V6.2a1 1 0 0 1 .76-.97l10-2.5A1 1 0 0 1 19 3.7v11.8a2.5 2.5 0 1 1-2-2.45V7.03l-8 2V17.5z"/>';
+  const ICON_TROPHY = '<path d="M7 3h10v2h3a1 1 0 0 1 1 1v2a5 5 0 0 1-4.6 4.98A5 5 0 0 1 13 15.9V18h3a1 1 0 0 1 1 1v2H7v-2a1 1 0 0 1 1-1h3v-2.1a5 5 0 0 1-3.4-2.92A5 5 0 0 1 3 8V6a1 1 0 0 1 1-1h3V3zm10 4v3.9A3 3 0 0 0 19 8V7h-2zM5 7v1a3 3 0 0 0 2 2.83V7H5z"/>';
+  const ICON_TICKET = '<path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2.5a2.5 2.5 0 0 0 0 5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2.5a2.5 2.5 0 0 0 0-5V7zM14 7.5h1.5v2H14v-2zm0 3.5h1.5v2H14v-2zm0 3.5h1.5v2H14v-2z"/>';
+  const ICON_MOON = '<path d="M14 3.2A9 9 0 1 0 20.8 16 7.5 7.5 0 0 1 14 3.2z"/>' +
+    '<path d="M19 2.5l.9 1.6 1.6.9-1.6.9-.9 1.6-.9-1.6-1.6-.9 1.6-.9z"/>';
+  const ICON_FOOD = '<path d="M5 2.5a.75.75 0 0 1 1.5 0V8h1V2.5a.75.75 0 0 1 1.5 0V8h1V2.5a.75.75 0 0 1 1.5 0V9a3 3 0 0 1-2.25 2.9v8.6a1.25 1.25 0 0 1-2.5 0v-8.6A3 3 0 0 1 5 9V2.5z"/>' +
+    '<path d="M17.5 2.2a.75.75 0 0 1 1 .7v17.6a1.25 1.25 0 0 1-2.5 0V15h-1.5a1 1 0 0 1-1-1V8c0-3.1 1.6-5.2 4-5.8z"/>';
+  const ICON_SPARKLE = '<path d="M12 2.5Q13 10 20.5 11Q13 12 12 19.5Q11 12 3.5 11Q11 10 12 2.5z"/>' +
+    '<path d="M19 15.5Q19.4 18.1 22 18.5Q19.4 18.9 19 21.5Q18.6 18.9 16 18.5Q18.6 18.1 19 15.5z"/>';
+  const ICON_LEAF = '<path d="M20 4c-8.5 0-15 4.2-15 11 0 1.4.3 2.6.8 3.6L4 20.4l1.4 1.4 1.9-1.9c1.1.6 2.4 1 4 1C17.4 20.9 20 14 20 4zM8.6 17.6c2.4-3.7 5.4-6.6 8.9-8.6-3 2.4-5.6 5.4-7.6 9.3z"/>';
+  const ICON_COLUMNS = '<path d="M12 2.5 21 7v2H3V7l9-4.5zM5 10.5h2.5v7H5v-7zm5.75 0h2.5v7h-2.5v-7zm5.75 0H19v7h-2.5v-7zM3 19h18v2.5H3V19z"/>';
+  const ICON_CALENDAR = '<path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1V3a1 1 0 0 1 1-1zM5 9v10h14V9H5zm7 1.8 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4 1.2-2.4z"/>';
+
+  // An event gets the first look whose words match its kind ("Concert", "Sports"...), or if none
+  // do, its name. Anything else gets the plain calendar.
+  const MARKER_LOOKS = [
+    { color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|jazz|choir|opera|philharmonic|\bband\b|\bdj\b/ },
+    { color: '#3b82f6', icon: ICON_TROPHY, words: /game|sport|basketball|hockey|baseball|football|soccer|lacrosse|volleyball|wrestling|marathon|tournament|\bvs\.?\s|\brace\b|\bmatch\b/ },
+    { color: '#f59e0b', icon: ICON_TICKET, words: /show|theat|broadway|film|movie|comedy|ballet|dance|perform|musical|circus|magic|\bplay\b/ },
+    { color: '#ff3347', icon: ICON_MOON, words: /party|new year|nightlife|fireworks|countdown|happy hour|trivia|\bbar\b|\bclub\b/ },
+    { color: '#f97316', icon: ICON_FOOD, words: /food|wine|beer|brew|tasting|dinner|brunch|culinar|restaurant|cook|oyster|barbecue|\bbbq\b|market/ },
+    { color: '#eab308', icon: ICON_SPARKLE, words: /festival|\bfest\b|\bfair\b|parade|holiday|christmas|lights|santa|celebrat|carnival/ },
+    { color: '#22c55e', icon: ICON_LEAF, words: /zoo|animal|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|\bkids?\b|family|\bpark\b|beach/ },
+    { color: '#14b8a6', icon: ICON_COLUMNS, words: /museum|exhibit|gallery|class|workshop|lecture|talk|tour|history|science|library|place|\barts?\b/ },
+  ];
+  const PLAIN_LOOK = { color: '#8b5cf6', icon: ICON_CALENDAR };
+
+  function lookFor(event) {
+    const kind = String(event.kind || '').toLowerCase();
+    const name = String(event.title || '').toLowerCase();
+    const lookByKind = MARKER_LOOKS.find(look => look.words.test(kind));
+    if (lookByKind) {
+      return lookByKind;
+    }
+    const lookByName = MARKER_LOOKS.find(look => look.words.test(name));
+    return lookByName || PLAIN_LOOK;
+  }
+
+  // a short "when" for a marker:
+  // "Fri Jan 22 · 7:05 PM (also Jan 23 & 24) · hockey" → "Fri Jan 22 · 7:05 PM"
+  function shortWhen(when) {
+    const withoutAsides = String(when || '').replace(/\s*\([^)]*\)/g, '');
+    const parts = withoutAsides.split(' · ');
+    return parts.slice(0, 2).join(' · ');
+  }
+
+  // friends going to an event, from app.js (see PinsFriendsGoing there). Each answer is kept for
+  // a few seconds, since the windows are redrawn many times a second.
+  const NOBODY_GOING = { count: 0, faces: [] };
+  const friendsGoingAnswers = new Map(); // event id → { answer, askedAt }
+  function friendsGoingTo(eventId) {
+    if (typeof window.PinsFriendsGoing !== 'function') {
+      return NOBODY_GOING;
+    }
+    const now = Date.now();
+    const saved = friendsGoingAnswers.get(eventId);
+    if (saved && now - saved.askedAt < ASK_FRIENDS_EVERY_MS) {
+      return saved.answer;
+    }
+    const answer = window.PinsFriendsGoing(eventId);
+    friendsGoingAnswers.set(eventId, { answer: answer, askedAt: now });
+    return answer;
+  }
+
+  // the words beside the faces: "Maya is going", "+2 going", "are going" or "3 friends going"
+  function goingText(going, facesShown) {
+    if (facesShown === 0) {
+      return going.count + (going.count === 1 ? ' friend going' : ' friends going');
+    }
+    if (going.count === 1) {
+      return going.faces[0].name + ' is going';
+    }
+    const others = going.count - facesShown;
+    if (others > 0) {
+      return '+' + others + ' going';
+    }
+    return 'are going';
+  }
+
+  // a color as [red, green, blue] (0 to 255 each), from "#rrggbb"
+  function rgbOf(hexColor) {
+    const number = parseInt(hexColor.slice(1), 16);
+    const red = (number >> 16) & 255;
+    const green = (number >> 8) & 255;
+    const blue = number & 255;
+    return [red, green, blue];
+  }
+
+  // two colors mixed: share is how much of the second one (0 to 1)
+  function mixed(colorA, colorB, share) {
+    return colorA.map((amount, index) => Math.round(amount + (colorB[index] - amount) * share));
+  }
+
+  // a look's colors for style.css: its own color, a lighter and a darker one (the ball's shine and
+  // shadow), and see-through ones (the ball's glow, the label's tint). Worked out here rather than
+  // in style.css, because older phones can't mix colors there. Kept on the look after the first time.
+  function markerColors(look) {
+    if (!look.colors) {
+      const own = rgbOf(look.color);
+      const lighter = mixed(own, [255, 255, 255], 0.55);
+      const darker = mixed(own, [0, 0, 0], 0.38);
+      look.colors = '--kind:' + look.color +
+        ';--kind-light:rgb(' + lighter.join(',') + ')' +
+        ';--kind-dark:rgb(' + darker.join(',') + ')' +
+        ';--kind-glow:rgba(' + own.join(',') + ',.6)' +
+        ';--kind-tint:rgba(' + own.join(',') + ',.34)';
+    }
+    return look.colors;
+  }
+
+  // the marker: the shiny ball on top, then the glass label with the name, when, and friends going.
+  // (It sits inside the event's window, which shows it instead of the small window; see style.css.)
+  function markerHtml(headline, going) {
+    const look = lookFor(headline);
+    let html = '<div class="xw-marker" style="' + markerColors(look) + '">';
+    html += '<span class="xw-orb" aria-hidden="true">';
+    html += '<svg viewBox="0 0 24 24" fill-rule="evenodd">' + look.icon + '</svg>';
+    html += '</span>';
+    html += '<span class="xw-tag">';
+    html += '<span class="xw-tag-title">' + safe(headline.title) + '</span>';
+    html += '<span class="xw-tag-when">' + safe(shortWhen(headline.when)) + '</span>';
+    if (going.count > 0) {
+      const faces = going.faces.slice(0, MOST_FACES);
+      html += '<span class="xw-going">';
+      if (faces.length > 0) {
+        html += '<span class="xw-faces">';
+        for (const face of faces) {
+          html += '<img src="' + safeAttribute(face.photo) + '" alt="">';
+        }
+        html += '</span>';
+      }
+      html += '<span>' + safe(goingText(going, faces.length)) + '</span>';
+      html += '</span>';
+    }
+    html += '</span>';
+    html += '</div>';
+    return html;
   }
 
   // ---------- one small window ----------
@@ -175,14 +329,23 @@
     return item;
   }
 
-  // redraw a window's insides when what it shows has changed (a new event is next, say)
-  function drawCard(item, headline, moreCount) {
-    const drawnFor = headline.id + '|' + moreCount + '|' + item.group.place.stars;
+  // redraw a window's insides when what it shows has changed (a new event is next, say).
+  // asMarker: the window shows the event marker when it's small (the new look's regions only).
+  function drawCard(item, headline, moreCount, asMarker) {
+    const going = asMarker ? friendsGoingTo(headline.id) : NOBODY_GOING;
+    const facePhotos = going.faces.map(face => face.photo).join(',');
+    const drawnFor = [headline.id, moreCount, item.group.place.stars, asMarker, going.count, facePhotos].join('|');
     if (item.drawnFor === drawnFor) {
       return;
     }
     item.drawnFor = drawnFor;
-    item.card.innerHTML = cardHtml(item.group, headline, moreCount);
+    item.card.classList.toggle('marker', asMarker);
+    let html = '';
+    if (asMarker) {
+      html += markerHtml(headline, going);
+    }
+    html += cardHtml(item.group, headline, moreCount);
+    item.card.innerHTML = html;
     item.sizes = {}; // measure again
   }
 
@@ -355,9 +518,11 @@
         windows.set(group.key, item);
       }
       item.group = group; // the newest details for this place
-      drawCard(item, upcoming[0], upcoming.length - 1);
+      // in the new look's regions, the small window is an event marker
+      const asMarker = USE_MARKERS && typeof pinsMap.newLookAt === 'function' && pinsMap.newLookAt(lngLat);
+      drawCard(item, upcoming[0], upcoming.length - 1, asMarker);
       stillWanted.add(item);
-      candidates.push({ item: item, distance: distance, top: top, ground: ground });
+      candidates.push({ item: item, distance: distance, top: top, ground: ground, asMarker: asMarker });
     }
 
     // places that are too far, finished, or gone from the list
@@ -377,11 +542,13 @@
 
       // the size the window would really look at that distance
       const pixelsWide = pixelsPerMeterAtOneMeter * WINDOW_WIDTH_IN_METERS / spot.distance;
-      const sizeByDistance = Math.min(1, Math.max(SMALLEST_SIZE, pixelsWide / FULL_WIDTH_PIXELS));
+      const smallest = spot.asMarker ? MARKER_SMALLEST_SIZE : SMALLEST_SIZE;
+      const sizeByDistance = Math.min(1, Math.max(smallest, pixelsWide / FULL_WIDTH_PIXELS));
       let size = sizeByDistance;
 
       // close enough: the window opens into the preview. Far away: it's the small window.
-      const byDistance = size < SHORT_BELOW ? 'short' : 'full';
+      // A marker stays a marker however close it is, until it's tapped.
+      const byDistance = spot.asMarker || size < SHORT_BELOW ? 'short' : 'full';
       // moving closer or farther (past the switch point) wins over an earlier tap
       if (item.byDistance !== byDistance) {
         item.choice = null;
@@ -901,6 +1068,203 @@
     }
   }, true);
 
+  // ---------- markers close again when the map is tapped ----------
+  // (markers only open when tapped, so a tap anywhere else on the map closes them back down)
+  function closeOpenedMarkers() {
+    let closedAny = false;
+    for (const item of windows.values()) {
+      const isOpenMarker = item.choice === 'full' && item.card.classList.contains('marker');
+      if (isOpenMarker) {
+        item.choice = null;
+        closedAny = true;
+      }
+    }
+    if (closedAny) {
+      pinsMap.gl.triggerRepaint();
+    }
+  }
+
+  // ---------- the event's building lights up (event markers, Mapbox only) ----------
+  // Mapbox's map can light up chosen buildings ("select"), in the color map3d.js gives it
+  // (eventBuildingColor in map-settings.js). Every so often, while the map is still, each marker
+  // on screen looks for the building at its spot and lights it up. When a marker goes away, its
+  // building goes back to normal.
+  const MAPBOX_BUILDINGS = { featuresetId: 'buildings', importId: 'basemap' }; // Mapbox's buildings, by its own name
+  const LIGHT_UP_EVERY_MS = 1500;
+  const BUILDINGS_FROM_ZOOM = 15;      // map-engine zoom: Mapbox draws buildings from here in
+  const SEARCH_PIXELS = 18;            // how far around the event's spot (on screen) to look for buildings
+  const NEAREST_BUILDING_METERS = 40;  // with no building right on the spot, the nearest one this close counts
+  const MOST_SEARCHES = 20;            // looks for a marker's building (about 30 seconds) before giving up,
+                                       // until the marker leaves the screen and comes back
+  const litBuildings = new Map();      // place → the building lit up for it
+  const buildingSearches = new Map();  // place → how many times its building has been looked for
+
+  // the outside edge of each part of a building's outline, as [lng, lat] points
+  function outlinesOf(geometry) {
+    if (!geometry) {
+      return [];
+    }
+    if (geometry.type === 'Polygon') {
+      return [geometry.coordinates[0]];
+    }
+    if (geometry.type === 'MultiPolygon') {
+      return geometry.coordinates.map(polygon => polygon[0]);
+    }
+    return [];
+  }
+
+  // true when a spot is inside an outline: a line going east from the spot crosses
+  // the outline's edges an odd number of times
+  function outlineHasSpot(outline, lng, lat) {
+    let inside = false;
+    for (let index = 0; index < outline.length; index++) {
+      const pointA = outline[index];
+      const pointB = outline[(index + outline.length - 1) % outline.length]; // the point before it
+      const edgeSpansTheSpot = (pointA[1] > lat) !== (pointB[1] > lat);
+      if (!edgeSpansTheSpot) {
+        continue;
+      }
+      // where this edge passes the spot's latitude
+      const crossingLng = pointA[0] + (lat - pointA[1]) * (pointB[0] - pointA[0]) / (pointB[1] - pointA[1]);
+      if (lng < crossingLng) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  // the middle of an outline (the average of its points), as [lng, lat]
+  function middleOf(outline) {
+    let lngTotal = 0;
+    let latTotal = 0;
+    for (const point of outline) {
+      lngTotal += point[0];
+      latTotal += point[1];
+    }
+    return [lngTotal / outline.length, latTotal / outline.length];
+  }
+
+  // the building an event is in: the one whose outline has the event's spot, or the nearest one
+  // close by. Answers null if there's none, or undefined if it couldn't look right now
+  // (the spot is off screen).
+  function buildingAt(place) {
+    const engine = pinsMap.gl;
+    const spot = engine.project([place.lng, place.lat]);
+    const screen = engine.getCanvas();
+    const spotOnScreen = spot.x >= 0 && spot.y >= 0 && spot.x <= screen.clientWidth && spot.y <= screen.clientHeight;
+    if (!spotOnScreen) {
+      return undefined;
+    }
+    const searchBox = [
+      [spot.x - SEARCH_PIXELS, spot.y - SEARCH_PIXELS],
+      [spot.x + SEARCH_PIXELS, spot.y + SEARCH_PIXELS]
+    ];
+    let buildings = [];
+    try {
+      buildings = engine.queryRenderedFeatures(searchBox, { target: MAPBOX_BUILDINGS });
+    } catch (notThisKindOfMap) {
+      return null;
+    }
+    let nearest = null;
+    let nearestMeters = Infinity;
+    for (const building of buildings) {
+      if (building.id === undefined || building.id === null) {
+        continue; // can't be lit up without an id
+      }
+      for (const outline of outlinesOf(building.geometry)) {
+        if (outlineHasSpot(outline, place.lng, place.lat)) {
+          return building; // the event is right in this one
+        }
+        const middle = middleOf(outline);
+        const meters = metersApart(place.lat, place.lng, middle[1], middle[0]);
+        if (meters < nearestMeters) {
+          nearest = building;
+          nearestMeters = meters;
+        }
+      }
+    }
+    if (nearestMeters <= NEAREST_BUILDING_METERS) {
+      return nearest;
+    }
+    return null;
+  }
+
+  function setBuildingLit(building, lit) {
+    const engine = pinsMap.gl;
+    const whichBuilding = { id: building.id, target: MAPBOX_BUILDINGS };
+    try {
+      if (lit) {
+        engine.setFeatureState(whichBuilding, { select: true });
+      } else {
+        engine.removeFeatureState(whichBuilding, 'select');
+      }
+    } catch (mapLookReloaded) {
+      // the map's look reloaded in the meantime: its buildings are all back to normal anyway
+    }
+  }
+
+  function lightUpBuildings() {
+    const engine = pinsMap.gl;
+    if (engine.isMoving()) {
+      return; // wait for the map to stop
+    }
+    // the places whose marker is on screen right now
+    const wanted = new Map();
+    for (const item of windows.values()) {
+      const showsMarker = item.showing && item.card.classList.contains('marker');
+      if (showsMarker) {
+        wanted.set(item.group.key, item.group.place);
+      }
+    }
+    // markers that went away: their buildings go back to normal (and get looked for afresh next time)
+    for (const [placeKey, building] of litBuildings) {
+      if (!wanted.has(placeKey)) {
+        setBuildingLit(building, false);
+        litBuildings.delete(placeKey);
+      }
+    }
+    for (const placeKey of buildingSearches.keys()) {
+      if (!wanted.has(placeKey)) {
+        buildingSearches.delete(placeKey);
+      }
+    }
+    // Mapbox only draws buildings close in, so only look for them there
+    const buildingsAreDrawn = engine.getZoom() >= BUILDINGS_FROM_ZOOM;
+    if (!buildingsAreDrawn) {
+      return;
+    }
+    for (const [placeKey, place] of wanted) {
+      const alreadyLit = litBuildings.has(placeKey);
+      const searches = buildingSearches.get(placeKey) || 0;
+      if (alreadyLit || searches >= MOST_SEARCHES) {
+        continue;
+      }
+      const building = buildingAt(place);
+      if (building === undefined) {
+        continue; // couldn't look this time
+      }
+      buildingSearches.set(placeKey, searches + 1);
+      if (building) {
+        setBuildingLit(building, true);
+        litBuildings.set(placeKey, building);
+      }
+    }
+  }
+
+  function startLightingUpBuildings() {
+    const engine = pinsMap.gl;
+    const canLightBuildings = USE_MARKERS && typeof pinsMap.usesMapbox === 'function' && pinsMap.usesMapbox();
+    if (!canLightBuildings) {
+      return;
+    }
+    setInterval(lightUpBuildings, LIGHT_UP_EVERY_MS);
+    // a newly loaded map look has no lit buildings: start over
+    engine.on('style.load', () => {
+      litBuildings.clear();
+      buildingSearches.clear();
+    });
+  }
+
   // ---------- hook into the map ----------
   function makeLayer() {
     return {
@@ -945,6 +1309,10 @@
     // a new map style (like switching map looks) removes the layer, so add it again
     engine.on('style.load', addLayer);
     engine.triggerRepaint();
+
+    // event markers: a tap on the map closes an opened one, and their buildings light up
+    engine.on('click', closeOpenedMarkers);
+    startLightingUpBuildings();
   }
 
   // wait for the app's 3D map (and the event list) to exist

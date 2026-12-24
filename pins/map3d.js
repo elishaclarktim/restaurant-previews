@@ -53,8 +53,19 @@
   const FAR_BUILDINGS = setting('farBuildings', true);       // false = far buildings shrink away (lighter)
   const SHOW_LANDMARKS = setting('landmarks', true);
   const SHOW_FACADES = setting('facades', false);
-  const TREES_ALLOWED = setting('trees', false);             // the one switch for 3D trees
+  const TREES_ALLOWED = setting('trees', false);             // the one switch for 3D trees everywhere
   const TREES_FROM_ZOOM = setting('treesFromZoom', 17) - ZOOM_OFFSET;
+
+  // the new look, tried out in some regions only (newLook in map-settings.js, see startNewLook)
+  const NEW_LOOK = setting('newLook', {});
+  const NEW_LOOK_REGION_IDS = NEW_LOOK.regions || [];
+  // the colors it changes: Mapbox's name for each one, and the name in map-settings.js
+  const NEW_LOOK_COLORS = [
+    { mapboxName: 'colorLand', settingName: 'landColor' },
+    { mapboxName: 'colorWater', settingName: 'waterColor' },
+    { mapboxName: 'colorGreenspace', settingName: 'parkColor' },
+    { mapboxName: 'colorBuildingSelect', settingName: 'eventBuildingColor' } // an event's building, lit up
+  ];
 
   // pins farther than this many pixels past the screen's edges are taken off the map until you get close
   const PINS_LOAD_MARGIN = setting('pinsLoadMargin', 200);
@@ -77,8 +88,10 @@
   const EARTH_RADIUS_METERS = 6371000;
   const MOST_TILT = setting('mostTilt', 85);  // degrees: the furthest the map tilts back (Mapbox allows up to 85)
 
-  // Mapbox's own 3D building layer, inside its "Standard" map (see keepBuildingsStanding)
+  // Mapbox's own 3D building layers, inside its "Standard" map (see keepBuildingsStanding)
   const MAPBOX_BUILDINGS_LAYER = '3d-building';
+  const MAPBOX_DETAILED_BUILDINGS_LAYER = 'procedural-buildings'; // the detailed ones ("facades")
+  const MAPBOX_LAND_LAYER = 'land';     // the ground under everything (see setLandGlow)
   const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used in light mode)
 
   // Below this map-engine zoom the globe is round. From here in it's flat, and the app's own
@@ -407,8 +420,8 @@
             lightPreset: LIGHT_PRESET === 'auto' ? 'night' : LIGHT_PRESET,
             show3dObjects: true,                            // the main switch for everything 3D below
             show3dBuildings: SHOW_BUILDINGS,                // 3D buildings
-            show3dTrees: false,                             // 3D trees: only close in, if "trees" is on (see startTreesByZoom)
-            show3dFacades: SHOW_FACADES,                    // detailed windows on every building: slow
+            show3dTrees: false,                             // 3D trees: turned on later where wanted (see startTreesByZoom)
+            show3dFacades: SHOW_FACADES,                    // detailed windows on every building: slow (the new look turns them on in its regions)
             show3dLandmarks: SHOW_LANDMARKS && !startInLightMode, // landmark models (Eiffel Tower...): off in light mode
             // fewer labels and icons to load and place = a smoother map.
             // Pins shows its own places, so the map's shop and restaurant icons aren't needed.
@@ -445,10 +458,12 @@
         this.startSmoothnessCheck();
       }
 
-      // Mapbox: the light (a set look, or the real time of day), and the 3D buildings and trees
+      // Mapbox: the light (a set look, or the real time of day), the 3D buildings and trees,
+      // and the new look in the regions it's being tried out in
       if (USE_MAPBOX) {
         this.startLighting();
         this.gl.on('style.load', () => this.keepBuildingsStanding());
+        this.startNewLook();
         this.startTreesByZoom();
       }
 
@@ -810,42 +825,160 @@
 
     // true: far-away buildings on a tilted map shrink into the ground (Mapbox's default, lighter).
     // false: they stay standing all the way out.
+    // (Both kinds of buildings: the plain ones, and the detailed ones the new look turns on.)
     setFarBuildingsShrink(shrink) {
       try {
         const basemap = this.gl.style.getFragmentStyle('basemap');
-        if (!basemap || !basemap.getOwnLayer(MAPBOX_BUILDINGS_LAYER)) {
+        if (!basemap) {
           return;
         }
         const range = shrink ? MAPBOX_FAR_SHRINK_RANGE : 0;    // 0 = no shrinking
-        basemap.setPaintProperty(MAPBOX_BUILDINGS_LAYER, 'fill-extrusion-cutoff-fade-range', range);
+        if (basemap.getOwnLayer(MAPBOX_BUILDINGS_LAYER)) {
+          basemap.setPaintProperty(MAPBOX_BUILDINGS_LAYER, 'fill-extrusion-cutoff-fade-range', range);
+        }
+        if (basemap.getOwnLayer(MAPBOX_DETAILED_BUILDINGS_LAYER)) {
+          basemap.setPaintProperty(MAPBOX_DETAILED_BUILDINGS_LAYER, 'building-cutoff-fade-range', range);
+        }
         this.gl.triggerRepaint();
       } catch (error) {
         console.warn('Could not change how far buildings show', error);
       }
     }
 
-    /* 3D trees (Mapbox only): off unless "trees" is on in map-settings.js. Then they show only
-       from treesFromZoom in (street level), and not in light mode. */
+    /* 3D trees (Mapbox only). They show:
+       - everywhere, from treesFromZoom in (street level), when "trees" is on in map-settings.js
+       - inside the new look's regions, when the new look has trees on (see startNewLook)
+       ...and never in light mode. */
     startTreesByZoom() {
-      if (!TREES_ALLOWED) {
+      this.treesShown = false;
+      this.gl.on('style.load', () => {
+        this.treesShown = false; // the map's look just loaded with trees off
+        this.updateTrees();
+      });
+      this.gl.on('moveend', () => this.updateTrees());
+      this.on('lightmode', () => this.updateTrees());
+    }
+
+    updateTrees() {
+      const closeEnough = this.gl.getZoom() >= TREES_FROM_ZOOM;
+      const treesEverywhere = TREES_ALLOWED && closeEnough;
+      const treesInTheNewLook = this.newLookOn && NEW_LOOK.trees === true;
+      const wanted = (treesEverywhere || treesInTheNewLook) && !this.lightMode;
+      if (wanted === this.treesShown) {
+        return; // no change
+      }
+      this.treesShown = wanted;
+      this.gl.setConfigProperty('basemap', 'show3dTrees', wanted);
+    }
+
+    /* ---------- the new look (newLook in map-settings.js) ----------
+       Inside the regions it's being tried out in (Virginia for now): 3D trees and detailed buildings
+       in the city view, and sandier land, bluer water and greener parks. The colors only change
+       once the map stops, so a flight out of Virginia changes the look when it lands. Leaving
+       those regions puts the usual look back. Light mode (slower phones) skips the trees and
+       detailed buildings. The event markers ask newLookAt() (see explore-places.js). */
+    startNewLook() {
+      this.newLookOn = false;
+      this.usualColors = null;  // Mapbox's own colors, saved before the new look first changes them
+      this.gl.on('style.load', () => {
+        // a freshly loaded map has the usual look
+        this.newLookOn = false;
+        this.facadesShown = SHOW_FACADES;
+        this.updateNewLook();
+      });
+      this.gl.on('moveend', () => this.updateNewLook());
+      this.on('lightmode', () => this.updateFacades());
+    }
+
+    // true when a spot ([lng, lat]) is inside one of the regions the new look is tried out in
+    // (a region with no edges, like the whole world, has every spot)
+    newLookAt(lngLat) {
+      for (const regionId of NEW_LOOK_REGION_IDS) {
+        const region = findRegion(regionId);
+        if (region && regionHasSpot(region, lngLat)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // switches the new look on or off, depending on where the map is looking
+    updateNewLook() {
+      // Mapbox ignores changes made before its map look has loaded (the 'style.load' above catches up)
+      const basemapLoaded = this.gl.getConfigProperty('basemap', 'lightPreset') !== null;
+      if (!basemapLoaded) {
         return;
       }
-      let treesShown = false;
-      const showOrHideTrees = () => {
-        const closeEnough = this.gl.getZoom() >= TREES_FROM_ZOOM;
-        const wanted = closeEnough && !this.lightMode;
-        if (wanted === treesShown) {
-          return; // no change
+      const middle = this.gl.getCenter();
+      const wanted = this.newLookAt([middle.lng, middle.lat]);
+      if (wanted === this.newLookOn) {
+        return; // no change
+      }
+      this.newLookOn = wanted;
+      this.setNewLookColors(wanted);
+      this.updateFacades();
+      this.updateTrees();
+      this.fire('newlook', { on: wanted });
+    }
+
+    // the new look's colors (useNewColors = true), or Mapbox's own ones back (false)
+    setNewLookColors(useNewColors) {
+      if (!this.usualColors) {
+        this.usualColors = {};
+        for (const color of NEW_LOOK_COLORS) {
+          this.usualColors[color.mapboxName] = this.gl.getConfigProperty('basemap', color.mapboxName);
         }
-        treesShown = wanted;
-        this.gl.setConfigProperty('basemap', 'show3dTrees', wanted);
-      };
-      this.gl.on('style.load', () => {
-        treesShown = false; // the map's look just loaded with trees off
-        showOrHideTrees();
-      });
-      this.gl.on('moveend', showOrHideTrees);
-      this.on('lightmode', showOrHideTrees);
+      }
+      for (const color of NEW_LOOK_COLORS) {
+        const newColor = NEW_LOOK[color.settingName];
+        const usualColor = this.usualColors[color.mapboxName];
+        const colorToUse = useNewColors && newColor ? newColor : usualColor;
+        if (colorToUse !== null && colorToUse !== undefined) {
+          this.gl.setConfigProperty('basemap', color.mapboxName, colorToUse);
+        }
+      }
+      this.setLandGlow(useNewColors ? NEW_LOOK.landGlow : null);
+    }
+
+    /* The land's own glow (landGlow in map-settings.js). At dusk Mapbox lights the ground so
+       dimly that any color comes out dark brown, so the new look lets the land light itself up a
+       little, and its sand color shows. null puts Mapbox's own back.
+       Mapbox has no setting for this, so (like setFarBuildingsShrink) this changes its land layer
+       directly. If a future Mapbox version moves things around, this does nothing. */
+    setLandGlow(glow) {
+      try {
+        const basemap = this.gl.style.getFragmentStyle('basemap');
+        if (!basemap || !basemap.getOwnLayer(MAPBOX_LAND_LAYER)) {
+          return;
+        }
+        // Mapbox's own glow, saved the first time, to put back later
+        if (this.usualLandGlow === undefined) {
+          this.usualLandGlow = basemap.getPaintProperty(MAPBOX_LAND_LAYER, 'background-emissive-strength');
+        }
+        const useOwnGlow = typeof glow === 'number';
+        const glowToUse = useOwnGlow ? glow : this.usualLandGlow;
+        basemap.setPaintProperty(MAPBOX_LAND_LAYER, 'background-emissive-strength', glowToUse);
+        this.gl.triggerRepaint();
+      } catch (error) {
+        console.warn('Could not change how much the land glows', error);
+      }
+    }
+
+    // detailed buildings (windows, doors, roof shapes): with "facades" on everywhere, or inside
+    // the new look's regions, and never in light mode
+    updateFacades() {
+      const facadesInTheNewLook = this.newLookOn && NEW_LOOK.facades === true;
+      const wanted = (SHOW_FACADES || facadesInTheNewLook) && !this.lightMode;
+      if (wanted === this.facadesShown) {
+        return; // no change
+      }
+      this.facadesShown = wanted;
+      this.gl.setConfigProperty('basemap', 'show3dFacades', wanted);
+    }
+
+    // true when the map is Mapbox's (it has a key), false for the free map without one
+    usesMapbox() {
+      return USE_MAPBOX;
     }
 
     /* smoothness check: count how many frames per second the map draws while it's moving */

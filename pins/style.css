@@ -8962,6 +8962,166 @@ a {
   opacity: 1
 }
 
+/* ---------- event markers (the new look: newLook in map-settings.js) ----------
+   In the new look's regions (Virginia for now), an event's small window is a marker instead:
+   a shiny ball in the color of its kind of event (--kind, set by explore-places.js), sitting on
+   a glass label with the name, when it is, and friends going. A little point under the label
+   aims down at the event's spot. Tapped, it opens into the usual preview window. */
+.xw-marker {
+  display: none
+}
+
+/* a marker has no window around it, just the ball and the label. (The padding at the bottom
+   is room for the little point, so the marker's bottom middle is the point's tip.) */
+.explore-window.marker.short {
+  width: auto;
+  padding: 0 0 8px;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none
+}
+
+.explore-window.marker.short > :not(.xw-marker) {
+  display: none
+}
+
+.explore-window.marker.short .xw-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center
+}
+
+/* the shiny ball: lighter at the top left, darker underneath, glowing in its own color */
+.xw-orb {
+  position: relative;
+  z-index: 1;                  /* in front of the label */
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: -15px;        /* sits on the label's top edge */
+  border-radius: 50%;
+  /* (--kind-light, --kind-dark and --kind-glow come from explore-places.js, see markerColors) */
+  background: radial-gradient(circle at 34% 28%, var(--kind-light) 0%, var(--kind) 48%, var(--kind-dark) 100%);
+  box-shadow:
+    inset 0 -5px 9px rgba(0, 0, 0, .3),
+    inset 0 2px 4px rgba(255, 255, 255, .5),
+    0 8px 16px rgba(0, 0, 0, .45),
+    0 0 18px var(--kind-glow)
+}
+
+/* the shine across the top of the ball, like light on glass */
+.xw-orb::after {
+  content: '';
+  position: absolute;
+  left: 21%;
+  top: 7%;
+  width: 52%;
+  height: 34%;
+  border-radius: 50%;
+  background: linear-gradient(rgba(255, 255, 255, .8), rgba(255, 255, 255, 0))
+}
+
+.xw-orb svg {
+  position: relative;
+  width: 25px;
+  height: 25px;
+  fill: #fff;
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .35))
+}
+
+/* the glass label, tinted with the event's color */
+.xw-tag {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  box-sizing: border-box;
+  min-width: 118px;
+  max-width: 184px;
+  padding: 19px 12px 8px;      /* the top leaves room for the ball */
+  border-radius: 16px;
+  /* the event's color fading across dark glass (--kind-tint comes from explore-places.js) */
+  background: linear-gradient(160deg, var(--kind-tint), rgba(14, 15, 19, 0) 70%), rgba(14, 15, 19, .66);
+  backdrop-filter: blur(14px) saturate(170%);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .18);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .16);
+  text-align: center
+}
+
+/* light mode has no frosted glass, so the label is less see-through */
+.light-map .xw-tag {
+  background: linear-gradient(160deg, var(--kind-tint), rgba(14, 15, 19, 0) 70%), rgba(14, 15, 19, .9)
+}
+
+/* the little point under the label, aiming down at the event's spot */
+.xw-tag::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 7px);
+  bottom: -8px;
+  width: 14px;
+  height: 8px;
+  background: rgba(14, 15, 19, .78);
+  clip-path: polygon(0 0, 100% 0, 50% 100%)
+}
+
+.xw-tag-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;       /* long names stop after two lines */
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .4)
+}
+
+.xw-tag-when {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  color: rgba(255, 255, 255, .72);
+  white-space: nowrap;
+  text-overflow: ellipsis
+}
+
+/* friends going: their faces overlapping, then "+2 going" */
+.xw-going {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap
+}
+
+.xw-faces {
+  display: flex
+}
+
+.xw-faces img {
+  width: 20px;
+  height: 20px;
+  margin-left: -7px;
+  border: 1.5px solid rgba(18, 19, 24, .95);
+  border-radius: 50%;
+  object-fit: cover
+}
+
+.xw-faces img:first-child {
+  margin-left: 0
+}
+
 /* ---------- far-away people (see "far-away people fade" in app.js) ----------
    --far-fade goes from 1 (close) down to about .3 (far off in the distance).
    Far enough away, a pin shrinks to its small dot, so a crowd far off is a few faint dots
