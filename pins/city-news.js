@@ -1,5 +1,5 @@
 /* city-news.js: big news pins standing in the middle of cities.
-   Each city gets a large, shiny pin with a newspaper on its head.
+   Each city gets a large, shiny pin with a building on its head.
    - Over a city, it stands up straight and gently bobs above its shadow.
    - On the round globe (zoomed far out), it's stuck into the Earth like a pin in a ball: its needle
      points straight out of the ground, so as the globe turns, you see it from the side, leaning out
@@ -49,15 +49,126 @@
         { name: '8News', url: 'https://www.wric.com/' },
         { name: 'Richmond Times-Dispatch', url: 'https://richmond.com/' }
       ]
+    },
+    {
+      name: 'Miami',
+      state: 'FL',
+      lat: 25.7617,
+      lng: -80.1918,
+      feeds: [
+        { name: '7News', url: 'https://wsvn.com/news/local/feed/' },
+        { name: 'Local 10', url: 'https://www.local10.com/arc/outboundfeeds/rss/category/news/local/?outputType=xml' }
+      ],
+      localSites: [
+        { name: '7News', url: 'https://wsvn.com/' },
+        { name: 'Local 10', url: 'https://www.local10.com/' },
+        { name: 'NBC 6', url: 'https://www.nbcmiami.com/' },
+        { name: 'Miami Herald', url: 'https://www.miamiherald.com/' }
+      ]
+    },
+    {
+      name: 'Orlando',
+      state: 'FL',
+      lat: 28.5384,
+      lng: -81.3789,
+      feeds: [
+        { name: 'News 6', url: 'https://www.clickorlando.com/arc/outboundfeeds/rss/category/news/local/?outputType=xml' },
+        { name: 'WESH 2', url: 'https://www.wesh.com/topstories-rss', onlyStoriesAbout: 'Orlando' }
+      ],
+      localSites: [
+        { name: 'News 6', url: 'https://www.clickorlando.com/' },
+        { name: 'WESH 2', url: 'https://www.wesh.com/' },
+        { name: 'WFTV 9', url: 'https://www.wftv.com/' },
+        { name: 'Orlando Sentinel', url: 'https://www.orlandosentinel.com/' }
+      ]
+    },
+    {
+      name: 'Tampa',
+      state: 'FL',
+      lat: 27.9506,
+      lng: -82.4572,
+      feeds: [
+        { name: 'WFLA 8', url: 'https://www.wfla.com/news/local-news/feed/' },
+        { name: '10 Tampa Bay', url: 'https://www.wtsp.com/feeds/syndication/rss/news/local' }
+      ],
+      localSites: [
+        { name: 'WFLA 8', url: 'https://www.wfla.com/' },
+        { name: '10 Tampa Bay', url: 'https://www.wtsp.com/' },
+        { name: 'FOX 13', url: 'https://www.fox13news.com/' },
+        { name: 'Tampa Bay Times', url: 'https://www.tampabay.com/' }
+      ]
+    },
+    {
+      name: 'Jacksonville',
+      state: 'FL',
+      lat: 30.3322,
+      lng: -81.6557,
+      feeds: [
+        { name: 'News4JAX', url: 'https://www.news4jax.com/arc/outboundfeeds/rss/category/news/local/?outputType=xml' },
+        { name: 'First Coast News', url: 'https://www.firstcoastnews.com/feeds/syndication/rss/news/local' }
+      ],
+      localSites: [
+        { name: 'News4JAX', url: 'https://www.news4jax.com/' },
+        { name: 'First Coast News', url: 'https://www.firstcoastnews.com/' },
+        { name: 'Action News Jax', url: 'https://www.actionnewsjax.com/' },
+        { name: 'Florida Times-Union', url: 'https://www.jacksonville.com/' }
+      ]
+    },
+    {
+      // the whole island chain, so the pin stands in the middle of it (Marathon) with its own name
+      name: 'Florida Keys',
+      label: 'Keys News',
+      header: 'Florida Keys, FL',
+      lat: 24.7136,
+      lng: -81.0904,
+      feeds: [
+        { name: 'Keys Weekly', url: 'https://www.keysweekly.com/feed/' }
+      ],
+      localSites: [
+        { name: 'Keys Weekly', url: 'https://keysweekly.com/' },
+        { name: 'Florida Keys Keynoter', url: 'https://www.flkeysnews.com/' }
+      ]
     }
   ];
+
+  /* Famous landmarks around the world, with the same kind of pin. Pins isn't open there yet:
+     tapping one opens a window with the landmark's name and where it is, and says so.
+     To add one, add its name, where it is, and its spot (lat, lng). */
+  const LANDMARKS = [
+    { name: 'Eiffel Tower', where: 'Paris, France', lat: 48.8584, lng: 2.2945 },
+    { name: 'Big Ben', where: 'London, England', lat: 51.5007, lng: -0.1246 },
+    { name: 'Colosseum', where: 'Rome, Italy', lat: 41.8902, lng: 12.4922 },
+    { name: 'Statue of Liberty', where: 'New York, NY', lat: 40.6892, lng: -74.0445 },
+    { name: 'Golden Gate Bridge', where: 'San Francisco, CA', lat: 37.8199, lng: -122.4783 },
+    { name: 'Hollywood Sign', where: 'Los Angeles, CA', lat: 34.1341, lng: -118.3215 },
+    { name: 'Las Vegas Strip', where: 'Las Vegas, NV', lat: 36.1147, lng: -115.1728 },
+    { name: 'Grand Canyon', where: 'Grand Canyon, AZ', lat: 36.1069, lng: -112.1129 },
+    { name: 'Space Needle', where: 'Seattle, WA', lat: 47.6205, lng: -122.3493 },
+    { name: 'Mount Rushmore', where: 'Keystone, SD', lat: 43.8791, lng: -103.4591 },
+    { name: 'The Alamo', where: 'San Antonio, TX', lat: 29.4260, lng: -98.4861 },
+    { name: 'French Quarter', where: 'New Orleans, LA', lat: 29.9584, lng: -90.0644 },
+    { name: 'Gateway Arch', where: 'St. Louis, MO', lat: 38.6247, lng: -90.1848 },
+    { name: 'Cloud Gate', where: 'Chicago, IL', lat: 41.8827, lng: -87.6233 },
+    { name: 'Christ the Redeemer', where: 'Rio de Janeiro, Brazil', lat: -22.9519, lng: -43.2105 },
+    { name: 'Machu Picchu', where: 'Cusco Region, Peru', lat: -13.1631, lng: -72.5450 },
+    { name: 'Chichén Itzá', where: 'Yucatán, Mexico', lat: 20.6843, lng: -88.5678 },
+    { name: 'Pyramids of Giza', where: 'Giza, Egypt', lat: 29.9792, lng: 31.1342 },
+    { name: 'Taj Mahal', where: 'Agra, India', lat: 27.1751, lng: 78.0421 },
+    { name: 'Great Wall of China', where: 'Mutianyu, China', lat: 40.4319, lng: 116.5704 },
+    { name: 'Mount Fuji', where: 'Shizuoka, Japan', lat: 35.3606, lng: 138.7274 },
+    { name: 'Burj Khalifa', where: 'Dubai, UAE', lat: 25.1972, lng: 55.2744 },
+    { name: 'Sydney Opera House', where: 'Sydney, Australia', lat: -33.8568, lng: 151.2153 },
+    { name: 'Table Mountain', where: 'Cape Town, South Africa', lat: -33.9628, lng: 18.4098 }
+  ];
+  const NO_ACCESS_TITLE = "Pins isn't open here yet";
+  const EARLY_ACCESS_NOTE = "We're opening Pins one region at a time. Early access members will be the " +
+    'first to explore the whole world, starting in early 2027.';
 
   const HOW_MANY_HEADLINES = 15;
   const NEWS_FROM_LAST_DAYS = 7;
   const UPDATE_EVERY_MINUTES = 5;     // while a window is open, it checks for new stories this often
   const UPDATED_TIME_EVERY_MS = 30 * 1000; // "updated 3 min ago" is kept up to date this often
   const LONGEST_SUMMARY = 320;        // characters: longer summaries are cut short at a word
-  const PIN_ON_TOP_OF_PEOPLE = 5000;  // news pins are drawn over people's pins
 
   // the pin's size, in pixels, at normal size
   const HEAD_SIZE = 58;                 // the round head
@@ -66,9 +177,9 @@
   const LABEL_GAP = 8;                  // between the head and the name above it
 
   // on the round globe, the pin is small and pin-shaped: a little ball on a long, thin needle
-  const GLOBE_HEAD_SIZE = 14;
-  const GLOBE_NEEDLE_LENGTH = 24;
-  const GLOBE_NEEDLE_WIDTH = 2;
+  const GLOBE_HEAD_SIZE = 12;
+  const GLOBE_NEEDLE_LENGTH = 26;
+  const GLOBE_NEEDLE_WIDTH = 1.6;
 
   // over a city it's the big pin; it grows from this share of normal size to the next as you zoom in
   // (map-engine zoom: about 1 = the whole globe, 15 = a neighborhood)
@@ -79,7 +190,16 @@
   const NEEDLE_WIDTH = 5;
 
   // heads closer than this many pixels apart are pushed apart, so the pins splay out instead of overlapping
-  const HEAD_GAP = 3;
+  const HEAD_GAP = 2;
+
+  // the light comes from the top left, so a pin stuck in the globe casts its shadow toward the bottom right
+  const SHADOW_DIRECTION_X = 0.8;
+  const SHADOW_DIRECTION_Y = 0.6;
+  const SHADOW_LENGTH = 0.55;           // as a share of the pin's length
+  const SHADOW_DARKNESS = 0.45;
+
+  // a pin this far off the screen isn't drawn
+  const OFF_SCREEN_MARGIN = 250;        // pixels
 
   // between these zooms the pin turns from "stuck into the globe" to "standing up over the city"
   // (the globe flattens into a flat map at about map-engine zoom 6)
@@ -91,12 +211,14 @@
   // see directionOutOfTheGlobe) is left out altogether.
   const FAR_AROUND_THE_BACK = -0.35;
   const COVER_REACH = 200;              // pixels: how far around the pin the Earth's cover reaches (matches .np-cover)
-  const SIDE_BAR_ROOM = 84;           // pixels on the right taken up by the side bar
 
-  const NEWSPAPER_ICON =
+  // every pin's icon: a building, for "this place". (A city's pin opens that area's local news.)
+  const PLACE_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/>' +
-    '<path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"/></svg>';
+    '<path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10M2.5 10L12 3l9.5 7z"/></svg>';
+  const LOCK_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   const CLOSE_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' +
     '<path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -118,13 +240,16 @@
   }
 
   function start() {
+    makePinLayer();
     makeNewsWindow();
     for (const city of NEWS_CITIES) {
       addNewsPin(city);
     }
-    // The pins turn and grow with the map: redraw them right as it moves, in the same step that moves
-    // the pins themselves. (Waiting for the next screen refresh made them lag a frame behind and shake.)
-    pinsMap.gl.on('move', () => {
+    for (const landmark of LANDMARKS) {
+      addNewsPin({ ...landmark, isLandmark: true });
+    }
+    // The pins move, turn and grow with the map: redraw them every time the map draws a frame.
+    pinsMap.gl.on('render', () => {
       redrawPins();
       keepWindowOnPin();
     });
@@ -135,43 +260,57 @@
 
   /* ---------- the pins ---------- */
 
+  /* The pins have their own layer over the map, and are placed on it to the exact fraction of a pixel
+     every time the map draws. (The map's own markers jump to whole pixels, which made the pins shake
+     against the turning globe.) The layer lets taps through to the map; only the pins' heads and
+     names can be tapped. */
+  let pinLayer = null;
+
+  function makePinLayer() {
+    pinLayer = document.createElement('div');
+    pinLayer.className = 'news-pin-layer';
+    pinsMap.gl.getContainer().appendChild(pinLayer);
+  }
+
   const newsPins = []; // { city, parts } for each pin on the map
 
+  // a news pin for a city, or the same kind of pin for a landmark (city.isLandmark)
   function addNewsPin(city) {
-    // Everything is drawn from the spot where the needle goes into the ground (the marker's corner),
+    const pinName = city.isLandmark ? city.name : (city.label || `${city.name} News`);
+    // Everything is drawn from the spot where the needle goes into the ground,
     // so the pin can lean any way. The pieces are moved into place by drawPin below.
     const pinHtml =
-      `<div class="news-pin" role="button" tabindex="0" aria-label="${city.name} news">` +
+      `<div class="news-pin" role="button" tabindex="0" aria-label="${pinName}" title="${pinName}">` +
         '<span class="np-cover">' +
           '<span class="np-shadow"></span>' +
+          '<span class="np-cast"><span class="np-cast-needle"></span><span class="np-cast-head"></span></span>' +
           '<span class="np-dent"></span>' +
           '<span class="np-floater">' +
             '<span class="np-needle"></span>' +
-            `<span class="np-head">${NEWSPAPER_ICON}</span>` +
-            `<span class="np-label">${city.name} News</span>` +
+            `<span class="np-head">${PLACE_ICON}</span>` +
+            `<span class="np-label">${pinName}</span>` +
           '</span>' +
         '</span>' +
       '</div>';
-    const icon = L.divIcon({
-      className: 'news-pin-marker',
-      html: pinHtml,
-      iconSize: [0, 0],
-      iconAnchor: [0, 0]
+    const holder = document.createElement('div');
+    holder.innerHTML = pinHtml;
+    const pinElement = holder.firstElementChild;
+    pinLayer.appendChild(pinElement);
+    const head = pinElement.querySelector('.np-head');
+
+    // a tap on the pin belongs to the pin, not to the map underneath
+    for (const eventName of ['mousedown', 'touchstart', 'dblclick']) {
+      pinElement.addEventListener(eventName, event => event.stopPropagation());
+    }
+    pinElement.addEventListener('click', event => {
+      event.stopPropagation();
+      openPin(city, head);
     });
-    const marker = L.marker([city.lat, city.lng], {
-      icon,
-      zIndexOffset: PIN_ON_TOP_OF_PEOPLE,
-      title: `${city.name} News`
-    });
-    marker.addTo(pinsMap);
-    const head = marker.element.querySelector('.np-head');
-    marker.on('click', () => openNews(city, head));
 
     // the Enter key opens it too
-    const pinElement = marker.element.querySelector('.news-pin');
     pinElement.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
-        openNews(city, head);
+        openPin(city, head);
       }
     });
 
@@ -181,6 +320,9 @@
         pin: pinElement,
         cover: pinElement.querySelector('.np-cover'),
         shadow: pinElement.querySelector('.np-shadow'),
+        cast: pinElement.querySelector('.np-cast'),
+        castNeedle: pinElement.querySelector('.np-cast-needle'),
+        castHead: pinElement.querySelector('.np-cast-head'),
         dent: pinElement.querySelector('.np-dent'),
         icon: pinElement.querySelector('.np-head svg'),
         floater: pinElement.querySelector('.np-floater'),
@@ -191,14 +333,29 @@
     });
   }
 
+  // A city with its own big page (Norfolk, see city-page.js) opens that page.
+  // Every other pin opens the small news window.
+  function openPin(city, pinHead) {
+    const cityPage = window.PinsCityPage;
+    const hasItsOwnPage = !city.isLandmark && cityPage && cityPage.hasPage(city);
+    if (hasItsOwnPage) {
+      closeNews();
+      cityPage.open(city, pinHead);
+      return;
+    }
+    openNews(city, pinHead);
+  }
+
   /* ---------- drawing the pins ---------- */
 
   function redrawPins() {
     // the globe's outline on the screen, for pins going around the back of it
     const globe = pinsMap.gl.getZoom() < STANDING_UP_FROM_ZOOM ? globeOutline() : null;
-    // first work out where every pin would be, then splay out any that overlap, then draw them
+    // first work out where every pin would be, then splay out any that overlap,
+    // then keep the names from covering each other, then draw them
     const shapes = newsPins.map(newsPin => pinShape(newsPin, globe));
     splayOverlappingPins(shapes);
+    hideOverlappingNames(newsPins, shapes);
     newsPins.forEach((newsPin, index) => drawPin(newsPin, shapes[index], globe));
   }
 
@@ -311,6 +468,16 @@
     // from the ground to the middle of the head, when the pin is seen from the side
     const reach = needleLength + headSize / 2 - HEAD_OVER_NEEDLE * (headSize / HEAD_SIZE);
     const ground = map.project([newsPin.city.lng, newsPin.city.lat]);
+
+    // off the screen: not drawn
+    const container = map.getContainer();
+    const offScreen = ground.x < -OFF_SCREEN_MARGIN || ground.x > container.clientWidth + OFF_SCREEN_MARGIN ||
+      ground.y < -OFF_SCREEN_MARGIN || ground.y > container.clientHeight + OFF_SCREEN_MARGIN;
+    // on a tilted map, a spot past the horizon would float in the sky: not drawn
+    const pastTheHorizon = standingUp > 0.5 && ground.y < pinsMap.getHorizonY() + 4;
+    if (offScreen || pastTheHorizon) {
+      visible = 0;
+    }
     return {
       groundX: ground.x,
       groundY: ground.y,
@@ -328,12 +495,48 @@
   /* Pins whose heads would overlap lean away from each other, like two pins pushed into a ball
      close together: the heads move apart and the needles tilt, but each needle stays in its city. */
   function splayOverlappingPins(shapes) {
-    const ROUNDS = 4; // pushing two apart can bump into a third, so go over them a few times
+    const ROUNDS = 12; // pushing two apart can bump into a third, so go over them several times
     for (let round = 0; round < ROUNDS; round++) {
       for (let first = 0; first < shapes.length; first++) {
         for (let second = first + 1; second < shapes.length; second++) {
           pushHeadsApart(shapes[first], shapes[second]);
         }
+      }
+    }
+  }
+
+  /* Names over the pins (once they stand up) never cover each other: going through the pins,
+     the cities' news first, a name that would overlap one already shown is hidden. */
+  function hideOverlappingNames(pins, shapes) {
+    const LABEL_HEIGHT = 25;   // pixels, about the height of a name tag
+    const LABEL_SPACE = 4;     // pixels kept between name tags
+    const shownBoxes = [];
+    const order = pins.map((pin, index) => index);
+    order.sort((first, second) => Number(Boolean(pins[first].city.isLandmark)) - Number(Boolean(pins[second].city.isLandmark)));
+
+    for (const index of order) {
+      const shape = shapes[index];
+      shape.nameShows = false;
+      if (shape.visible === 0 || shape.standingUp < 0.5) {
+        continue;
+      }
+      const parts = pins[index].parts;
+      if (!parts.labelWidth) {
+        parts.labelWidth = parts.label.offsetWidth; // the name never changes, so measure it once
+      }
+      const middleX = shape.groundX + shape.headX;
+      const bottom = shape.groundY + shape.headY - shape.headSize / 2 - LABEL_GAP;
+      const box = {
+        left: middleX - parts.labelWidth / 2 - LABEL_SPACE,
+        right: middleX + parts.labelWidth / 2 + LABEL_SPACE,
+        top: bottom - LABEL_HEIGHT - LABEL_SPACE,
+        bottom: bottom + LABEL_SPACE
+      };
+      const overlaps = shownBoxes.some(shown =>
+        box.left < shown.right && box.right > shown.left && box.top < shown.bottom && box.bottom > shown.top);
+      if (!overlaps) {
+        shownBoxes.push(box);
+        shape.nameShows = true;
       }
     }
   }
@@ -379,6 +582,14 @@
     const parts = newsPin.parts;
     const { headX, headY, headSize, standingUp, stuckIn, visible } = shape;
 
+    // far around the back of the globe, off the screen or past the horizon: out of sight
+    parts.pin.style.visibility = visible > 0 ? '' : 'hidden';
+    if (visible === 0) {
+      return;
+    }
+    // the spot where the needle goes into the ground, to the exact fraction of a pixel
+    parts.pin.style.transform = `translate(${shape.groundX}px, ${shape.groundY}px)`;
+
     // the needle: from the ground to the middle of the head, turned to point the right way
     const needleLength = Math.hypot(headX, headY);
     const needleTurn = Math.atan2(headX, -headY) * 180 / Math.PI; // degrees clockwise from straight up
@@ -398,7 +609,8 @@
     // the name: just above the head, only once it stands up
     parts.label.style.transform =
       `translate(${headX}px, ${headY - headSize / 2 - LABEL_GAP}px) translate(-50%, -100%)`;
-    parts.label.style.opacity = String(standingUp);
+    parts.label.style.opacity = shape.nameShows ? String(standingUp) : '0';
+    parts.label.style.pointerEvents = shape.nameShows ? '' : 'none';
 
     // standing up, it bobs above a shadow; stuck into the globe it holds still,
     // with a small dark dent where the needle goes into the ground
@@ -406,8 +618,7 @@
     parts.dent.style.opacity = String(stuckIn);
     parts.floater.classList.toggle('floating', standingUp > 0.5);
 
-    // far around the back of the globe: out of sight
-    parts.pin.style.visibility = visible > 0 ? '' : 'hidden';
+    drawCastShadow(parts, shape);
 
     // Around the back of the globe, the Earth is in front of the pin: whatever part of it is over
     // the globe is covered, and only what sticks out past its edge shows. (The cover is a "mask": a
@@ -423,6 +634,29 @@
     } else {
       setMask(parts.cover, '');
     }
+  }
+
+  // Stuck into the globe, the pin casts a soft shadow on the ground: a thin line for the needle,
+  // ending in a round blur for the head, falling away from the light. Standing up over a city,
+  // the round shadow under it takes over.
+  function drawCastShadow(parts, shape) {
+    const darkness = shape.stuckIn * SHADOW_DARKNESS;
+    parts.cast.style.opacity = String(darkness);
+    if (darkness === 0) {
+      return;
+    }
+    const pinLength = Math.hypot(shape.headX, shape.headY);
+    const shadowLength = pinLength * SHADOW_LENGTH;
+    const shadowTurn = Math.atan2(SHADOW_DIRECTION_X, -SHADOW_DIRECTION_Y) * 180 / Math.PI;
+    parts.castNeedle.style.height = shadowLength + 'px';
+    parts.castNeedle.style.width = shape.needleWidth + 'px';
+    parts.castNeedle.style.transform = `translateX(-50%) rotate(${shadowTurn}deg)`;
+    const shadowHeadSize = shape.headSize * 0.9;
+    const shadowHeadX = SHADOW_DIRECTION_X * shadowLength - shadowHeadSize / 2;
+    const shadowHeadY = SHADOW_DIRECTION_Y * shadowLength - shadowHeadSize / 2;
+    parts.castHead.style.width = shadowHeadSize + 'px';
+    parts.castHead.style.height = shadowHeadSize + 'px';
+    parts.castHead.style.transform = `translate(${shadowHeadX}px, ${shadowHeadY}px)`;
   }
 
   // put a mask on an element, or take it off ('')
@@ -515,7 +749,7 @@
     newsWindow.setAttribute('aria-live', 'polite');
     newsWindow.innerHTML =
       '<header class="cn-top">' +
-        `<span class="cn-icon">${NEWSPAPER_ICON}</span>` +
+        `<span class="cn-icon">${PLACE_ICON}</span>` +
         '<div class="cn-titles"><h2 class="cn-title"></h2><p class="cn-sub"></p></div>' +
         `<button class="cn-close" aria-label="Close the news">${CLOSE_ICON}</button>` +
       '</header>' +
@@ -570,11 +804,16 @@
 
     // the globe holds still while you read (it turns again when the window closes)
     pinsMap.holdSpin('news');
-    // the header says where the news is from: the city and its state, like "Norfolk, VA"
-    newsWindow.querySelector('.cn-title').textContent = `${city.name}, ${city.state}`;
-    newsWindow.querySelector('.cn-sub').textContent = 'Latest local headlines';
     newsWindow.hidden = false;
-    showHeadlinesFor(city);
+    if (city.isLandmark) {
+      showNoAccessYet(city);
+    } else {
+      // the header says where the news is from: the city and its state, like "Norfolk, VA"
+      newsWindow.querySelector('.cn-icon').innerHTML = PLACE_ICON;
+      newsWindow.querySelector('.cn-title').textContent = city.header || `${city.name}, ${city.state}`;
+      newsWindow.querySelector('.cn-sub').textContent = 'Latest local headlines';
+      showHeadlinesFor(city);
+    }
     placeNewsWindow();
     slidePinIntoPlace();
 
@@ -620,27 +859,70 @@
   }
 
   /* The window comes straight out of the pin, like a speech bubble: beside the pin's head,
-     on its right (or its left, when there's no room on the right), with a sharp point aimed at the pin.
+     on its left (or its right, when there's no room on the left), with a sharp point aimed at the pin.
      On a screen too narrow for that (a phone), it goes above or under the pin instead.
-     It moves with the pin when the map moves. */
+     It moves with the pin when the map moves, and it always stays inside the clear part of the
+     screen: never over the side bar, the buttons along the right edge, or the location switcher. */
   const POINTER_SIZE = 10;             // how far the sharp point sticks out of the window
   const MOST_WINDOW_HEIGHT = 560;
+  const MOST_WINDOW_WIDTH = 380;
+  const SMALLEST_WINDOW_HEIGHT = 120;
   const SMALLEST_POINTER_INSET = 22;   // the point stays this far in from the window's corners
+  const GAP_FROM_CONTROLS = 8;         // pixels between the window and the app's buttons
 
-  function placeNewsWindow() {
+  // the app's buttons along the right edge of the screen: the side bar, the zoom bar,
+  // the "my location" button and the "pin in" button
+  const RIGHT_EDGE_CONTROLS = ['.dock', '#zbar', '#btnLocate', '#btnPin'];
+
+  // true when an element is on the screen and can be seen
+  function isShowing(element) {
+    if (!element || element.hidden || element.getClientRects().length === 0) {
+      return false;
+    }
+    const style = getComputedStyle(element);
+    return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0;
+  }
+
+  // The part of the screen the window may use: left of the buttons along the right edge,
+  // and below the location switcher ("Virginia") in the top left corner.
+  function clearArea() {
     const onAPhone = innerWidth < 600;
     const margin = onAPhone ? 8 : 16;
-    const screenRight = innerWidth - SIDE_BAR_ROOM;
-    const windowWidth = Math.min(380, screenRight - margin);
+
+    let right = innerWidth - margin;
+    for (const selector of RIGHT_EDGE_CONTROLS) {
+      const control = document.querySelector(selector);
+      if (!isShowing(control)) {
+        continue;
+      }
+      const box = control.getBoundingClientRect();
+      const onTheRightSide = box.left > innerWidth / 2;
+      if (onTheRightSide) {
+        right = Math.min(right, box.left - GAP_FROM_CONTROLS);
+      }
+    }
+
+    let top = margin;
+    const switcher = document.querySelector('.region-switcher');
+    if (isShowing(switcher)) {
+      top = Math.max(top, switcher.getBoundingClientRect().bottom + GAP_FROM_CONTROLS);
+    }
+
+    return { left: margin, top, right, bottom: innerHeight - margin };
+  }
+
+  function placeNewsWindow() {
+    const area = clearArea();
+    const windowWidth = Math.min(MOST_WINDOW_WIDTH, area.right - area.left);
     newsWindow.style.width = windowWidth + 'px';
 
     const pinIsThere = openPinHead && openPinHead.isConnected && openPinHead.getClientRects().length > 0;
     if (!pinIsThere) {
-      // no pin to come out of: the top middle of the screen
+      // no pin to come out of: the top middle of the clear part of the screen
       newsWindow.dataset.side = '';
-      newsWindow.style.left = Math.max(margin, screenRight / 2 - windowWidth / 2) + 'px';
-      newsWindow.style.top = margin + 'px';
-      newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, innerHeight - 2 * margin) + 'px';
+      newsWindow.style.left = (area.left + (area.right - area.left - windowWidth) / 2) + 'px';
+      newsWindow.style.top = area.top + 'px';
+      newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top) + 'px';
       return;
     }
 
@@ -655,30 +937,35 @@
       middleY: headBox.top + headBox.height / 2
     };
 
-    // which side of the pin: right, left, or (when neither fits) above or under it
-    const roomOnTheRight = screenRight - head.right - POINTER_SIZE - margin;
-    const roomOnTheLeft = head.left - POINTER_SIZE - margin;
+    // which side of the pin: left, right, or (when neither fits) above or under it
+    const roomOnTheLeft = head.left - POINTER_SIZE - area.left;
+    const roomOnTheRight = area.right - head.right - POINTER_SIZE;
     let side;
-    if (roomOnTheRight >= windowWidth) {
-      side = 'right';
-    } else if (roomOnTheLeft >= windowWidth) {
+    if (roomOnTheLeft >= windowWidth) {
       side = 'left';
+    } else if (roomOnTheRight >= windowWidth) {
+      side = 'right';
     } else {
-      const roomAbove = head.top - POINTER_SIZE - margin;
-      const roomBelow = innerHeight - groundBox.top - POINTER_SIZE - margin;
+      const roomAbove = head.top - POINTER_SIZE - area.top;
+      const roomBelow = area.bottom - groundBox.top - POINTER_SIZE;
       side = roomAbove >= roomBelow ? 'above' : 'below';
     }
 
     if (side === 'right' || side === 'left') {
-      placeBesideThePin(side, head, windowWidth, margin);
+      placeBesideThePin(side, head, windowWidth, area);
     } else {
-      placeAboveOrUnderThePin(side, head, groundBox.top, windowWidth, margin, screenRight);
+      placeAboveOrUnderThePin(side, head, groundBox.top, windowWidth, area);
     }
   }
 
-  // to the right or left of the pin's head, the point aimed at the middle of the head
-  function placeBesideThePin(side, head, windowWidth, margin) {
-    newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, innerHeight - 2 * margin) + 'px';
+  // a number kept between a smallest and a largest value
+  function keepBetween(value, smallest, largest) {
+    return Math.max(smallest, Math.min(largest, value));
+  }
+
+  // to the left or right of the pin's head, the point aimed at the middle of the head
+  function placeBesideThePin(side, head, windowWidth, area) {
+    newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top) + 'px';
     const windowHeight = newsWindow.offsetHeight;
 
     let left;
@@ -688,11 +975,9 @@
       left = head.left - POINTER_SIZE - windowWidth;
     }
 
-    // level with the head, but kept on the screen
-    const centeredTop = head.middleY - windowHeight / 2;
-    const top = Math.max(margin, Math.min(innerHeight - margin - windowHeight, centeredTop));
-    const pointerY = Math.max(SMALLEST_POINTER_INSET,
-      Math.min(windowHeight - SMALLEST_POINTER_INSET, head.middleY - top));
+    // level with the head, but kept inside the clear part of the screen
+    const top = keepBetween(head.middleY - windowHeight / 2, area.top, area.bottom - windowHeight);
+    const pointerY = keepBetween(head.middleY - top, SMALLEST_POINTER_INSET, windowHeight - SMALLEST_POINTER_INSET);
 
     newsWindow.dataset.side = side;
     newsWindow.style.left = left + 'px';
@@ -704,12 +989,13 @@
     newsWindow.style.transformOrigin = `${tipX}px ${pointerY}px`;
   }
 
-  // above the pin's head or under the pin (narrow screens), the point aimed at the pin
-  function placeAboveOrUnderThePin(side, head, groundY, windowWidth, margin, screenRight) {
-    const roomAbove = head.top - POINTER_SIZE - margin;
-    const roomBelow = innerHeight - groundY - POINTER_SIZE - margin;
-    const room = Math.max(120, side === 'above' ? roomAbove : roomBelow);
-    newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, room) + 'px';
+  // above the pin or under it (narrow screens like phones), the point aimed at the pin
+  function placeAboveOrUnderThePin(side, head, groundY, windowWidth, area) {
+    const roomAbove = head.top - POINTER_SIZE - area.top;
+    const roomBelow = area.bottom - groundY - POINTER_SIZE;
+    const room = side === 'above' ? roomAbove : roomBelow;
+    const height = keepBetween(room, SMALLEST_WINDOW_HEIGHT, Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top));
+    newsWindow.style.maxHeight = height + 'px';
     const windowHeight = newsWindow.offsetHeight;
 
     let top;
@@ -718,12 +1004,12 @@
     } else {
       top = groundY + POINTER_SIZE;
     }
+    // never past the clear part of the screen (even when the pin is right at its edge)
+    top = keepBetween(top, area.top, area.bottom - windowHeight);
 
-    // centered over the pin, but kept on the screen
-    const centeredLeft = head.middleX - windowWidth / 2;
-    const left = Math.max(margin, Math.min(screenRight - windowWidth, centeredLeft));
-    const pointerX = Math.max(SMALLEST_POINTER_INSET,
-      Math.min(windowWidth - SMALLEST_POINTER_INSET, head.middleX - left));
+    // centered over the pin, but kept inside the clear part of the screen
+    const left = keepBetween(head.middleX - windowWidth / 2, area.left, area.right - windowWidth);
+    const pointerX = keepBetween(head.middleX - left, SMALLEST_POINTER_INSET, windowWidth - SMALLEST_POINTER_INSET);
 
     newsWindow.dataset.side = side;
     newsWindow.style.left = left + 'px';
@@ -758,11 +1044,12 @@
     if (!onAPhone) {
       return;
     }
-    const screenRight = innerWidth - SIDE_BAR_ROOM;
+    // the middle of the clear part of the screen (left of the side bar and its buttons)
+    const area = clearArea();
     const headBox = openPinHead.getBoundingClientRect();
     const headX = headBox.left + headBox.width / 2;
     const headY = headBox.top + headBox.height / 2;
-    const targetX = screenRight / 2;
+    const targetX = (area.left + area.right) / 2;
     const targetY = innerHeight * PIN_HEIGHT_ON_A_PHONE;
 
     const slideX = headX - targetX;
@@ -782,6 +1069,29 @@
     }
   }
   addEventListener('resize', keepWindowOnPin);
+
+  /* ---------- a landmark somewhere Pins isn't open yet ---------- */
+
+  function showNoAccessYet(landmark) {
+    stopUpdatingBySelf();
+    newsWindow.querySelector('.cn-icon').innerHTML = PLACE_ICON;
+    newsWindow.querySelector('.cn-title').textContent = landmark.name;
+    newsWindow.querySelector('.cn-sub').textContent = landmark.where;
+
+    const body = newsWindow.querySelector('.cn-body');
+    body.innerHTML = '';
+    const note = document.createElement('div');
+    note.className = 'cn-locked';
+    note.innerHTML = `<span class="cn-lock">${LOCK_ICON}</span>`;
+    const title = document.createElement('b');
+    title.textContent = NO_ACCESS_TITLE;
+    const earlyAccess = document.createElement('p');
+    earlyAccess.textContent = EARLY_ACCESS_NOTE;
+    note.appendChild(title);
+    note.appendChild(earlyAccess);
+    body.appendChild(note);
+    body.scrollTop = 0;
+  }
 
   /* ---------- loading the headlines ----------
      Opening a city shows the stories loaded before straight away (if there are some),
@@ -1061,7 +1371,7 @@
 
   function toggleStory(row, button, link) {
     const wasOpen = row.classList.contains('open');
-    for (const otherRow of newsWindow.querySelectorAll('.cn-row.open')) {
+    for (const otherRow of row.parentElement.querySelectorAll('.cn-row.open')) {
       otherRow.classList.remove('open');
       otherRow.querySelector('.cn-story').setAttribute('aria-expanded', 'false');
     }
@@ -1123,6 +1433,13 @@
     }
     return `${days} days ago`;
   }
+
+  // the city pages (city-page.js) show the same news, so they borrow these
+  window.PinsCityNews = {
+    loadHeadlines,
+    makeHeadlineRow,
+    makeLocalSiteLinks
+  };
 
   waitForMap();
 })();

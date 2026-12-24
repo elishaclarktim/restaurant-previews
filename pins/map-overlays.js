@@ -61,6 +61,17 @@
   /* ---------- 1. the location switcher ----------
      A small button at the top left shows the region the map is keeping to ("Virginia").
      Tap it for the list of regions (from map-settings.js); pick one and the map flies there. */
+  // true once someone is signed in: the app keeps your account in this browser under 'pins.v1'
+  // (the same place app.js saves it), and a signed-in app has "me" in it
+  function someoneIsSignedIn() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pins.v1'));
+      return Boolean(saved && saved.me);
+    } catch (problem) {
+      return false;
+    }
+  }
+
   function addLocationSwitcher() {
     const regions = pinsMap.getRegions();
     if (regions.length < 2) {
@@ -95,13 +106,20 @@
     // the button's words and the check mark follow the region the map is in
     function showCurrentRegion() {
       const region = pinsMap.getRegion();
-      const name = region ? region.name : 'Whole world';
+      const name = region ? region.name : 'World';
       button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.6-7-12a7 7 0 0 1 14 0c0 5.4-7 12-7 12z"/><circle cx="12" cy="9" r="2.6"/></svg>' +
         '<span></span>' +
         '<svg class="region-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
       button.querySelector('span').textContent = name;
-      button.setAttribute('aria-label', 'Location: ' + name + '. Tap to go somewhere else');
+      // before signing in, the switcher only shows where you are: no arrow, and tapping does nothing
+      const signedIn = someoneIsSignedIn();
+      switcher.classList.toggle('signed-out', !signedIn);
+      if (signedIn) {
+        button.setAttribute('aria-label', 'Location: ' + name + '. Tap to go somewhere else');
+      } else {
+        button.setAttribute('aria-label', 'Location: ' + name);
+      }
       for (const choice of menu.querySelectorAll('.region-choice')) {
         const isCurrent = region && choice.dataset.region === region.id;
         choice.setAttribute('aria-checked', isCurrent ? 'true' : 'false');
@@ -121,6 +139,11 @@
     }
 
     button.addEventListener('click', () => {
+      // the list only opens for someone who's signed in
+      if (!someoneIsSignedIn()) {
+        showCurrentRegion();
+        return;
+      }
       if (menu.hidden) {
         openMenu();
       } else {

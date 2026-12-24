@@ -13,7 +13,7 @@ window.PINS_SETTINGS = {
 
   /* ---------- the globe ---------- */
   // Zoomed far out, the map is a round globe; zooming in flattens it smoothly into the city.
-  // You reach the globe from "Whole world" in the location switcher (Virginia stops at its edges).
+  // You reach the globe from "World" in the location switcher (Virginia stops at its edges).
   globe: true,
 
   /* ---------- 3D buildings ---------- */
@@ -86,7 +86,7 @@ window.PINS_SETTINGS = {
   regions: [
     { id: 'virginia', name: 'Virginia', edges: [-83.70, 36.50, -75.20, 39.50] },
     { id: 'florida', name: 'Florida', edges: [-87.65, 24.40, -79.95, 31.05] },
-    { id: 'world', name: 'Whole world' }       // no edges: zoom all the way out to the globe
+    { id: 'world', name: 'World' }       // no edges: zoom all the way out to the globe
   ],
 
   /* ---------- extras ---------- */

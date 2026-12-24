@@ -113,7 +113,7 @@
   const LOWEST_ZOOM = 0;                // never zoom out farther than this (map-engine zoom)
 
   // the opening: a spinning globe, then the flight down to you (see showSpinningGlobe and flyDownFromGlobe)
-  const GLOBE_SPIN_DEGREES_PER_SECOND = 4;   // how fast the planet turns while the app finds you
+  const GLOBE_SPIN_DEGREES_PER_SECOND = 1.5; // how fast the planet turns by itself
   const GLOBE_SHARE_OF_SCREEN = 0.85;        // the globe is this wide, as a share of the screen's shorter side
   const STATE_VIEW_ZOOM = 6;                 // map-engine zoom: about a whole state on screen
   const CITY_COMING_IN_ZOOM = 12.5;          // map-engine zoom: the city below, as the camera comes in
@@ -352,7 +352,7 @@
      region. Moving somewhere else on purpose (the location switcher, a search, tapping a friend
      who's far away) switches to the region that spot is in. A region with no edges is the whole world. */
 
-  const WHOLE_WORLD = REGIONS.find(region => !region.edges) || { id: 'world', name: 'Whole world' };
+  const WHOLE_WORLD = REGIONS.find(region => !region.edges) || { id: 'world', name: 'World' };
 
   // the region with this id, or null if there isn't one
   function findRegion(id) {
@@ -763,7 +763,7 @@
 
     // Someone tried to zoom out. Inside a region (Virginia, Florida), the map stops a little past
     // where the whole region fits. Trying to go farther out than that takes you out to the whole
-    // world: the camera rises up to the globe, and the location switcher says "Whole world".
+    // world: the camera rises up to the globe, and the location switcher says "World".
     noticeZoomingOut() {
       const inARegion = !this.inWholeWorld();
       const busy = this.regionLimitsWaiting || this.flyingDown;
@@ -794,10 +794,7 @@
         return;
       }
       this.lastNoAccessMessage = now;
-      const openNames = REGIONS
-        .filter(region => OPEN_REGIONS.includes(region.id))
-        .map(region => region.name);
-      const message = `You don't have access to Pins in this region yet. Try ${openNames.join(' or ')}.`;
+      const message = "Pins isn't open here yet.";
       this.fire('noaccess', { message });
     }
 
@@ -2014,6 +2011,37 @@
           this.spinAgainSoon(SPIN_AGAIN_AFTER_MS, () => pressing === 0);
         }
       });
+
+      // on a computer, the space bar pauses the turning globe, and starts it again
+      addEventListener('keydown', event => this.spaceBarPausesTheGlobe(event));
+    }
+
+    /* The space bar pauses the globe (it holds still, even after you drag it), and pressing it
+       again lets it turn again. It only works while you're looking at the globe, and never while
+       you're typing in a box or have a button picked (there, the space bar does its usual thing). */
+    spaceBarPausesTheGlobe(event) {
+      const isSpaceBar = event.code === 'Space' || event.key === ' ';
+      const withOtherKeys = event.metaKey || event.ctrlKey || event.altKey;
+      if (!isSpaceBar || withOtherKeys || event.repeat) {
+        return;
+      }
+      const target = event.target;
+      const typingOrPressing = target && target.closest &&
+        target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"]');
+      if (typingOrPressing) {
+        return;
+      }
+      const lookingAtTheGlobe = this.inWholeWorld() && this.isRoundGlobe();
+      if (!lookingAtTheGlobe) {
+        return;
+      }
+      event.preventDefault(); // (the space bar would otherwise scroll the page)
+      const isPaused = this.spinHolds.has('space bar');
+      if (isPaused) {
+        this.releaseSpin('space bar');
+      } else {
+        this.holdSpin('space bar');
+      }
     }
 
     // start turning again after a moment, if nothing's going on by then

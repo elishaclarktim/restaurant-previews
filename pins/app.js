@@ -6789,15 +6789,118 @@
     return c.toDataURL('image/jpeg', 0.85);
   }
 
+  /* ---------- who can join: people who live in Virginia or Florida ----------
+     Signing up asks for your ZIP code. The first three digits of a ZIP code say where it is:
+     Virginia's start with 201 or 220 to 246, Florida's with 320 to 339, 341, 342, 344, 346, 347 or 349.
+     Anyone else can't join until Pins opens to the whole world (early 2027). */
+  const ZIP_STARTS_BY_STATE = {
+    Virginia: [[201, 201], [220, 246]],
+    Florida: [[320, 339], [341, 342], [344, 344], [346, 347], [349, 349]]
+  };
+
+  // the state a 5-digit ZIP code is in (Virginia or Florida), or null
+  function stateForZip(zip) {
+    const isFiveDigits = /^[0-9]{5}$/.test(zip);
+    if (!isFiveDigits) {
+      return null;
+    }
+    const firstThree = Number(zip.slice(0, 3));
+    for (const [state, ranges] of Object.entries(ZIP_STARTS_BY_STATE)) {
+      for (const [lowest, highest] of ranges) {
+        if (firstThree >= lowest && firstThree <= highest) {
+          return state;
+        }
+      }
+    }
+    return null;
+  }
+
+  // under the ZIP code box: why it didn't work
+  function showZipProblem(zip) {
+    const note = $('#zipNote');
+    const isFiveDigits = /^[0-9]{5}$/.test(zip);
+    const message = isFiveDigits
+      ? "Sorry, Pins isn't available in your area yet. It opens to everyone in early 2027."
+      : 'Enter your 5-digit ZIP code.';
+    if (note) {
+      note.textContent = message;
+      note.classList.add('zip-problem');
+      note.closest('label').querySelector('input').focus();
+    } else {
+      toast(message);
+    }
+  }
+
+  /* ---------- checking that you really live where your ZIP code says ----------
+     Anyone could type a Virginia or Florida ZIP code, so right after signing up Pins asks the
+     device where it is. If that spot isn't in the same state as the ZIP code (or location is off),
+     the new account is erased and you're back at the sign-up screen. */
+  const NO_LOCATION_MESSAGE =
+    "Pins needs your location to finish making your account. Turn location on for this site and try again.";
+  const WRONG_PLACE_MESSAGE =
+    "The ZIP code you entered doesn't match your location, so your account wasn't made.";
+
+  // rough boxes around each state, only used if the map service can't be reached
+  const ROUGH_STATE_BOXES = {
+    Virginia: { south: 36.54, north: 39.47, west: -83.68, east: -75.16 },
+    Florida: { south: 24.3, north: 31.0, west: -87.64, east: -79.8 }
+  };
+
+  // the state a spot is in, by the rough boxes above (or null)
+  function roughStateAt(lat, lng) {
+    for (const [state, box] of Object.entries(ROUGH_STATE_BOXES)) {
+      const insideNorthSouth = lat >= box.south && lat <= box.north;
+      const insideEastWest = lng >= box.west && lng <= box.east;
+      if (insideNorthSouth && insideEastWest) {
+        return state;
+      }
+    }
+    return null;
+  }
+
+  // Asks Mapbox which state a spot is in. Calls back with 'Virginia', 'Florida' or null
+  // (somewhere else). If Mapbox can't be reached, uses the rough boxes instead.
+  function findStateAt(lat, lng, callback) {
+    const key = window.PINS_MAPBOX_KEY;
+    if (!key) {
+      callback(roughStateAt(lat, lng));
+      return;
+    }
+    const address = 'https://api.mapbox.com/geocoding/v5/mapbox.places/' +
+      lng + ',' + lat + '.json?types=region&limit=1&access_token=' + encodeURIComponent(key);
+    fetch(address)
+      .then(response => response.json())
+      .then(answer => {
+        const region = answer.features && answer.features[0];
+        const code = region && region.properties ? region.properties.short_code : '';
+        if (code === 'US-VA') {
+          callback('Virginia');
+        } else if (code === 'US-FL') {
+          callback('Florida');
+        } else {
+          callback(null);
+        }
+      })
+      .catch(() => callback(roughStateAt(lat, lng)));
+  }
+
+  // erases the account that was just being made, and goes back to the sign-up screen
+  function turnAwayNewAccount(message) {
+    try {
+      localStorage.removeItem(KEY);
+    } catch (e) {}
+    flashNext(message);
+    location.reload();
+  }
+
   function profileForm(isNew) {
     const u = S.me || {
       name: '',
       handle: '',
       bio: ''
     };
-    return `${isNew ? `<div class="hero-pin" aria-hidden="true">${LOGO_SVG}</div><h2 class="hero">Welcome to Pins</h2>
-    <p>Make your pin. Every place you pin in becomes a post on your profile, and only friends you accept can see it.</p>
-    <p class="muted">This prototype is filled with sample people in Virginia Beach and Miami so you can try everything.</p>` : '<h2>Edit profile</h2>'}
+    return `${isNew ? `<div class="hero-pin" aria-hidden="true">${LOGO_SVG}</div><h2 class="hero">Welcome to <span class="hero-brand">Pins</span></h2>
+    <p>Whether you're new or native, explore your city like never before. Every place you pin in becomes a post on your profile, and only friends you accept can see it.</p>` : '<h2>Edit profile</h2>'}
   <form id="profileForm" class="form">
     ${isNew ? '' : coverPickerHtml(u)}
     <div class="av-edit">
@@ -6811,6 +6914,8 @@
     <label>Name<input name="name" required maxlength="40" value="${esc(nameOf(u))}" autocomplete="name"></label>
     <label>Username<input name="handle" required maxlength="24" pattern="@?[A-Za-z0-9._]+" value="${esc(u.handle)}" autocapitalize="off" spellcheck="false" placeholder="letters, numbers, . and _"></label>
     <label>Bio<textarea name="bio" maxlength="120" rows="2">${esc(u.bio)}</textarea></label>
+    ${isNew ? `<label>ZIP code<input name="zip" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code" placeholder="5 digits">
+      <small class="muted" id="zipNote"></small></label>` : ''}
     ${isNew ? '' : `<label>Gender<input name="gender" list="genders" maxlength="30" value="${esc(u.gender || '')}" placeholder="Prefer not to say">
       <datalist id="genders"><option value="Woman"><option value="Man"><option value="Non-binary"><option value="Prefer not to say"></datalist><small class="muted">Only you can see this.</small></label>
     <fieldset class="links-f"><legend>Links</legend>${LINKS.map(([k, label]) => `<label class="lk"><span>${label}</span><input name="lk_${k}" maxlength="${k === 'website' ? 120 : 40}" value="${esc((u.links || {})[k] || '')}" placeholder="${k === 'website' ? 'https://…' : 'username'}" autocapitalize="off" spellcheck="false"${k === 'website' ? ' inputmode="url"' : ''}></label>`).join('')}</fieldset>`}
@@ -8129,7 +8234,7 @@
       btn.disabled = true;
       btn.innerHTML = 'Finding you' + FINDING_DOTS;
     }
-    save();
+    // (the account isn't saved until your location has been checked: see land below)
     const findingSince = performance.now();
     let landed = false;
     const land = (p, note) => {
@@ -8147,16 +8252,25 @@
         });
       });
     };
-    // no location: land at the app's home spot, not in whichever city the sign-up screen showed
-    const fallback = why => land(CENTER.slice(), `${why} Your pin is at Virginia Beach for now.`);
-    if (!navigator.geolocation) return fallback("Location isn't available in this browser.");
+    // no location: we can't check where you live, so no account
+    if (!navigator.geolocation) {
+      turnAwayNewAccount(NO_LOCATION_MESSAGE);
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       pos => {
         const p = [pos.coords.latitude, pos.coords.longitude];
-        setYou(p);
-        land(p);
+        findStateAt(p[0], p[1], stateHere => {
+          const matchesZip = stateHere !== null && stateHere === S.me.homeState;
+          if (!matchesZip) {
+            turnAwayNewAccount(WRONG_PLACE_MESSAGE);
+            return;
+          }
+          setYou(p);
+          land(p);
+        });
       },
-      err => fallback(geoWhy(err)), {
+      () => turnAwayNewAccount(NO_LOCATION_MESSAGE), {
         enableHighAccuracy: true,
         timeout: 10000
       });
@@ -9775,6 +9889,16 @@
         bio = f.get('bio').trim();
       if (!name || !handle) return;
       const isNew = !S.me;
+      // signing up: only people who live in Virginia or Florida can join for now (see "who can join")
+      let homeState = null;
+      if (isNew) {
+        const zip = (f.get('zip') || '').trim();
+        homeState = stateForZip(zip);
+        if (!homeState) {
+          showZipProblem(zip);
+          return;
+        }
+      }
       if (isNew && savedAccounts()[handle.toLowerCase()]) return toast(
         `@${handle} is already an account on this device. Sign in instead, or pick another handle.`);
       S.me = {
@@ -9787,6 +9911,10 @@
         handle,
         bio
       };
+      if (isNew) {
+        S.me.zip = (f.get('zip') || '').trim();
+        S.me.homeState = homeState;
+      }
       if (f.has('gender')) {
         S.me.gender = f.get('gender').trim().slice(0, 30);
         const links = {};
