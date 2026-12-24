@@ -5201,13 +5201,13 @@ button.set-row:hover {
 .plpin::after {
   content: '';
   position: absolute;
-  left: -6px;
-  bottom: -2px;
-  width: 12px;
-  height: 4px;
+  left: -8px;
+  bottom: -3px;
+  width: 16px;
+  height: 6px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, .5);
-  filter: blur(1.5px)
+  /* a soft shadow that fades at its edges (a blur filter on every pin was slow to draw) */
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0))
 }
 
 .plpin .phead {
@@ -5337,13 +5337,13 @@ button.set-row:hover {
 .cpin::after {
   content: '';
   position: absolute;
-  left: -5px;
-  bottom: -2px;
-  width: 10px;
-  height: 4px;
+  left: -7px;
+  bottom: -3px;
+  width: 14px;
+  height: 6px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, .55);
-  filter: blur(1.5px);
+  /* a soft shadow that fades at its edges (a blur filter on every pin was slow to draw) */
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0));
   z-index: -1
 }
 
@@ -6143,6 +6143,13 @@ button.set-row:hover {
   pointer-events: none;
   transform: translate(-50%, -100%);
   filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .45));
+}
+
+/* ---------- checking what makes the app slow (?nopins in the web address, see map-overlays.js) ----------
+   The app's own things on the map are hidden, so the speed box shows how fast the map is alone. */
+.checking-without-pins .pins-marker,
+.checking-without-pins .explore-windows {
+  display: none !important
 }
 
 /* ---------- light mode: smoother on slower computers (see "light mode" in map3d.js) ----------

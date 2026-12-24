@@ -1294,7 +1294,8 @@
         const shareOfWayIn = Math.min(1, (zf - CARD_FULL_SIZE_ZOOM) / (CARD_CLOSEST_ZOOM - CARD_FULL_SIZE_ZOOM));
         cardSize = 1 + (CARD_BIGGEST_SIZE - 1) * shareOfWayIn;
       }
-      setMapStyleValue(document.documentElement, '--card-scale', cardSize.toFixed(3));
+      // (in steps of 1%: each change restyles the whole page, so it shouldn't change every frame)
+      setMapStyleValue(document.documentElement, '--card-scale', cardSize.toFixed(2));
       setMapStyleValue(el, '--ds', ds.toFixed(2));
       // your own @username is grown back up when the pins are small, so it stays readable
       const myNameScale = Math.max(1, MY_NAME_SMALLEST_SIZE / ps);

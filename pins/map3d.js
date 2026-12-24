@@ -52,6 +52,9 @@
   const SHOW_BUILDINGS = setting('buildings', true);
   const FAR_BUILDINGS = setting('farBuildings', true);       // false = far buildings shrink away (lighter)
   const ZOOMED_OUT_BUILDINGS = setting('zoomedOutBuildings', true); // buildings from app zoom 14 in, not just 16 (see addZoomedOutBuildings)
+  // For checking what makes the app slow: add ?no3d to the end of the web address and the map
+  // has no 3D buildings, trees or landmarks. Everything else stays the same.
+  const NO_3D_FOR_CHECKING = new URLSearchParams(location.search).has('no3d');
   const SHOW_LANDMARKS = setting('landmarks', true);
   const SHOW_FACADES = setting('facades', false);
   const TREES_ALLOWED = setting('trees', false);             // the one switch for 3D trees everywhere
@@ -436,7 +439,7 @@
           basemap: {
             // the light: a set look ('dusk'...), or with 'auto' the real time of day (see startLighting)
             lightPreset: LIGHT_PRESET === 'auto' ? 'night' : LIGHT_PRESET,
-            show3dObjects: true,                            // the main switch for everything 3D below
+            show3dObjects: !NO_3D_FOR_CHECKING,             // the main switch for everything 3D below
             show3dBuildings: SHOW_BUILDINGS,                // 3D buildings
             show3dTrees: false,                             // 3D trees: turned on later where wanted (see startTreesByZoom)
             show3dFacades: SHOW_FACADES,                    // detailed windows on every building: slow (the new look turns them on in its regions)
@@ -872,7 +875,7 @@
        Farther out than app zoom 14 there are no buildings in either map's data.
        Light mode (slower phones) skips them: less to draw. */
     addZoomedOutBuildings() {
-      if (!ZOOMED_OUT_BUILDINGS || !SHOW_BUILDINGS || this.lightMode) {
+      if (!ZOOMED_OUT_BUILDINGS || !SHOW_BUILDINGS || this.lightMode || NO_3D_FOR_CHECKING) {
         return;
       }
       if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
@@ -1158,6 +1161,11 @@
     hideIfPastHorizon(marker, horizonY = this.getHorizonY()) {
       const point = this.gl.project(toLngLatArray(marker.position));
       const isPastHorizon = point.y < horizonY + 4;
+      // only touch the pin when that changes: this runs on every frame the map moves
+      const wasPastHorizon = 'pastHorizon' in marker.element.dataset;
+      if (isPastHorizon === wasPastHorizon) {
+        return;
+      }
       if (isPastHorizon) {
         marker.element.dataset.pastHorizon = '';
       } else {

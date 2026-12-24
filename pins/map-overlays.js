@@ -2,7 +2,8 @@
      1. the location switcher (top left): jump to another region on purpose
      2. "Be the first to pin here." when there are no pins where you're looking
      3. the speed box: frame rate and how many pins are drawn (debugOverlay in map-settings.js,
-        or add ?debug to the end of the web address)
+        or add ?debug to the end of the web address). For finding what makes the app slow, ?nopins
+        hides the app's things on the map and ?no3d the map's 3D buildings and trees.
    The map itself is in map3d.js; its settings are in map-settings.js. */
 (() => {
   const SETTINGS = window.PINS_SETTINGS || {};
@@ -28,9 +29,16 @@
   function start() {
     addLocationSwitcher();
     addFirstPinHint();
-    const debugInAddress = new URLSearchParams(location.search).has('debug');
+    const addressSwitches = new URLSearchParams(location.search);
+    const debugInAddress = addressSwitches.has('debug');
     if (SETTINGS.debugOverlay || debugInAddress) {
       addSpeedBox();
+    }
+    // For checking what makes the app slow: add ?nopins to the end of the web address and the
+    // app's own things on the map (people's pins, friend bubbles, event windows) are hidden.
+    // (?no3d does the same for the map's 3D buildings and trees: see map3d.js.)
+    if (addressSwitches.has('nopins')) {
+      document.documentElement.classList.add('checking-without-pins');
     }
   }
 
