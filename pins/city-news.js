@@ -576,6 +576,7 @@
     newsWindow.hidden = false;
     showHeadlinesFor(city);
     placeNewsWindow();
+    slidePinIntoPlace();
 
     newsWindow.animate(
       [
@@ -649,7 +650,7 @@
     const head = {
       left: headBox.left,
       right: headBox.right,
-      top: headBox.top,
+      top: topOfThePin(headBox),
       middleX: headBox.left + headBox.width / 2,
       middleY: headBox.top + headBox.height / 2
     };
@@ -731,6 +732,47 @@
 
     const tipY = side === 'above' ? windowHeight + POINTER_SIZE : -POINTER_SIZE;
     newsWindow.style.transformOrigin = `${pointerX}px ${tipY}px`;
+  }
+
+  // the top of the open pin: its name tag over the head when that's showing, or else its head
+  function topOfThePin(headBox) {
+    const label = openPinHead.parentElement.querySelector('.np-label');
+    const labelIsShowing = label && Number(label.style.opacity || 1) > 0.5;
+    if (!labelIsShowing) {
+      return headBox.top;
+    }
+    return Math.min(headBox.top, label.getBoundingClientRect().top);
+  }
+
+  /* On a phone, when the news opens, the map slides so the pin sits low in the middle of the screen,
+     with the window filling the space above it. (On a computer the map stays where it is.) */
+  const PIN_HEIGHT_ON_A_PHONE = 0.78;  // the pin's head sits this far down a phone's screen (0 = top, 1 = bottom)
+  const SLIDE_SECONDS = 0.65;
+
+  function slidePinIntoPlace() {
+    const pinIsThere = openPinHead && openPinHead.isConnected && openPinHead.getClientRects().length > 0;
+    if (!pinIsThere) {
+      return;
+    }
+    const onAPhone = innerWidth < 600;
+    if (!onAPhone) {
+      return;
+    }
+    const screenRight = innerWidth - SIDE_BAR_ROOM;
+    const headBox = openPinHead.getBoundingClientRect();
+    const headX = headBox.left + headBox.width / 2;
+    const headY = headBox.top + headBox.height / 2;
+    const targetX = screenRight / 2;
+    const targetY = innerHeight * PIN_HEIGHT_ON_A_PHONE;
+
+    const slideX = headX - targetX;
+    const slideY = headY - targetY;
+    const TOO_SMALL_TO_BOTHER = 4; // pixels
+    if (Math.hypot(slideX, slideY) < TOO_SMALL_TO_BOTHER) {
+      return;
+    }
+    // the window rides along on its pin (see keepWindowOnPin)
+    pinsMap.gl.panBy([slideX, slideY], { duration: SLIDE_SECONDS * 1000 });
   }
 
   // keep the window on its pin while the map moves

@@ -650,17 +650,19 @@
       this.gl.on('move', () => this.updateWorldLock());
       this.gl.on('moveend', () => this.finishWorldMove());
 
-      // trying to zoom in with the mouse wheel, a trackpad pinch, a double click or two fingers
+      // trying to zoom in or out with the mouse wheel, a trackpad pinch, a double click or two fingers
       const container = this.gl.getContainer();
       container.addEventListener('wheel', event => {
-        const zoomingIn = event.deltaY < 0;
-        if (zoomingIn) {
+        if (event.deltaY < 0) {
           this.noticeZoomingIn();
         }
-      }, { passive: true });
+        if (event.deltaY > 0) {
+          this.noticeZoomingOut();
+        }
+      }, { passive: true, capture: true });
       container.addEventListener('dblclick', () => this.noticeZoomingIn());
 
-      let fingersApart = null; // how far apart two fingers are, while pinching
+      let fingersApart = null; // how far apart two fingers were when last checked, while pinching
       const distanceBetweenFingers = touches => Math.hypot(
         touches[0].clientX - touches[1].clientX,
         touches[0].clientY - touches[1].clientY);
@@ -670,15 +672,20 @@
           return;
         }
         const distance = distanceBetweenFingers(event.touches);
-        const SPREAD_PIXELS = 12; // fingers spreading this much counts as zooming in
-        if (fingersApart !== null && distance - fingersApart > SPREAD_PIXELS) {
+        if (fingersApart === null) {
+          fingersApart = distance;
+          return;
+        }
+        const FINGER_MOVE_PIXELS = 12; // fingers spreading or closing this much counts as zooming
+        if (distance - fingersApart > FINGER_MOVE_PIXELS) {
           this.noticeZoomingIn();
           fingersApart = distance;
         }
-        if (fingersApart === null || distance < fingersApart) {
+        if (fingersApart - distance > FINGER_MOVE_PIXELS) {
+          this.noticeZoomingOut();
           fingersApart = distance;
         }
-      }, { passive: true });
+      }, { passive: true, capture: true });
       container.addEventListener('touchend', () => {
         fingersApart = null;
       }, { passive: true });
@@ -749,6 +756,24 @@
       const notZoomingOut = engineZoom >= this.gl.getZoom() - 0.001;
       if (notZoomingOut) {
         this.noticeZoomingIn();
+      } else {
+        this.noticeZoomingOut();
+      }
+    }
+
+    // Someone tried to zoom out. Inside a region (Virginia, Florida), the map stops a little past
+    // where the whole region fits. Trying to go farther out than that takes you out to the whole
+    // world: the camera rises up to the globe, and the location switcher says "Whole world".
+    noticeZoomingOut() {
+      const inARegion = !this.inWholeWorld();
+      const busy = this.regionLimitsWaiting || this.flyingDown;
+      if (!inARegion || busy) {
+        return;
+      }
+      const ROOM = 0.05; // map-engine zoom: this close to the farthest out counts as there
+      const atTheFarthestOut = this.gl.getZoom() <= this.gl.getMinZoom() + ROOM;
+      if (atTheFarthestOut) {
+        this.goToRegion(WHOLE_WORLD.id);
       }
     }
 
