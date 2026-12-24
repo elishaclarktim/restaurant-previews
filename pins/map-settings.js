@@ -22,11 +22,9 @@ window.PINS_SETTINGS = {
   buildings: true,
   // On a tilted map, Mapbox shrinks far-away buildings into the ground to save work, which looks
   // like the city sinking as you zoom out. true = they stay standing. false = lighter.
-  // (Slower phones switch to light mode by themselves, and that turns this off.)
   farBuildings: true,
   // Buildings from zoom 14 in, not just 16: between 14 and 16.3 they come from OpenFreeMap's
   // free map data (OpenStreetMap), in the same color. Farther out than 14 no map has buildings.
-  // (Light mode, for slower phones, skips these.)
   zoomedOutBuildings: true,
   landmarks: true,          // famous buildings as detailed 3D models: the heaviest part of the map
   facades: false,           // windows drawn on every building: slow
@@ -79,6 +77,11 @@ window.PINS_SETTINGS = {
   // somewhere else, also switches by itself.
   // Edges: [west, south, east, north] in degrees. Add or remove regions here.
   startRegion: 'virginia',
+  // The only regions people can get into for now. From the whole world (the globe), zooming in
+  // anywhere else stops while the globe is still round, with a message: "You don't have access to
+  // Pins in this region yet." The location switcher can't go to the others either.
+  // To open a region, add its id. To open everywhere, delete this line.
+  openRegions: ['virginia'],
   regions: [
     { id: 'virginia', name: 'Virginia', edges: [-83.70, 36.50, -75.20, 39.50] },
     { id: 'florida', name: 'Florida', edges: [-87.65, 24.40, -79.95, 31.05] },

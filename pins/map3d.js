@@ -97,14 +97,14 @@
   const MAPBOX_BUILDINGS_LAYER = '3d-building';
   const MAPBOX_DETAILED_BUILDINGS_LAYER = 'procedural-buildings'; // the detailed ones ("facades")
   const MAPBOX_LAND_LAYER = 'land';     // the ground under everything (see setLandGlow)
-  const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used in light mode)
+  const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used when farBuildings is off)
   const MAPBOX_BUILDINGS_RISEN_ZOOM = 15.3; // map-engine zoom where Mapbox's own buildings have finished rising
 
   // the buildings shown while zoomed out, where Mapbox's map has none (see addZoomedOutBuildings)
   const ZOOMED_OUT_BUILDINGS_LAYER = 'pins-zoomed-out-buildings';
   const ZOOMED_OUT_BUILDINGS_MAP_DATA = 'https://tiles.openfreemap.org/planet'; // OpenFreeMap: free map data from OpenStreetMap
   const ZOOMED_OUT_BUILDINGS_FROM_ZOOM = 13;  // map-engine zoom (app zoom 14): OpenFreeMap's data has buildings from here
-  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.3; // they rise out of the ground over this much zooming in, like Mapbox's own
+  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.1; // they rise out of the ground over this much zooming in (quickly, so they stand as far out as the map data allows)
 
   // Below this map-engine zoom the globe is round. From here in it's flat, and the app's own
   // drawings over the map (event windows, birds) line up with it. (Mapbox's GLOBE_ZOOM_THRESHOLD_MAX)
@@ -121,6 +121,13 @@
   const LAST_STRETCH_METERS = 1200;          // ...is down among the buildings this far out, then travels in
   const OPENING_SECONDS = setting('openingFlightSeconds', 13); // the whole flight down, from the globe to your spot
   const REGION_ZOOM_OUT_ROOM = 0.25;    // how much farther out than "the whole region fits" you can zoom
+
+  // From the whole world, you can only zoom in over these regions (openRegions in map-settings.js).
+  // Anywhere else, zooming in stops at WORLD_LOCK_ZOOM, while the globe is still round.
+  const OPEN_REGIONS = setting('openRegions', null);  // null = every region is open
+  const WORLD_LOCK_ZOOM = 3;            // map-engine zoom: about a continent on screen
+  const ENTER_OPEN_REGION_ZOOM = 7;     // map-engine zoom: zoomed in this far over an open region, the map keeps to it
+  const NO_ACCESS_MESSAGE_EVERY_MS = 2500; // the "no access" message shows at most this often
 
   /* ---------- screen points (pixels) ---------- */
 
@@ -505,6 +512,8 @@
       this.region = startRegion;
       this.applyRegionLimits();
       this.gl.on('moveend', () => this.finishRegionSwitch());
+      this.keepWorldToOpenRegions();
+      this.keepGlobeTurning();
       // turning a phone changes how far out the whole region fits on screen
       this.gl.on('resize', () => {
         if (!this.regionLimitsWaiting) {
@@ -601,6 +610,11 @@
       if (!region) {
         return;
       }
+      if (!this.regionIsOpen(region)) {
+        this.lastNoAccessMessage = 0; // always answer a tap on the switcher
+        this.showNoAccess();
+        return;
+      }
       this.stopSpin();
       this.enterRegion(region, true);
       const FLIGHT_MS = 2600;
@@ -620,6 +634,154 @@
         duration: FLIGHT_MS,
         essential: true
       });
+    }
+
+    /* ---------- the whole world is locked, except the open regions ----------
+       From the whole world (the globe), you can only zoom in over a region that's open
+       (openRegions in map-settings.js). Anywhere else, zooming in stops while the globe is still
+       round, and a message says you don't have access there yet ("noaccess" event, shown by
+       map-overlays.js). Zoom in far enough over an open region and the map keeps to that region. */
+    keepWorldToOpenRegions() {
+      if (!OPEN_REGIONS) {
+        return; // every region is open
+      }
+      this.fullMaxZoom = this.gl.getMaxZoom();
+      this.lastNoAccessMessage = 0;
+      this.gl.on('move', () => this.updateWorldLock());
+      this.gl.on('moveend', () => this.finishWorldMove());
+
+      // trying to zoom in with the mouse wheel, a trackpad pinch, a double click or two fingers
+      const container = this.gl.getContainer();
+      container.addEventListener('wheel', event => {
+        const zoomingIn = event.deltaY < 0;
+        if (zoomingIn) {
+          this.noticeZoomingIn();
+        }
+      }, { passive: true });
+      container.addEventListener('dblclick', () => this.noticeZoomingIn());
+
+      let fingersApart = null; // how far apart two fingers are, while pinching
+      const distanceBetweenFingers = touches => Math.hypot(
+        touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY);
+      container.addEventListener('touchmove', event => {
+        if (event.touches.length !== 2) {
+          fingersApart = null;
+          return;
+        }
+        const distance = distanceBetweenFingers(event.touches);
+        const SPREAD_PIXELS = 12; // fingers spreading this much counts as zooming in
+        if (fingersApart !== null && distance - fingersApart > SPREAD_PIXELS) {
+          this.noticeZoomingIn();
+          fingersApart = distance;
+        }
+        if (fingersApart === null || distance < fingersApart) {
+          fingersApart = distance;
+        }
+      }, { passive: true });
+      container.addEventListener('touchend', () => {
+        fingersApart = null;
+      }, { passive: true });
+
+      this.updateWorldLock();
+    }
+
+    // true while the map is showing the whole world (not keeping to one region)
+    inWholeWorld() {
+      return !this.region || !this.region.edges;
+    }
+
+    // the open region under the middle of the screen, or null
+    openRegionAtCenter() {
+      const center = this.gl.getCenter();
+      const spot = [center.lng, center.lat];
+      for (const region of REGIONS) {
+        const isOpen = region.edges && OPEN_REGIONS.includes(region.id);
+        if (isOpen && regionHasSpot(region, spot)) {
+          return region;
+        }
+      }
+      return null;
+    }
+
+    // true when zooming in is locked: looking at the whole world, and not over an open region
+    worldIsLocked() {
+      return this.inWholeWorld() && !this.openRegionAtCenter();
+    }
+
+    // put the zoom limit on or take it off, as the map moves
+    updateWorldLock() {
+      if (!this.worldIsLocked()) {
+        if (this.gl.getMaxZoom() !== this.fullMaxZoom) {
+          this.gl.setMaxZoom(this.fullMaxZoom);
+        }
+        return;
+      }
+      // only put the limit on once the camera is out at it, so the map never jumps in the middle of a move
+      const outAtTheLimit = this.gl.getZoom() <= WORLD_LOCK_ZOOM + 0.01;
+      if (outAtTheLimit && this.gl.getMaxZoom() !== WORLD_LOCK_ZOOM) {
+        this.gl.setMaxZoom(WORLD_LOCK_ZOOM);
+      }
+    }
+
+    finishWorldMove() {
+      if (!this.inWholeWorld()) {
+        return;
+      }
+      const zoom = this.gl.getZoom();
+      const openRegion = this.openRegionAtCenter();
+      // zoomed in over an open region: keep to it from now on
+      if (openRegion && zoom >= ENTER_OPEN_REGION_ZOOM) {
+        this.enterRegion(openRegion, false);
+        return;
+      }
+      // zoomed in over an open region, then dragged off it: back out to the globe
+      if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01) {
+        this.showNoAccess();
+        this.gl.easeTo({ zoom: WORLD_LOCK_ZOOM, duration: 600 });
+        return;
+      }
+      this.updateWorldLock();
+    }
+
+    // the app asked to zoom to this map-engine zoom (the zoom bar, trackpad pinches)
+    noticeZoomRequest(engineZoom) {
+      const notZoomingOut = engineZoom >= this.gl.getZoom() - 0.001;
+      if (notZoomingOut) {
+        this.noticeZoomingIn();
+      }
+    }
+
+    // someone tried to zoom in: if they're at the locked limit, tell them why it stops
+    noticeZoomingIn() {
+      if (!OPEN_REGIONS || !this.worldIsLocked()) {
+        return;
+      }
+      const atTheLimit = this.gl.getZoom() >= WORLD_LOCK_ZOOM - 0.05;
+      if (atTheLimit) {
+        this.showNoAccess();
+      }
+    }
+
+    showNoAccess() {
+      const now = Date.now();
+      if (now - this.lastNoAccessMessage < NO_ACCESS_MESSAGE_EVERY_MS) {
+        return;
+      }
+      this.lastNoAccessMessage = now;
+      const openNames = REGIONS
+        .filter(region => OPEN_REGIONS.includes(region.id))
+        .map(region => region.name);
+      const message = `You don't have access to Pins in this region yet. Try ${openNames.join(' or ')}.`;
+      this.fire('noaccess', { message });
+    }
+
+    // true when a region can be visited (the whole world always can, to look at the globe)
+    regionIsOpen(region) {
+      if (!OPEN_REGIONS || !region.edges) {
+        return true;
+      }
+      return OPEN_REGIONS.includes(region.id);
     }
 
     // true while the map is a round globe (zoomed far out). The app's own drawings over the map
@@ -842,7 +1004,8 @@
       if (!SHOW_BUILDINGS) {
         return;
       }
-      this.setFarBuildingsShrink(!FAR_BUILDINGS || this.lightMode);
+      // (light mode leaves the buildings alone: they're what the map is about)
+      this.setFarBuildingsShrink(!FAR_BUILDINGS);
     }
 
     // true: far-away buildings on a tilted map shrink into the ground (Mapbox's default, lighter).
@@ -875,7 +1038,7 @@
        Farther out than app zoom 14 there are no buildings in either map's data.
        Light mode (slower phones) skips them: less to draw. */
     addZoomedOutBuildings() {
-      if (!ZOOMED_OUT_BUILDINGS || !SHOW_BUILDINGS || this.lightMode || NO_3D_FOR_CHECKING) {
+      if (!ZOOMED_OUT_BUILDINGS || !SHOW_BUILDINGS || NO_3D_FOR_CHECKING) {
         return;
       }
       if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
@@ -888,9 +1051,9 @@
       const raisedOffTheGround = ['coalesce', ['get', 'render_min_height'], 0];
       // 0 = not up yet, 1 = all the way up
       const risingUp = ['interpolate', ['linear'], ['zoom'], firstZoom, 0, risenZoom, 1];
-      // zoomed out, the buildings far off toward the horizon fade away (Mapbox's own way):
-      // there are so many of them out there that drawing them all made the map choppy
-      const farShrinkRange = MAPBOX_FAR_SHRINK_RANGE;
+      // with farBuildings on (map-settings.js), the buildings far off toward the horizon stay standing too.
+      // Off, they fade away into the ground (Mapbox's own way), which is lighter.
+      const farShrinkRange = FAR_BUILDINGS ? 0 : MAPBOX_FAR_SHRINK_RANGE;
       try {
         this.gl.addSource(ZOOMED_OUT_BUILDINGS_LAYER, {
           type: 'vector',
@@ -918,13 +1081,6 @@
         });
       } catch (error) {
         console.warn('Could not add the buildings for zoomed out', error);
-      }
-    }
-
-    // light mode: the zoomed-out buildings come off the map (less to draw)
-    hideZoomedOutBuildings() {
-      if (this.gl.getLayer(ZOOMED_OUT_BUILDINGS_LAYER)) {
-        this.gl.setLayoutProperty(ZOOMED_OUT_BUILDINGS_LAYER, 'visibility', 'none');
       }
     }
 
@@ -1118,12 +1274,10 @@
       localStorage.setItem(LIGHT_MODE_STORAGE_KEY, 'yes');
       document.documentElement.classList.add('light-map');
       // (the slow spin keeps going: light mode makes each frame cheaper instead)
-      // the 3D landmark models are the heaviest part of the Mapbox map,
-      // and far-away buildings go back to shrinking away (less to draw)
+      // the 3D landmark models are the heaviest part of the Mapbox map
+      // (the buildings stay: zoomed out and far away, they keep standing)
       if (USE_MAPBOX) {
         this.gl.setConfigProperty('basemap', 'show3dLandmarks', false);
-        this.setFarBuildingsShrink(true);
-        this.hideZoomedOutBuildings();
       }
       // fewer pixels to draw (MapLibre can change this now; Mapbox picks it up next time the app opens)
       if (typeof this.gl.setPixelRatio === 'function') {
@@ -1561,6 +1715,7 @@
     }
 
     setZoom(zoom, options = {}) {
+      this.noticeZoomRequest(zoom - ZOOM_OFFSET);
       if (options.animate === false) {
         this.gl.jumpTo({ zoom: zoom - ZOOM_OFFSET });
       } else {
@@ -1571,6 +1726,7 @@
 
     // eases to a zoom level, keeping the given screen point (if any) still under the fingers
     zoomAround(zoom, screenPoint, durationMs) {
+      this.noticeZoomRequest(zoom - ZOOM_OFFSET);
       this.moveCamera({ zoom, around: screenPoint, duration: durationMs });
     }
 
@@ -1657,14 +1813,21 @@
       this.spin = spin;
       let lastFrameTime = performance.now();
 
+      // it speeds up gently from still to full speed, so starting again after you let go doesn't jerk
+      const SPEED_UP_SECONDS = 0.8;
+      const startTime = lastFrameTime;
+
       const turnALittle = now => {
         if (!spin.active) {
           return;
         }
         const secondsSinceLastFrame = (now - lastFrameTime) / 1000;
         lastFrameTime = now;
+        const secondsTurning = (now - startTime) / 1000;
+        const shareOfFullSpeed = Math.min(1, secondsTurning / SPEED_UP_SECONDS);
+        const degreesPerSecond = GLOBE_SPIN_DEGREES_PER_SECOND * shareOfFullSpeed;
         const center = this.gl.getCenter();
-        const turnedTo = center.lng - GLOBE_SPIN_DEGREES_PER_SECOND * secondsSinceLastFrame;
+        const turnedTo = center.lng - degreesPerSecond * secondsSinceLastFrame;
         this.gl.jumpTo({ center: [turnedTo, center.lat] });
         requestAnimationFrame(turnALittle);
       };
@@ -1788,6 +1951,85 @@
         }
         this.gl.easeTo(camera);
       });
+    }
+
+    // true while the globe is turning by itself
+    isSpinning() {
+      return Boolean(this.spin);
+    }
+
+    /* ---------- the globe never stops turning ----------
+       Looking at the whole world (the round globe), the planet keeps turning by itself. Press on it,
+       drag it, fling it or zoom, and it follows you; let go, and once it settles it carries on turning
+       from wherever you left it. It holds still while something asks it to (holdSpin), like an
+       open news window, and stops for good once you zoom into a city or a region. */
+    keepGlobeTurning() {
+      const SPIN_AGAIN_AFTER_MS = 80;     // after you let go and the globe settles, it turns again right away
+      this.spinHolds = new Set();         // what's asking the globe to hold still (like 'news')
+      this.spinAgainTimer = null;
+      let pressing = 0;                   // how many fingers (or mouse buttons) are on the map
+
+      const container = this.gl.getContainer();
+      container.addEventListener('pointerdown', () => {
+        pressing += 1;
+        this.cancelSpinAgain();
+      }, true);
+      const letGo = () => {
+        pressing = Math.max(0, pressing - 1);
+        this.spinAgainSoon(SPIN_AGAIN_AFTER_MS, () => pressing === 0);
+      };
+      addEventListener('pointerup', letGo, true);
+      addEventListener('pointercancel', letGo, true);
+      // the mouse wheel or a trackpad: wait until the scrolling is over
+      container.addEventListener('wheel', () => this.cancelSpinAgain(), { passive: true, capture: true });
+
+      this.gl.on('moveend', () => {
+        // (the spin itself moves the map every frame: that doesn't count)
+        if (!this.spin) {
+          this.spinAgainSoon(SPIN_AGAIN_AFTER_MS, () => pressing === 0);
+        }
+      });
+    }
+
+    // start turning again after a moment, if nothing's going on by then
+    spinAgainSoon(waitMs, nobodyIsPressing) {
+      this.cancelSpinAgain();
+      this.spinAgainTimer = setTimeout(() => {
+        this.spinAgainTimer = null;
+        if (nobodyIsPressing() && this.globeShouldTurn()) {
+          this.spinGlobe();
+        }
+      }, waitMs);
+    }
+
+    cancelSpinAgain() {
+      clearTimeout(this.spinAgainTimer);
+      this.spinAgainTimer = null;
+    }
+
+    // true when the globe should be turning: the whole world, zoomed out to about a continent or farther,
+    // nothing holding it still, not moving already, and not in the middle of the opening flight
+    globeShouldTurn() {
+      // (zoomed in closer than about a continent, turning would race the ground past: it stays still)
+      const zoomedOutEnough = this.gl.getZoom() <= WORLD_LOCK_ZOOM + 0.01;
+      const lookingAtTheGlobe = this.inWholeWorld() && this.isRoundGlobe() && zoomedOutEnough;
+      const heldStill = this.spinHolds.size > 0;
+      const busy = Boolean(this.spin) || this.flyingDown || this.regionLimitsWaiting || this.gl.isMoving();
+      return lookingAtTheGlobe && !heldStill && !busy;
+    }
+
+    // something asks the globe to hold still (it stops now), until releaseSpin with the same name
+    holdSpin(name) {
+      this.spinHolds.add(name);
+      this.cancelSpinAgain();
+      this.stopSpin();
+    }
+
+    // that thing doesn't need the globe still anymore: it carries on turning (if it should)
+    releaseSpin(name) {
+      this.spinHolds.delete(name);
+      const SPIN_AGAIN_AFTER_RELEASE_MS = 300;
+      this.spinAgainSoon(SPIN_AGAIN_AFTER_RELEASE_MS, () => true);
     }
 
     stopSpin() {

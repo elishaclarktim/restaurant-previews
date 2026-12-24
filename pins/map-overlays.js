@@ -16,6 +16,20 @@
   let pinsMap = null;
 
   // the map is made by app.js; wait until it's there
+  // a short message at the bottom of the screen, in the app's own message bubble (#toast in index.html)
+  const MESSAGE_SHOWS_MS = 3200;
+  let messageTimer = null;
+  function showMessage(text) {
+    const bubble = document.getElementById('toast');
+    if (!bubble) {
+      return;
+    }
+    bubble.textContent = text;
+    bubble.classList.add('show');
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => bubble.classList.remove('show'), MESSAGE_SHOWS_MS);
+  }
+
   function waitForMap() {
     const box = document.getElementById('map');
     if (box && box.pinsMap) {
@@ -29,6 +43,8 @@
   function start() {
     addLocationSwitcher();
     addFirstPinHint();
+    // zooming in somewhere Pins isn't open yet (see "the whole world is locked" in map3d.js)
+    pinsMap.on('noaccess', event => showMessage(event.message));
     const addressSwitches = new URLSearchParams(location.search);
     const debugInAddress = addressSwitches.has('debug');
     if (SETTINGS.debugOverlay || debugInAddress) {

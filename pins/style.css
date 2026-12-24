@@ -9846,3 +9846,416 @@ body.map-moving .region-switcher {
     opacity: 1;
   }
 }
+
+/* ---------- city news pins (city-news.js) ----------
+   A big, shiny red pin with a newspaper on its head. The shading (a light spot on the top left,
+   dark on the bottom right) makes the head look like a ball. city-news.js moves the pieces:
+   everything is placed from the spot where the needle goes into the ground (the marker's corner),
+   so the pin can stand up over a city or lean out of the round globe. */
+.news-pin-marker {
+  overflow: visible;
+  /* The map fades out markers on the far side of the globe. News pins handle that themselves
+     (the Earth covers them as they go around the back), so they stay showing. */
+  opacity: 1 !important
+}
+
+.news-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  outline: none
+}
+
+/* A box around the pin, 200 pixels each way from where the needle goes in (COVER_REACH in city-news.js).
+   Going around the back of the globe, the Earth's cover is drawn over this box (a mask).
+   Every piece of the pin is placed from its middle. */
+.np-cover {
+  position: absolute;
+  left: -200px;
+  top: -200px;
+  width: 400px;
+  height: 400px;
+  pointer-events: none;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat
+}
+
+.np-floater {
+  position: absolute;
+  left: 200px;
+  top: 200px
+}
+
+/* standing up over a city, the pin gently bobs up and down above its shadow */
+.np-floater.floating {
+  animation: news-pin-float 3.2s ease-in-out infinite
+}
+
+.np-needle {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 5px;
+  height: 30px;
+  transform-origin: 50% 100%;   /* it turns around the spot where it goes into the ground */
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #8b9096 0%, #f2f4f6 45%, #6d7277 100%);
+  clip-path: polygon(0 0, 100% 0, 60% 100%, 40% 100%);
+  pointer-events: none
+}
+
+.np-head {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .85) 0 7%, rgba(255, 255, 255, 0) 24%),
+    radial-gradient(circle at 40% 35%, #ff7a86 0%, #ff3347 38%, #c0102a 72%, #6a0614 100%);
+  /* in "em" so the shading scales with the head (city-news.js sets font-size to the head's size) */
+  box-shadow:
+    inset -.1em -.14em .24em rgba(60, 0, 10, .55),
+    inset .07em .09em .17em rgba(255, 255, 255, .25),
+    0 .17em .38em rgba(0, 0, 0, .55)
+}
+
+.np-head svg {
+  width: 45%;
+  height: 45%;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45))
+}
+
+.np-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(12, 13, 15, .92);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #fff;
+  font: 800 13px/1 var(--font);
+  letter-spacing: .01em;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .55)
+}
+
+.np-shadow {
+  position: absolute;
+  left: 183px;  /* 200 - 17: centered on where the needle goes in */
+  top: 195px;
+  width: 34px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, .65) 0%, rgba(0, 0, 0, 0) 70%);
+  pointer-events: none;
+  animation: news-pin-shadow 3.2s ease-in-out infinite
+}
+
+/* on the globe: a small dark dent in the ground where the needle goes in */
+.np-dent {
+  position: absolute;
+  left: 197px;  /* 200 - 3 */
+  top: 198px;
+  width: 6px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, .8) 0%, rgba(0, 0, 0, 0) 75%);
+  pointer-events: none
+}
+
+.news-pin:hover .np-head,
+.news-pin:focus-visible .np-head {
+  filter: brightness(1.12)
+}
+
+@keyframes news-pin-float {
+  0%, 100% { transform: translateY(-4px) }
+  50% { transform: translateY(-9px) }
+}
+
+/* (only the size changes here: city-news.js fades the shadow in and out with the zoom) */
+@keyframes news-pin-shadow {
+  0%, 100% { transform: scale(1) }
+  50% { transform: scale(.75) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-floater.floating,
+  .np-shadow {
+    animation: none
+  }
+}
+
+/* the news window: at the top middle of the screen, like a profile card */
+.city-news {
+  position: fixed;
+  top: calc(16px + var(--sat, 0px));  /* city-news.js moves it onto its pin */
+  z-index: 1250;
+  display: flex;
+  flex-direction: column;
+  background: var(--pane);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 22px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .75), 0 0 0 .5px rgba(0, 0, 0, .8);
+  color: var(--ink);
+  -webkit-user-select: text;
+  user-select: text
+}
+
+/* it grows out of the pin you tapped, and shrinks back into it (see openNews in city-news.js) */
+
+/* the sharp point aimed at the pin: a turned square, half of it poking out of the window's edge.
+   Only the two edges that poke out keep their outline. */
+.city-news::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  background: rgb(12, 13, 15);
+  border: 1px solid rgba(255, 255, 255, .1);
+  pointer-events: none
+}
+
+/* the window is on the pin's right: the point sticks out of its left edge */
+.city-news[data-side="right"]::after {
+  left: -10px;
+  top: var(--pointer-y, 50%);
+  transform: translateY(-50%) rotate(45deg);
+  border-top-color: transparent;
+  border-right-color: transparent
+}
+
+/* the window is on the pin's left: the point sticks out of its right edge */
+.city-news[data-side="left"]::after {
+  right: -10px;
+  top: var(--pointer-y, 50%);
+  transform: translateY(-50%) rotate(45deg);
+  border-bottom-color: transparent;
+  border-left-color: transparent
+}
+
+.city-news[data-side="above"]::after {
+  left: var(--pointer-x, 50%);
+  bottom: -10px;
+  transform: translateX(-50%) rotate(45deg);
+  border-top-color: transparent;
+  border-left-color: transparent
+}
+
+.city-news[data-side="below"]::after {
+  left: var(--pointer-x, 50%);
+  top: -10px;
+  transform: translateX(-50%) rotate(45deg);
+  border-bottom-color: transparent;
+  border-right-color: transparent
+}
+
+.city-news[data-side=""]::after {
+  display: none
+}
+
+.cn-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 12px 16px;
+  border-bottom: 1px solid var(--line-soft)
+}
+
+.cn-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: radial-gradient(circle at 40% 35%, #ff7a86 0%, #ff3347 45%, #c0102a 100%)
+}
+
+.cn-icon svg {
+  width: 19px;
+  height: 19px
+}
+
+.cn-titles {
+  flex: 1
+}
+
+.cn-title {
+  margin: 0;
+  font: 800 18px/1.2 var(--font);
+  color: #fff
+}
+
+.cn-sub {
+  margin: 2px 0 0;
+  font: 600 12px/1.3 var(--font);
+  color: var(--muted)
+}
+
+.cn-close {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: var(--hover);
+  color: var(--ink);
+  cursor: pointer
+}
+
+.cn-close svg {
+  width: 16px;
+  height: 16px
+}
+
+.cn-body {
+  overflow-y: auto;
+  padding: 6px 8px 12px
+}
+
+.cn-note {
+  margin: 14px 10px;
+  font: 600 14px/1.4 var(--font);
+  color: var(--muted)
+}
+
+.cn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0
+}
+
+/* a story's headline: tap it to open its summary underneath */
+.cn-story {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer
+}
+
+.cn-story:hover,
+.cn-row.open .cn-story {
+  background: var(--hover)
+}
+
+.cn-story b {
+  display: block;
+  font: 700 14px/1.35 var(--font);
+  color: #fff
+}
+
+.cn-details {
+  display: block;
+  margin-top: 4px;
+  font: 600 12px/1.3 var(--font);
+  color: var(--muted)
+}
+
+/* stories that showed up since the window last checked */
+.cn-new {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: 800 10px/1.2 var(--font);
+  font-style: normal;
+  letter-spacing: .05em;
+  vertical-align: 1px
+}
+
+/* the summary: hidden until its headline is tapped */
+.cn-summary {
+  display: none;
+  padding: 2px 10px 12px
+}
+
+.cn-row.open .cn-summary {
+  display: block;
+  animation: cn-summary-open .22s var(--ease)
+}
+
+@keyframes cn-summary-open {
+  from { opacity: 0; transform: translateY(-4px) }
+  to { opacity: 1; transform: none }
+}
+
+.cn-picture {
+  display: block;
+  width: 100%;
+  max-height: 170px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin: 6px 0 8px
+}
+
+.cn-summary p {
+  margin: 4px 0 8px;
+  font: 500 13.5px/1.5 var(--font);
+  color: var(--ink)
+}
+
+.cn-read {
+  font: 700 13px/1.3 var(--font);
+  color: var(--accent);
+  text-decoration: none
+}
+
+.cn-read:hover {
+  text-decoration: underline
+}
+
+.cn-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 10px 0
+}
+
+.cn-sites h3 {
+  width: 100%;
+  margin: 4px 0 2px;
+  font: 800 12px/1.2 var(--font);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted)
+}
+
+.cn-sites a {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 700 13px/1 var(--font);
+  text-decoration: none
+}
+
+.cn-sites a:hover {
+  background: var(--hover)
+}
