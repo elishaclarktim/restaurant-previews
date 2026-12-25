@@ -13180,3 +13180,29 @@ body.map-moving .region-switcher {
     right: 0
   }
 }
+
+/* ---------- the map's focus: one kind of thing at a time (see "what the map focuses on" in app.js) ---------- */
+.explore-windows,
+.heat,
+.hz-bubble {
+  transition: opacity .35s ease
+}
+
+/* your profile: just you and your friends */
+.focus-me .explore-windows,
+.focus-me .news-pin.landmark-pin,
+.focus-me .heat,
+.focus-me .hz-bubble {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+/* a city page: just the city pins */
+.focus-city .explore-windows,
+.focus-city .news-pin.landmark-pin,
+.focus-city .pinwrap,
+.focus-city .heat,
+.focus-city .hz-bubble {
+  opacity: 0 !important;
+  pointer-events: none !important
+}

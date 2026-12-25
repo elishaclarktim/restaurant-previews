@@ -5700,6 +5700,7 @@
     // animate: shrink the window down into the person's pin instead of just vanishing
     function closePop(animate) {
       if (!pop) return;
+      if (pop.id === 'me') setMapFocus(null); // your profile closing: everything comes back on the map
       hidePlaces(animate !== false);
       closeViewer();
       if (closing) return finishClose();
@@ -12187,6 +12188,24 @@
   const tuckPin = () => tuckInto($('#sheet'), $('#btnPin'), 0, 0, () => hideSheet());
   const tuckProfile = () => tuckInto(popEl, $('#btnMe'), 0, 0, () => closePop(), scrim);
 
+  /* ---------- what the map focuses on ----------
+     Each side bar button gives the map one focus, so it never floods with everything at once:
+       - your profile ("me"): just you and your friends (where they are and what they've pinned).
+         The events, city pins, landmarks and businesses step aside (the city pins fly up out of sight).
+       - Events: just the events (explore-places.js)
+       - City page: just the city pins (city-page.js)
+     Closing the profile brings everything back. */
+  // (the focus is kept on the page itself, so this works even while the app is still starting up)
+  function setMapFocus(focus) {
+    const root = document.documentElement;
+    const focusNow = root.classList.contains('focus-me') ? 'me' : null;
+    if (focusNow === focus) return;
+    root.classList.toggle('focus-me', focus === 'me');
+    root.classList.toggle('city-pins-up', focus === 'me');
+    const lookingAtOnePerson = root.classList.contains('one-person-map');
+    map.setBusinessesVisible(focus !== 'me' && !lookingAtOnePerson);
+  }
+
   function tuckReels() {
     if (!rlEl.hidden) { // full screen open: it goes in, and the window behind fades with it
       if (!rwEl.hidden) rwEl.animate([{
@@ -12216,6 +12235,7 @@
     closeAllWindows('pop');
     openPop('me', true);
     growOutOfButton(popEl, $('#btnMe'));
+    setMapFocus('me');
   }; $('#btnTrending').onclick = () => exToggle('trending'); $('#btnDM').onclick = () => exToggle('dm'); $('#btnAlerts')
   .onclick = () => exToggle('alerts'); $('#btnSearch').onclick = () => exToggle('search');
   // Events: close any open window, then explore-places.js clears the map down to just the events

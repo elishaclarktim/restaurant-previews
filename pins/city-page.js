@@ -1347,6 +1347,17 @@
     page.setAttribute('aria-modal', 'true');
     document.body.appendChild(page);
     followSwipeToExit();
+    // while a city page is open, the map focuses on the city pins: the events, people's pins and
+    // businesses step aside (style.css: .focus-city), and come back when it closes
+    new MutationObserver(() => {
+      const open = !page.hidden;
+      document.documentElement.classList.toggle('focus-city', open);
+      const pinsMap = document.getElementById('map').pinsMap;
+      const lookingAtOnePerson = document.documentElement.classList.contains('one-person-map');
+      if (pinsMap && pinsMap.setBusinessesVisible) {
+        pinsMap.setBusinessesVisible(!open && !lookingAtOnePerson);
+      }
+    }).observe(page, { attributes: true, attributeFilter: ['hidden'] });
 
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') {
