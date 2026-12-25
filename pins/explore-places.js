@@ -163,16 +163,18 @@
     // yoga and calm things first, so "Yoga with puppies" is here, not under animals
     { key: 'fitness', name: 'Yoga & wellness', color: '#06b6d4', icon: ICON_YOGA, words: /yoga|pilates|meditat|wellness|barre|sound bath|tai chi|stretch|breathwork|reiki/ },
     // working out, indoors and outdoors: classes, rides, runs, paddling, climbing...
-    { key: 'gym', name: 'Gym & exercise', color: '#ef4444', icon: ICON_DUMBBELL, words: /\bgym\b|workout|work out|fitness|exercise|bootcamp|boot camp|crossfit|hiit|zumba|\bspin\b|spin class|spinning|cycling|cyclist|bike ride|bike tour|group ride|\bbik(e|ing)\b|mountain bike|\bride\b.*\bmiles?\b|run club|running club|fun run|\b5k\b|\b10k\b|half marathon|marathon|triathlon|duathlon|trail run|\bjog|kayak|paddle ?board|paddling|\bsup\b|canoe|rowing|climbing|bouldering|hike|hiking|walking club|swim|strength|weightlift|kettlebell|boxing class|kickboxing|martial arts|obstacle|\bplunge\b/ },
+    { key: 'gym', name: 'Gym & exercise', color: '#ef4444', icon: ICON_DUMBBELL, words: /\bgym\b|workout|work out|fitness|exercise|bootcamp|boot camp|crossfit|hiit|zumba|\bspin\b|spin class|spinning|cycling|cyclist|bike ride|bike tour|group ride|\bbik(e|ing)\b|mountain bike|\bride\b.*\bmiles?\b|run club|running club|fun run|\b5k\b|\b10k\b|half marathon|marathon|triathlon|duathlon|trail run|\bjog|kayak|paddle ?board|paddling|\bsup\b|canoe|rowing|climbing|bouldering|hike|hiking|walking club|swim|strength|weightlift|kettlebell|boxing class|boxing gym|kickboxing|martial arts|\bmma\b|mixed martial|jiu.?jitsu|\bbjj\b|muay thai|karate|taekwondo|tae kwon do|judo|krav maga|self.?defen[cs]e|wrestling class|\bobstacle|\bplunge\b|pickleball|\bdance fitness|pole fitness|aerial (silks|yoga|fitness)|trampoline|\bskate\b|roller skat|ice skat|surf (lesson|camp|class)|sailing (lesson|class)/ },
     { key: 'comedy', name: 'Comedy', color: '#c084fc', icon: ICON_SMILE, words: /comedy|comedian|stand-?up|improv|funniest/ },
     { key: 'music', name: 'Music', color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|jazz|choir|opera|philharmonic|\bband\b|\bdj\b|acoustic|bluegrass|\blive at\b|tour 20|classical|hip hop|rap\b|country\b|rock\b|tribute/ },
     { key: 'nightlife', name: 'Bars & nightlife', color: '#ff3347', icon: ICON_MOON, words: /party|new year|nightlife|happy hour|trivia|karaoke|\bbar\b|\bpub\b|brewery|taproom|\bdrag\b|open mic|bingo|after dark|\b21\+|nightclub|cocktail|dance night|line dancing|silent disco/ },
     { key: 'sports', name: 'Sports', color: '#3b82f6', icon: ICON_TROPHY, words: /game|sport|basketball|hockey|baseball|football|soccer|lacrosse|volleyball|wrestling|marathon|tournament|\bvs\.?\s|\brace\b|\bmatch\b|\bnba\b|\bnfl\b|\bncaa|minor league|golf|tennis|boxing|\bufc\b|motorsport|nascar|rodeo/ },
+    // making something: sip and paint, pottery, crafts (before food, so "sip and paint with wine" is here)
+    { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, words: /sip (and|&|n) paint|paint (and|&|n) sip|paint night|painting (class|party|workshop)|wine (and|&) (design|paint|canvas)|pottery|ceramic|wheel throwing|glassblow|candle making|candle pouring|crochet|knitting|\bcraft(s|ing)?\b|terrarium|flower arranging|floral (design|workshop)|calligraphy|jewelry making|woodwork|sewing class|drawing class|art class|art workshop|\bdiy\b/ },
     { key: 'food', name: 'Food & drink', color: '#f97316', icon: ICON_FOOD, words: /food|wine|beer|brew|tasting|dinner|brunch|culinar|restaurant|cook|oyster|barbecue|\bbbq\b|farmers market|chef|bakery|coffee|crab|chili/ },
     { key: 'family', name: 'Family & kids', color: '#84cc16', icon: ICON_BALLOON, words: /\bkids?\b|family|children|storytime|story time|toddler|teen|puppet|\bbaby\b|tween|homeschool|santa|easter egg/ },
     { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, words: /show|theat|broadway|film|movie|ballet|dance|perform|musical|circus|magic|\bplay\b|gallery|exhibit|\barts?\b|paint|poetry|author|book/ },
     { key: 'festivals', name: 'Festivals & holidays', color: '#eab308', icon: ICON_SPARKLE, words: /festival|\bfest\b|\bfair\b|parade|holiday|christmas|lights|celebrat|carnival|kwanzaa|hanukkah|halloween|thanksgiving|fireworks|countdown/ },
-    { key: 'outdoors', name: 'Outdoors & animals', color: '#22c55e', icon: ICON_LEAF, words: /zoo|animal|puppies|puppy|dog|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|\bpark\b|beach|kayak|paddle|fishing|farm|\bboat/ },
+    { key: 'outdoors', name: 'Outdoors & animals', color: '#22c55e', icon: ICON_LEAF, words: /zoo|aquarium|animal|puppies|puppy|dog|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|birding|\bpark\b|beach|kayak|paddle|fishing|farm|\bboat|sail|cruise|sunset tour|dolphin|whale watch|stargaz|astronomy|night sky|camping|campfire|bonfire|picnic|orchard|pick.your.own|berry picking|pumpkin patch|corn maze|hayride|horseback|trail ride|archery|disc golf|mini golf|nature center|state park|wildlife refuge|planting|tree planting|cleanup|clean.up|marsh|wetland|lighthouse|scavenger hunt|geocach|eco.tour|guided walk|nature walk|bike tour|segway|zip.?line|ropes course|treetop/ },
     { key: 'learning', name: 'Museums & learning', color: '#14b8a6', icon: ICON_COLUMNS, words: /museum|class|workshop|lecture|talk|tour|history|science|library|seminar|course|lesson|historic/ },
   ];
   const PLAIN_LOOK = { key: 'community', name: 'Community & more', color: '#8b5cf6', icon: ICON_CALENDAR };
@@ -190,8 +192,10 @@
       MARKER_LOOKS.find(type => type.words.test(name)) ||
       MARKER_LOOKS.find(type => type.words.test(about)) ||
       PLAIN_LOOK;
-    lookAnswers.set(event, look);
-    return look;
+    // a type listed twice (Arts & theater is: once early for classes like sip and paint) is still one type
+    const sameType = MARKER_LOOKS.find(type => type.key === look.key) || look;
+    lookAnswers.set(event, sameType);
+    return sameType;
   }
 
   // a short "when" for a marker:
@@ -1796,6 +1800,18 @@
     feed.list.addEventListener('contextmenu', event => event.preventDefault());
   }
 
+  const DETAILS_OPEN_MS = 380;
+  const DETAILS_CORNER = 26; // the rounded corners' size, in pixels
+
+  // a clip-path that shows only the part of box (the details) covered by into (the event's window)
+  function clipTo(box, into) {
+    const top = Math.max(0, into.top - box.top);
+    const left = Math.max(0, into.left - box.left);
+    const right = Math.max(0, (box.left + box.width) - (into.left + into.width));
+    const bottom = Math.max(0, (box.top + box.height) - (into.top + into.height));
+    return 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px round ' + DETAILS_CORNER + 'px)';
+  }
+
   function openDetails(index, card) {
     const item = feed.items[index];
     if (!item || feed.details) {
@@ -1825,18 +1841,18 @@
     feed.detailsBox = box;
     feed.detailsCard = card;
     followSwipeLeftToShrink(details);
-    // grow out of the event's window, evenly (stretching it made the words look squished)
+    // open out of the event's window: the details are drawn at their full size the whole time
+    // (nothing is stretched or shrunk, so the words stay sharp) and their edges open out from
+    // the event's window to the full box, while what's inside fades in
     const from = card.getBoundingClientRect();
-    const moveX = (from.left + from.width / 2) - (box.left + box.width / 2);
-    const moveY = (from.top + from.height / 2) - (box.top + box.height / 2);
-    const startSize = Math.min(1, from.width / box.width);
     details.style.transformOrigin = 'center center';
     details.animate(
-      [
-        { transform: 'translate(' + moveX + 'px,' + moveY + 'px) scale(' + startSize + ')', opacity: 0 },
-        { transform: 'none', opacity: 1 }
-      ],
-      { duration: 340, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+      [{ clipPath: clipTo(box, from) }, { clipPath: clipTo(box, box) }],
+      { duration: DETAILS_OPEN_MS, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+    );
+    details.querySelector('.ew-scroll').animate(
+      [{ opacity: 0.35, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+      { duration: DETAILS_OPEN_MS, easing: 'ease-out' }
     );
     // another event at this place: tapping it shows that one
     details.addEventListener('click', event => {
@@ -1913,21 +1929,26 @@
     const card = feed.detailsCard;
     const startTransform = details.style.transform || 'none';
     details.style.transform = '';
-    let ending = { transform: 'scale(.94)', opacity: 0 };
-    if (intoTheCard && card && document.body.contains(card)) {
-      // back down into the card, evenly (no stretching), fading as it goes
-      const box = feed.detailsBox;
-      const into = card.getBoundingClientRect();
-      const moveX = (into.left + into.width / 2) - (box.left + box.width / 2);
-      const moveY = (into.top + into.height / 2) - (box.top + box.height / 2);
-      const endSize = Math.min(1, into.width / box.width);
-      ending = { transform: 'translate(' + moveX + 'px,' + moveY + 'px) scale(' + endSize + ')', opacity: 0 };
-    }
     details.style.transformOrigin = 'center center';
-    const fading = details.animate(
-      [{ transform: startTransform, opacity: 1 }, ending],
-      { duration: 300, easing: 'cubic-bezier(.4, 0, .2, 1)' }
-    );
+    const box = feed.detailsBox;
+    let fading;
+    if (intoTheCard && card && document.body.contains(card)) {
+      // back into the card: the edges close in to the event's window, then it's gone
+      const into = card.getBoundingClientRect();
+      fading = details.animate(
+        [
+          { transform: startTransform, clipPath: clipTo(box, box), opacity: 1 },
+          { transform: 'none', clipPath: clipTo(box, into), opacity: 1, offset: 0.85 },
+          { transform: 'none', clipPath: clipTo(box, into), opacity: 0 }
+        ],
+        { duration: 320, easing: 'cubic-bezier(.4, 0, .2, 1)' }
+      );
+    } else {
+      fading = details.animate(
+        [{ transform: startTransform, opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }],
+        { duration: 240, easing: 'ease-in' }
+      );
+    }
     fading.onfinish = () => details.remove();
   }
 
