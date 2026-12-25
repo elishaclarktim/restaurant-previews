@@ -11,6 +11,7 @@
   // map-engine zooms: no rain at all out at the first, full strength from the second in
   const NO_WEATHER_ZOOM = 11;
   const FULL_WEATHER_ZOOM = 13.5;
+  const RAIN_MOST_DENSITY = 0.55;   // even a downpour only fills this much of the air with drops (Mapbox's scale goes to 1)
 
   let pinsMap = null;
   let wanted = { rain: 0, snow: 0 };   // 0 = none, 1 = pouring (from weather.js)
@@ -25,12 +26,16 @@
       pinsMap.gl.setRain(null);
       return;
     }
+    // Soft and see-through, like real rain: thin, faint streaks. Heavier rain has more drops and
+    // longer streaks, but it never covers up the map.
     pinsMap.gl.setRain({
-      density: densityByZoom(amount),
-      intensity: 0.5 + amount * 0.5,          // how fast and long the drops are
-      'droplet-size': [2.2, 14 + amount * 8], // bigger, longer streaks in a downpour
-      'distortion-strength': 0.5 + amount * 0.3,
-      vignette: densityByZoom(0.3 + amount * 0.5)  // a little darker around the edges, like a gray day
+      density: densityByZoom(amount * RAIN_MOST_DENSITY),
+      intensity: 0.35 + amount * 0.4,              // how fast and long the drops are
+      opacity: 0.3 + amount * 0.2,                 // faint: you see through the rain to the city
+      'droplet-size': [1.4, 9 + amount * 6],       // thin drops; longer streaks in a downpour
+      'distortion-strength': 0.2 + amount * 0.25,  // only a little blur from the drops
+      'center-thinning': 0.7,                      // fewer drops right in the middle, so what you're looking at stays clear
+      vignette: densityByZoom(0.1 + amount * 0.25) // just a touch darker around the edges, like a gray day
     });
   }
 
