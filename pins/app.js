@@ -13310,16 +13310,11 @@
       }
       whenReadyToFlyDown(destination, findingSince, () => {
         showFindingYou(false);
-        flyDownTo(destination, finishedTheFlight => {
-          // the 📍 only drops when the flight lands by itself. If you moved the map and stopped it,
-          // nothing drops (it looked like a random pin falling somewhere).
-          const pinNow = posOf('me');
-          if (finishedTheFlight && pinNow && spotIsOnScreen(pinNow)) {
-            dropPinEmoji(pinNow);
-          }
-          // your @name shows under your pin once the 📍 has landed
-          const NAME_AFTER_DROP_MS = 900;
-          setTimeout(updateMyName, NAME_AFTER_DROP_MS);
+        flyDownTo(destination, () => {
+          // no 📍 falling onto your spot any more (it looked like a random pin dropping and
+          // disappearing): your pin is simply there. Your @name shows under it once the map lands.
+          const NAME_AFTER_LANDING_MS = 300;
+          setTimeout(updateMyName, NAME_AFTER_LANDING_MS);
         });
       });
     });
