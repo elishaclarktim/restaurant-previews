@@ -1031,15 +1031,187 @@
       ...(S.prefs || {})
     };
 
+    /* ---------- photo storage ----------
+       localStorage only holds about 5 MB for the whole app, which a few photos fill up.
+       So every photo is kept in the browser's IndexedDB database instead, which holds
+       hundreds of megabytes or more. The saved app state keeps only a short label for
+       each photo ("stored-photo:<id>"), and the photos are put back in when the app opens. */
+    const PHOTO_LABEL = 'stored-photo:';
+    const SMALLEST_PHOTO_TO_STORE = 2000; // tiny data addresses (little icons) stay where they are
+    const photoIdOf = new Map(); // photo data -> its id
+    const photoById = new Map(); // id -> photo data
+    const photosInDatabase = new Set(); // ids already written to the database
+    let photoDatabasePromise = null;
+    let photoDatabaseBroken = false; // true if this browser has no working IndexedDB
+
+    function openPhotoDatabase() {
+      if (!photoDatabasePromise) {
+        photoDatabasePromise = new Promise((resolve, reject) => {
+          const request = indexedDB.open('pins-photos', 1);
+          request.onupgradeneeded = () => {
+            request.result.createObjectStore('photos');
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+      return photoDatabasePromise;
+    }
+
+    // a short id made from the photo itself, so the same photo always gets the same id
+    function idForPhoto(photoData) {
+      const knownId = photoIdOf.get(photoData);
+      if (knownId) {
+        return knownId;
+      }
+      let hash = 2166136261;
+      for (let i = 0; i < photoData.length; i++) {
+        hash ^= photoData.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const id = (hash >>> 0).toString(36) + '-' + photoData.length.toString(36);
+      photoIdOf.set(photoData, id);
+      photoById.set(id, photoData);
+      return id;
+    }
+
+    function writePhotosToDatabase(ids) {
+      return openPhotoDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction('photos', 'readwrite');
+        const photoShelf = transaction.objectStore('photos');
+        for (const id of ids) {
+          photoShelf.put(photoById.get(id), id);
+        }
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      }));
+    }
+
+    // turns a value into saveable text, moving each photo into the database.
+    // Gives back the text, plus a promise that finishes when the new photos are written.
+    function textWithPhotosStoredAway(value) {
+      if (photoDatabaseBroken) {
+        return { text: JSON.stringify(value), photosWritten: Promise.resolve() };
+      }
+      const newPhotoIds = [];
+      const text = JSON.stringify(value, (key, item) => {
+        const isBigPhoto = typeof item === 'string' && item.startsWith('data:') && item.length >= SMALLEST_PHOTO_TO_STORE;
+        if (!isBigPhoto) {
+          return item;
+        }
+        const id = idForPhoto(item);
+        if (!photosInDatabase.has(id)) {
+          photosInDatabase.add(id);
+          newPhotoIds.push(id);
+        }
+        return PHOTO_LABEL + id;
+      });
+      if (!newPhotoIds.length) {
+        return { text, photosWritten: Promise.resolve() };
+      }
+      const photosWritten = writePhotosToDatabase(newPhotoIds).catch(() => {
+        // no database here (some private browsing modes): keep photos inside the saved state instead
+        photoDatabaseBroken = true;
+        save();
+      });
+      return { text, photosWritten };
+    }
+
+    // calls change(text) on every string inside a value, replacing it with what comes back
+    function changeEveryString(value, change) {
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) {
+          value[i] = changeEveryString(value[i], change);
+        }
+        return value;
+      }
+      if (value && typeof value === 'object') {
+        for (const key of Object.keys(value)) {
+          value[key] = changeEveryString(value[key], change);
+        }
+        return value;
+      }
+      if (typeof value === 'string') {
+        return change(value);
+      }
+      return value;
+    }
+
+    // when the app opens: fetch the photos the saved state points to and put them back in
+    function bringBackStoredPhotos() {
+      const wantedIds = new Set();
+      changeEveryString(S, text => {
+        if (text.startsWith(PHOTO_LABEL)) {
+          wantedIds.add(text.slice(PHOTO_LABEL.length));
+        }
+        return text;
+      });
+      openPhotoDatabase().then(database => new Promise(resolve => {
+        const transaction = database.transaction('photos', 'readwrite');
+        const photoShelf = transaction.objectStore('photos');
+        for (const id of wantedIds) {
+          const request = photoShelf.get(id);
+          request.onsuccess = () => {
+            const photoData = request.result;
+            if (typeof photoData === 'string') {
+              photoById.set(id, photoData);
+              photoIdOf.set(photoData, id);
+              photosInDatabase.add(id);
+            }
+          };
+        }
+        // tidy up: remove photos nothing points to any more (deleted posts and the like)
+        let everythingSaved = '';
+        for (let i = 0; i < localStorage.length; i++) {
+          everythingSaved += localStorage.getItem(localStorage.key(i)) || '';
+        }
+        const keysRequest = photoShelf.getAllKeys();
+        keysRequest.onsuccess = () => {
+          for (const id of keysRequest.result) {
+            const stillUsed = wantedIds.has(id) || photosInDatabase.has(id) || everythingSaved.includes(PHOTO_LABEL + id);
+            if (!stillUsed) {
+              photoShelf.delete(id);
+            }
+          }
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => resolve();
+      })).then(() => {
+        if (!wantedIds.size) {
+          return;
+        }
+        changeEveryString(S, text => {
+          if (!text.startsWith(PHOTO_LABEL)) {
+            return text;
+          }
+          return photoById.get(text.slice(PHOTO_LABEL.length)) || text;
+        });
+        try {
+          refresh();
+        } catch (error) {
+          // the screen redraws on its own at the next change
+        }
+      }).catch(() => {
+        photoDatabaseBroken = true;
+      });
+      // ask the browser to keep this storage even when the device runs low on space
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+    }
+
     function save() {
+      const saved = textWithPhotosStoredAway(S);
       try {
-        localStorage.setItem(KEY, JSON.stringify(S));
+        localStorage.setItem(KEY, saved.text);
         return true;
       } catch (e) {
         toast('Storage is full. Try fewer or smaller photos.');
         return false;
       }
     }
+    bringBackStoredPhotos();
 
     /* ---------- model helpers ---------- */
     const U = id => id === 'me' ? S.me : S.users.find(u => u.id === id);
@@ -6395,8 +6567,9 @@
     const a = savedAccounts(),
       h = S.me.handle.toLowerCase();
     a[h] = S;
+    const saved = textWithPhotosStoredAway(a);
     try {
-      localStorage.setItem(ACCTS, JSON.stringify(a));
+      localStorage.setItem(ACCTS, saved.text);
     } catch (e) {
       $('.cf') && $('.cf').remove();
       return toast("This device is out of space, so your account couldn't be saved. You're still signed in.");
@@ -6405,7 +6578,8 @@
       localStorage.removeItem(KEY);
     } catch (e) {}
     flashNext(`Signed out of @${S.me.handle}. Sign in any time from this screen.`);
-    location.reload();
+    // wait for any new photos to finish saving before the page reloads
+    saved.photosWritten.then(() => location.reload());
   }
 
   function signIn(handle) {
@@ -8830,13 +9004,15 @@
       const img = new Image(),
         url = URL.createObjectURL(file);
       img.onload = () => {
-        const s = Math.min(1, 900 / Math.max(img.width, img.height));
+        const LONGEST_SIDE = 2048; // big enough to stay sharp full screen
+        const s = Math.min(1, LONGEST_SIDE / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * s);
         c.height = Math.round(img.height * s);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        res(c.toDataURL('image/jpeg', 0.72));
+        const JPEG_QUALITY = 0.9;
+        res(c.toDataURL('image/jpeg', JPEG_QUALITY));
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
@@ -9307,6 +9483,18 @@
       songPlayer.addEventListener('loadedmetadata', () => {
         if (Math.abs(songPlayer.currentTime - start) > 1) songPlayer.currentTime = start;
       }, { once: true });
+      // a Deezer song whose preview link has run out: get a fresh one and play that
+      if (song.deezerId && !song.gotFreshLink) {
+        songPlayer.addEventListener('error', async () => {
+          if (songOn !== song) return;
+          const fresh = await freshDeezerPreview(song.deezerId);
+          if (!fresh || songOn !== song) return;
+          song.preview = fresh;
+          song.gotFreshLink = true;
+          songOn = null;
+          playSong(song);
+        }, { once: true });
+      }
       fadeSongIn();
     }
     songPlayer.play().catch(() => {});
@@ -9329,14 +9517,65 @@
     songOn = null;
   }
 
-  async function findSongs(words) {
+  /* ---------- finding songs ----------
+     Two music catalogs are searched at once, so almost any song can be found:
+       - Apple's (iTunes) search, shown first
+       - Deezer's search (90+ million songs), which fills in anything Apple doesn't have
+     Both give a 30-second preview of each song. Searches already done are remembered, so typing
+     the same words again (or going back) doesn't ask again. If one catalog can't be reached
+     (Apple's limits how often one phone can search), the other one's songs still show. */
+  const SONGS_FROM_EACH_CATALOG = 40;
+  const MOST_SONGS_SHOWN = 60;
+  const songSearchesDone = new Map(); // the words searched → the songs found
+
+  // Some services only answer the old-fashioned way: a <script> tag that calls back with the
+  // answer (called JSONP). Apple's and Deezer's music searches both do. Gives back the answer.
+  let callbackNumber = 0;
+  function askWithScriptTag(address, callbackWord = 'callback') {
+    return new Promise((resolve, reject) => {
+      callbackNumber += 1;
+      const callbackName = `pinsMusicAnswer${callbackNumber}`;
+      const script = document.createElement('script');
+      const WAIT_MS = 8000;
+      const cleanUp = () => {
+        clearTimeout(timer);
+        delete window[callbackName];
+        script.remove();
+      };
+      const timer = setTimeout(() => {
+        cleanUp();
+        reject(new Error('no answer'));
+      }, WAIT_MS);
+      window[callbackName] = answer => {
+        cleanUp();
+        resolve(answer);
+      };
+      script.onerror = () => {
+        cleanUp();
+        reject(new Error('could not load'));
+      };
+      const joiner = address.includes('?') ? '&' : '?';
+      script.src = `${address}${joiner}${callbackWord}=${callbackName}`;
+      document.head.appendChild(script);
+    });
+  }
+
+  // Apple's songs: asked the normal way first, and the old-fashioned way if that's refused
+  async function appleSongs(words) {
     const search = new URL('https://itunes.apple.com/search');
-    search.searchParams.set('term', words || 'top hits');
+    search.searchParams.set('term', words);
     search.searchParams.set('media', 'music');
     search.searchParams.set('entity', 'song');
-    search.searchParams.set('limit', '25');
-    const answer = await (await fetch(search)).json();
-    return answer.results
+    search.searchParams.set('limit', String(SONGS_FROM_EACH_CATALOG));
+    let answer;
+    try {
+      const response = await fetch(search);
+      if (!response.ok) throw new Error('Apple answered ' + response.status);
+      answer = await response.json();
+    } catch (error) {
+      answer = await askWithScriptTag(search.toString());
+    }
+    return (answer.results || [])
       .filter(result => result.previewUrl)
       .map(result => ({
         title: result.trackName,
@@ -9345,6 +9584,58 @@
         preview: result.previewUrl,
         start: 0
       }));
+  }
+
+  // Deezer's songs. Their preview links stop working after a few hours, so each song keeps its
+  // Deezer number too: playing it later gets a fresh link (see freshDeezerPreview).
+  async function deezerSongs(words) {
+    const address = `https://api.deezer.com/search?q=${encodeURIComponent(words)}&limit=${SONGS_FROM_EACH_CATALOG}&output=jsonp`;
+    const answer = await askWithScriptTag(address);
+    return (answer.data || [])
+      .filter(track => track.preview)
+      .map(track => ({
+        title: track.title,
+        artist: track.artist ? track.artist.name : '',
+        art: track.album ? track.album.cover_medium : '',
+        preview: track.preview,
+        start: 0,
+        deezerId: track.id
+      }));
+  }
+
+  // a fresh preview link for a Deezer song (or null)
+  async function freshDeezerPreview(deezerId) {
+    try {
+      const track = await askWithScriptTag(`https://api.deezer.com/track/${deezerId}?output=jsonp`);
+      return track.preview || null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function findSongs(words) {
+    const searchWords = (words || 'top hits').trim().toLowerCase();
+    if (songSearchesDone.has(searchWords)) return songSearchesDone.get(searchWords);
+    const [fromApple, fromDeezer] = await Promise.allSettled([appleSongs(searchWords), deezerSongs(searchWords)]);
+    if (fromApple.status === 'rejected' && fromDeezer.status === 'rejected') {
+      throw new Error('neither music search answered');
+    }
+    // Apple's first, then Deezer's, leaving out the same song found twice
+    const songs = [];
+    const alreadyListed = new Set();
+    const songKey = song => `${song.title}|${song.artist}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
+    for (const catalog of [fromApple, fromDeezer]) {
+      if (catalog.status !== 'fulfilled') continue;
+      for (const song of catalog.value) {
+        const key = songKey(song);
+        if (alreadyListed.has(key)) continue;
+        alreadyListed.add(key);
+        songs.push(song);
+      }
+    }
+    const shown = songs.slice(0, MOST_SONGS_SHOWN);
+    songSearchesDone.set(searchWords, shown);
+    return shown;
   }
 
   // the song picker: search, tap ▶ to hear it, tap the song to add it
@@ -9362,7 +9653,7 @@
     let songs = [];
     let searchNumber = 0;
     let typingWait = null;
-    const TYPING_WAIT_MS = 300;
+    const TYPING_WAIT_MS = 450; // waits for a pause in typing, so it doesn't search every letter
 
     async function show(words) {
       const thisSearch = ++searchNumber;
@@ -9530,7 +9821,7 @@
     ['wide', '16:9', 16 / 9]
   ];
   const PREVIEW_SIZE = 720;   // the longest side of the preview while you edit (kept small so it's quick)
-  const SAVED_SIZE = 1080;    // the longest side of the finished photo
+  const SAVED_SIZE = 2048;    // the longest side of the finished photo
 
   // the sliders' total: what you set yourself plus what the filter adds
   function totalAdjustments(settings) {
@@ -9842,7 +10133,7 @@
         // never bigger than the photo you started with
         const photoLongestSide = Math.max(image.naturalWidth, image.naturalHeight);
         const finished = drawEditedPhoto(image, settings, Math.min(SAVED_SIZE, photoLongestSide));
-        const JPEG_QUALITY = 0.85;
+        const JPEG_QUALITY = 0.9;
         draftPhotos[index] = finished.toDataURL('image/jpeg', JPEG_QUALITY);
         edit.settings = { ...settings };
         drawDraftPhotos();
