@@ -5658,6 +5658,7 @@
       });
       viewer.dataset.at = '';
       syncPostMusic(pid); // the song starts right away
+      tintViewerFor(pid);
       const addTheOtherPosts = () => {
         const stillOpenOnThisPost = viewing && viewing.pid === pid && el && el.isConnected;
         if (!tappedIsInTheList || !stillOpenOnThisPost) {
@@ -5722,6 +5723,7 @@
           if (!viewing) return;
           const cur = postInTheMiddle();
           if (cur) syncPostMusic(cur.id.slice(3));
+          if (cur) tintViewerFor(cur.id.slice(3));
         });
       }
       clearTimeout(followPost.t);
@@ -5733,6 +5735,34 @@
     }, {
       passive: true
     });
+
+    /* scrolling through posts, the window's colors glide to each post's own tie-dye
+       (posts made before colors could be picked use the person's color) */
+    function tintViewerFor(pid) {
+      if (viewer.dataset.tintedFor === pid) return;
+      viewer.dataset.tintedFor = pid;
+      const post = postById(pid);
+      if (!post) return;
+      if (Array.isArray(post.dye) && post.dye.length === 3) {
+        setDyeColors(viewer, 'post', post.dye);
+        return;
+      }
+      const personColor = (U(post.userId) || {}).color || '#ff3347';
+      for (let number = 1; number <= 3; number++) {
+        viewer.style.setProperty(`--post-glow-${number}`, colorWithAlpha(personColor, DYE_GLOW_ALPHA * 0.6));
+        viewer.style.setProperty(`--post-wash-${number}`, colorWithAlpha(personColor, DYE_WASH_ALPHA * 1.6));
+      }
+    }
+
+    // "#ff3347" and an alpha → "rgba(255, 51, 71, alpha)"
+    function colorWithAlpha(hex, alpha) {
+      const digits = String(hex).replace('#', '');
+      const full = digits.length === 3 ? digits.split('').map(d => d + d).join('') : digits;
+      const red = parseInt(full.slice(0, 2), 16) || 0;
+      const green = parseInt(full.slice(2, 4), 16) || 0;
+      const blue = parseInt(full.slice(4, 6), 16) || 0;
+      return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+    }
 
     function closeViewer(animate) {
       if (!viewing || viewer.dataset.busy === 'closing') return;
@@ -5751,6 +5781,7 @@
         viewer.classList.remove('closing', 'opening', 'dragging-away');
         viewer.style.removeProperty('--away');
         viewerBody.innerHTML = '';
+        delete viewer.dataset.tintedFor;
         viewerWindow.style.transform = '';
         viewerWindow.style.transition = '';
         viewerWindow.style.transformOrigin = '';
@@ -8675,6 +8706,10 @@
           <div class="compose-music" id="composeMusic"></div>
         </section>
         <section class="pin-card">
+          <h3 class="pin-card-title">Color</h3>
+          ${pinColorsHtml()}
+        </section>
+        <section class="pin-card">
           <h3 class="pin-card-title">Caption</h3>
           <textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?" aria-label="Caption"></textarea>
         </section>
@@ -8733,6 +8768,8 @@
     if (v === 'edit' && hasPhoto(S.me)) loadAvatar(S.me.photo, false);
   }
 
+  const SHEET_X_ICON = $('#sheetClose').innerHTML;
+  const SHEET_BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
   function renderSheet() {
     if (!view) return;
     $('#sheetBody').innerHTML = VIEWS[view.v](view.arg);
@@ -8744,6 +8781,10 @@
     $('#sheet').classList.toggle('win', view.v === 'place');
     $('#sheet').classList.toggle('pin-page', isPinIn);
     document.documentElement.classList.toggle('pin-in-open', isPinIn); // the side bar steps away, the map blurs
+    // Pin in has a back arrow in the top left instead of the X
+    const closeButton = $('#sheetClose');
+    closeButton.innerHTML = isPinIn ? SHEET_BACK_ICON : SHEET_X_ICON;
+    closeButton.setAttribute('aria-label', isPinIn ? 'Back' : 'Close');
     $('#sheet').hidden = false;
   }
 
@@ -9175,6 +9216,7 @@
     const open = () => {
       if (tok !== composeTok || !draft) return;
       openSheet('compose');
+      paintPinInTieDye();
       // grow out of the Pin in button, like the other side bar windows
       const sh = $('#sheet'),
         br = $('#btnPin').getBoundingClientRect(),
@@ -10258,8 +10300,14 @@
      its time. Your scheduled pins are listed under the Pin in form, where you can cancel them. */
   const DIAL_ROW_HEIGHT = 40;           // pixels: one row of the dial (matches style.css)
   const DAYS_AHEAD = 7;                 // you can schedule up to a week ahead
-  const MINUTE_STEP = 5;                // minutes go 00, 05, 10 ... 55
-  const SOONEST_MINUTES = 5;            // a scheduled pin is at least this far in the future
+  const MINUTE_STEP = 1;                // minutes go 00, 01, 02 ... 59, so the dial can show the clock exactly
+
+  // a time that's already gone by (this minute still counts: it posts right away)
+  function timeHasPassed(time) {
+    const thisMinute = new Date();
+    thisMinute.setSeconds(0, 0);
+    return time < thisMinute.getTime();
+  }
   const CHECK_SCHEDULED_EVERY_MS = 30 * 1000;
 
   // the choices on each wheel of the dial
@@ -10359,9 +10407,9 @@
     const summary = $('#dialSummary');
     if (!summary) return;
     const time = pickedTime();
-    const tooSoon = time < Date.now() + SOONEST_MINUTES * 60 * 1000;
+    const tooSoon = timeHasPassed(time);
     summary.textContent = tooSoon
-      ? `Pick a time at least ${SOONEST_MINUTES} minutes from now.`
+      ? 'That time has already gone by. Pick a later one.'
       : `Your pin posts ${whenText(time)}.`;
     summary.classList.toggle('too-soon', tooSoon);
   }
@@ -10383,11 +10431,10 @@
     showDialSummary();
   }
 
-  // the dial starts about an hour from now, on the next 5 minutes
-  function startDialAnHourFromNow(dial) {
-    const start = new Date(Date.now() + 60 * 60 * 1000);
-    const roundedMinutes = Math.ceil(start.getMinutes() / MINUTE_STEP) * MINUTE_STEP;
-    start.setMinutes(roundedMinutes, 0, 0); // (60 minutes rolls over to the next hour by itself)
+  // the dial starts at the time on your clock right now; you scroll it ahead from there
+  function startDialAtTheTimeNow(dial) {
+    const start = new Date();
+    start.setSeconds(0, 0);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const startDay = new Date(start);
@@ -10424,7 +10471,7 @@
         }
         dial.hidden = !later;
         $('#pinInButton').textContent = later ? 'Schedule pin' : 'Pin in here';
-        if (later) startDialAnHourFromNow(dial);
+        if (later) startDialAtTheTimeNow(dial);
       });
     }
 
@@ -10461,8 +10508,8 @@
   // "Schedule pin": the pin waits until its time
   function schedulePin(form, place) {
     const time = pickedTime();
-    if (time < Date.now() + SOONEST_MINUTES * 60 * 1000) {
-      toast(`Pick a time at least ${SOONEST_MINUTES} minutes from now.`);
+    if (timeHasPassed(time)) {
+      toast('That time has already gone by. Pick a later one.');
       return;
     }
     const ll = draft.getLatLng();
@@ -10475,6 +10522,7 @@
       caption: form.get('caption').trim(),
       photos: draftPhotos.slice(),
       music: draftMusic,
+      dye: pinInHues.slice(),
       ts: time,
       scheduledFor: time
     };
@@ -13143,6 +13191,7 @@
         caption: f.get('caption').trim(),
         photos: draftPhotos.slice(),
         music: draftMusic,
+        dye: pinInHues.slice(), // its tie-dye colors (shown while scrolling through posts)
         ts: Date.now()
       };
       S.posts.push(post);
@@ -13314,12 +13363,226 @@
     if (exMode === mode && !exEl.hidden) return tuckExplore();
     closeAllWindows('explore');
     openExplore(mode);
-  }; $('#btnPin').onclick = () => {
+  };
+  /* ---------- tie-dye colors for Pin in and for posts ----------
+     A post's colors are three hues (0 to 360 around the color wheel). They're drawn as soft glows
+     (stronger) and washes (fainter) through CSS variables, e.g. --pin-glow-1 and --pin-wash-1. */
+  const DYE_GLOW_ALPHA = 0.42;
+  const DYE_WASH_ALPHA = 0.16;
+  const PICKABLE_HUES = [0, 25, 48, 110, 165, 195, 225, 265, 300, 330]; // red, orange, gold, green, teal, sky, blue, purple, magenta, pink
+  const HUE_NEIGHBOR = 28; // a picked color is mixed with its two neighbors on the wheel, so it's still a tie-dye
+
+  function hueColor(hue, alpha) {
+    return `hsl(${Math.round(hue)} 90% 60% / ${alpha})`;
+  }
+
+  function setDyeColors(element, name, hues) {
+    hues.forEach((hue, index) => {
+      element.style.setProperty(`--${name}-glow-${index + 1}`, hueColor(hue, DYE_GLOW_ALPHA));
+      element.style.setProperty(`--${name}-wash-${index + 1}`, hueColor(hue, DYE_WASH_ALPHA));
+    });
+  }
+
+  // three colors spread evenly around the wheel from a random start, so they always go together
+  function randomDyeHues() {
+    const firstHue = Math.floor(Math.random() * 360);
+    return [firstHue, (firstHue + 120) % 360, (firstHue + 240) % 360];
+  }
+
+  // a picked color, with its two neighbors on the wheel
+  function dyeHuesAround(hue) {
+    return [hue, (hue + HUE_NEIGHBOR) % 360, (hue + 360 - HUE_NEIGHBOR) % 360];
+  }
+
+  let pinInHues = randomDyeHues(); // the colors of the post being made
+
+  // Pin in gets a new random tie-dye every time it opens (until you pick a color)
+  function paintPinInTieDye(hues) {
+    pinInHues = hues || randomDyeHues();
+    setDyeColors($('#sheet'), 'pin', pinInHues);
+  }
+
+  // the color swatches in Pin in: "Mix" (a surprise tie-dye) and the colors to pick from
+  function pinColorsHtml() {
+    const mixSwatch = `<button type="button" class="pin-color pin-color-mix on" data-pin-hue="mix" role="radio" aria-checked="true" aria-label="Surprise tie-dye (tap again for new colors)"></button>`;
+    const swatches = PICKABLE_HUES.map(hue => {
+      const [main, after, before] = dyeHuesAround(hue);
+      const look = `background: radial-gradient(circle at 30% 30%, ${hueColor(after, 1)}, transparent 60%), radial-gradient(circle at 75% 75%, ${hueColor(before, 1)}, transparent 60%), ${hueColor(main, 1)}`;
+      return `<button type="button" class="pin-color" data-pin-hue="${hue}" role="radio" aria-checked="false" aria-label="Color" style="${look}"></button>`;
+    }).join('');
+    return `<div class="pin-colors" role="radiogroup" aria-label="Your post's color">${mixSwatch}${swatches}</div>`;
+  }
+
+  // tapping a swatch: Pin in turns that color (Mix again: new surprise colors)
+  document.addEventListener('click', event => {
+    const swatch = event.target.closest('.pin-color');
+    if (!swatch) return;
+    const picked = swatch.dataset.pinHue;
+    paintPinInTieDye(picked === 'mix' ? randomDyeHues() : dyeHuesAround(Number(picked)));
+    for (const other of document.querySelectorAll('.pin-color')) {
+      const isThisOne = other === swatch;
+      other.classList.toggle('on', isThisOne);
+      other.setAttribute('aria-checked', String(isThisOne));
+    }
+  });
+
+  // a tap on Pin in: start a post (or put Pin in away again)
+  function pinInTapped() {
     if (!S.me) return openSheet('onboard');
     if (view && view.v === 'compose') return tuckPin();
     closeAllWindows();
     startCompose();
-  }; $('#btnMe').onclick = () => {
+  }
+  $('#btnPin').onclick = () => {
+    if (pinChoices.justChose) {
+      pinChoices.justChose = false; // the hold menu already did something: this click is the finger lifting
+      return;
+    }
+    pinInTapped();
+  };
+
+  /* ---------- holding Pin in down: "Pin in" or "Pin story" ----------
+     Hold the Pin in button and two choices come out of its left side in a V, each on a thin stick,
+     like a pin sticking out of the ground. Slide your finger onto one and let go to pick it.
+     Let go anywhere else and they stay out, so you can tap one; a tap anywhere else puts them away. */
+  const HOLD_MS = 320;            // how long a press counts as a hold
+  const MOVE_CANCELS_HOLD = 14;   // moving this far before the hold starts is a scroll, not a hold
+  const pinChoices = { timer: null, open: false, start: null, picked: null, justChose: false, el: null };
+
+  function pinChoicesHtml() {
+    return `<div class="pin-choices" role="menu" aria-label="Pin in or pin a story">
+      <button type="button" class="pin-choice" data-pin-choice="post" role="menuitem" style="--arm: 28deg">
+        <span class="pin-choice-stick" aria-hidden="true"></span><span class="pin-choice-word">Pin in</span>
+      </button>
+      <button type="button" class="pin-choice" data-pin-choice="story" role="menuitem" style="--arm: -8deg">
+        <span class="pin-choice-stick" aria-hidden="true"></span><span class="pin-choice-word">Pin story</span>
+      </button>
+    </div>`;
+  }
+
+  function openPinChoices() {
+    if (!S.me) return;
+    const button = $('#btnPin');
+    const box = button.getBoundingClientRect();
+    const holder = document.createElement('div');
+    holder.innerHTML = pinChoicesHtml();
+    const choices = holder.firstElementChild;
+    // the V starts at the middle of the button
+    choices.style.left = (box.left + box.width / 2) + 'px';
+    choices.style.top = (box.top + box.height / 2) + 'px';
+    document.body.appendChild(choices);
+    void choices.offsetWidth;
+    choices.classList.add('out');   // the words slide out along their sticks
+    button.classList.add('holding');
+    pinChoices.el = choices;
+    pinChoices.open = true;
+    pinChoices.picked = null;
+  }
+
+  function closePinChoices() {
+    const choices = pinChoices.el;
+    pinChoices.open = false;
+    pinChoices.picked = null;
+    pinChoices.el = null;
+    $('#btnPin').classList.remove('holding');
+    if (!choices) return;
+    choices.classList.remove('out');  // back into the button
+    setTimeout(() => choices.remove(), 260);
+  }
+
+  // which choice the finger is on (or nearest to, once it has left the button), or null
+  function pinChoiceUnder(x, y) {
+    if (!pinChoices.el) return null;
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const choice of pinChoices.el.querySelectorAll('.pin-choice-word')) {
+      const box = choice.getBoundingClientRect();
+      const dx = Math.max(box.left - x, 0, x - box.right);
+      const dy = Math.max(box.top - y, 0, y - box.bottom);
+      const distance = Math.hypot(dx, dy);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = choice.closest('.pin-choice');
+      }
+    }
+    const CLOSE_ENOUGH = 34; // pixels around a word that still count as on it
+    return nearestDistance <= CLOSE_ENOUGH ? nearest : null;
+  }
+
+  function highlightPinChoice(choice) {
+    if (pinChoices.picked === choice) return;
+    pinChoices.picked = choice;
+    pinChoices.el.querySelectorAll('.pin-choice').forEach(each => each.classList.toggle('on', each === choice));
+  }
+
+  function choosePin(choice) {
+    const which = choice.dataset.pinChoice;
+    closePinChoices();
+    if (which === 'post') {
+      if (view && view.v === 'compose') return; // already open
+      pinInTapped();
+      return;
+    }
+    closeAllWindows();
+    openStorySheet();
+  }
+
+  const pinInButton = $('#btnPin');
+  pinInButton.addEventListener('pointerdown', event => {
+    if (pinChoices.open || event.button > 0) return;
+    pinChoices.start = { x: event.clientX, y: event.clientY };
+    clearTimeout(pinChoices.timer);
+    pinChoices.timer = setTimeout(() => {
+      pinChoices.timer = null;
+      openPinChoices();
+    }, HOLD_MS);
+  });
+  document.addEventListener('pointermove', event => {
+    if (pinChoices.timer && pinChoices.start) {
+      const moved = Math.hypot(event.clientX - pinChoices.start.x, event.clientY - pinChoices.start.y);
+      if (moved > MOVE_CANCELS_HOLD) {
+        clearTimeout(pinChoices.timer);
+        pinChoices.timer = null;
+      }
+      return;
+    }
+    if (pinChoices.open && pinChoices.start) {
+      highlightPinChoice(pinChoiceUnder(event.clientX, event.clientY));
+    }
+  });
+  document.addEventListener('pointerup', event => {
+    if (pinChoices.timer) { // let go before the hold: a plain tap (the click does the rest)
+      clearTimeout(pinChoices.timer);
+      pinChoices.timer = null;
+      pinChoices.start = null;
+      return;
+    }
+    if (!pinChoices.start) return;
+    pinChoices.start = null;
+    if (!pinChoices.open) return;
+    pinChoices.justChose = true; // the click that follows this finger lift isn't a tap
+    setTimeout(() => { pinChoices.justChose = false; }, 400);
+    const choice = pinChoiceUnder(event.clientX, event.clientY);
+    if (choice) choosePin(choice);
+    // let go anywhere else: the choices stay out to be tapped
+  });
+  document.addEventListener('pointercancel', () => {
+    clearTimeout(pinChoices.timer);
+    pinChoices.timer = null;
+    pinChoices.start = null;
+  });
+  // with the choices out: tap one to pick it, tap anywhere else to put them away
+  document.addEventListener('click', event => {
+    if (!pinChoices.open || pinChoices.start) return;
+    const choice = event.target.closest('.pin-choice');
+    if (choice) {
+      choosePin(choice);
+      return;
+    }
+    if (!event.target.closest('#btnPin')) closePinChoices();
+  }, true);
+  // a long press shouldn't pop up the phone's own menu on the button
+  pinInButton.addEventListener('contextmenu', event => event.preventDefault()); $('#btnMe').onclick = () => {
     if (!S.me) return openSheet('onboard');
     if (pop && pop.id === 'me' && pop.big) return tuckProfile();
     closeAllWindows('pop');

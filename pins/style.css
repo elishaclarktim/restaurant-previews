@@ -15378,11 +15378,12 @@ html.pin-in-open .region-switcher {
   margin: 0 auto
 }
 
-/* the close button: a small glass circle, top right (like the city page's) */
+/* the back arrow: a small glass circle, top left */
 #sheet.pin-page #sheetClose {
   position: fixed;
   top: calc(12px + var(--sat, 0px));
-  right: 12px;
+  left: 12px;
+  right: auto;
   width: 38px;
   height: 38px;
   z-index: 2;
@@ -15507,4 +15508,205 @@ html.pin-in-open .region-switcher {
   #sheet.pin-page {
     animation: none
   }
+}
+
+/* ---------- holding Pin in down: "Pin in" or "Pin story" (app.js openPinChoices) ----------
+   Two choices come out of the button's left side in a V. Each is a thin stick from the button's middle
+   with the word at its end, like a pin sticking out of the ground: they grow out along the stick,
+   and the one under your finger lights up. */
+.pin-it {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none
+}
+
+.pin-it.holding {
+  transform: scale(.92)
+}
+
+.pin-choices {
+  position: fixed;
+  z-index: 1001;
+  width: 0;
+  height: 0;
+  pointer-events: none
+}
+
+/* each arm: points to the left, turned up or down by its angle (--arm) */
+.pin-choice {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  padding-right: 30px; /* the stick starts at the button's edge, not under it */
+  transform-origin: 100% 50%;
+  transform: rotate(var(--arm));
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent
+}
+
+/* the stick: from the button's edge out to the word */
+.pin-choice-stick {
+  order: 2;
+  width: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to left, rgba(255, 255, 255, .15), rgba(255, 255, 255, .85));
+  box-shadow: 0 0 8px rgba(0, 0, 0, .4);
+  transition: width .32s cubic-bezier(.2, .9, .3, 1.2)
+}
+
+/* the word at the end of the stick, kept level (turned back the other way) */
+.pin-choice-word {
+  order: 1;
+  padding: 9px 15px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font: 700 15px/1 var(--font);
+  background:
+    radial-gradient(circle at 30% 15%, rgba(255, 255, 255, .25), rgba(255, 255, 255, 0) 60%),
+    rgba(20, 22, 26, .78);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 10px 26px rgba(0, 0, 0, .45);
+  transform: rotate(calc(-1 * var(--arm))) scale(.3);
+  opacity: 0;
+  transition: transform .32s cubic-bezier(.2, .9, .3, 1.25), opacity .2s ease, background-color .15s, color .15s
+}
+
+.pin-choices.out .pin-choice-stick {
+  width: 74px
+}
+
+.pin-choices.out .pin-choice-word {
+  transform: rotate(calc(-1 * var(--arm))) scale(1);
+  opacity: 1
+}
+
+/* the second arm comes out a moment after the first */
+.pin-choices.out .pin-choice + .pin-choice .pin-choice-stick,
+.pin-choices.out .pin-choice + .pin-choice .pin-choice-word {
+  transition-delay: .05s
+}
+
+/* the one your finger is on: bright and a little bigger */
+.pin-choice.on .pin-choice-word {
+  background: #fff;
+  color: #000;
+  transform: rotate(calc(-1 * var(--arm))) scale(1.12)
+}
+
+.pin-choice.on .pin-choice-stick {
+  background: linear-gradient(to left, rgba(255, 255, 255, .3), #fff)
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .pin-choice-stick,
+  .pin-choice-word {
+    transition: none
+  }
+}
+
+/* ---------- tie-dye colors: Pin in (app.js paintPinInTieDye) and posts (tintViewerFor) ----------
+   app.js sets each color as a glow (stronger) and a wash (fainter). They're registered as colors so
+   they glide from one to the next when you pick a new color or scroll to another post (phones that
+   can't glide them just switch). No color-mix(): older iPhones don't understand it. */
+@property --pin-glow-1 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --pin-glow-2 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --pin-glow-3 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --pin-wash-1 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --pin-wash-2 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --pin-wash-3 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --post-glow-1 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --post-glow-2 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --post-glow-3 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --post-wash-1 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --post-wash-2 { syntax: '<color>'; inherits: true; initial-value: transparent }
+@property --post-wash-3 { syntax: '<color>'; inherits: true; initial-value: transparent }
+
+/* Pin in: soft blobs of its colors over the blurred map, and a faint wash on each card */
+#sheet.pin-page {
+  background:
+    radial-gradient(circle at 12% 8%, var(--pin-glow-1, transparent), transparent 50%),
+    radial-gradient(circle at 92% 38%, var(--pin-glow-2, transparent), transparent 50%),
+    radial-gradient(circle at 25% 92%, var(--pin-glow-3, transparent), transparent 55%),
+    rgba(4, 6, 10, .12);
+  transition: --pin-glow-1 .5s ease, --pin-glow-2 .5s ease, --pin-glow-3 .5s ease,
+    --pin-wash-1 .5s ease, --pin-wash-2 .5s ease, --pin-wash-3 .5s ease
+}
+
+.pin-page .pin-card,
+.pin-page .scheduled-pins {
+  background:
+    linear-gradient(140deg, var(--pin-wash-1, transparent), transparent 45%),
+    linear-gradient(320deg, var(--pin-wash-3, transparent), transparent 50%),
+    rgba(12, 13, 15, .82)
+}
+
+#sheet.pin-page .pin-title {
+  text-shadow: 0 0 24px var(--pin-glow-1, transparent)
+}
+
+/* the color swatches: round, in a row that scrolls sideways */
+.pin-colors {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 2px;
+  scrollbar-width: none;
+  touch-action: pan-x
+}
+
+.pin-colors::-webkit-scrollbar {
+  display: none
+}
+
+.pin-color {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25);
+  transition: transform .15s ease, box-shadow .15s ease;
+  -webkit-tap-highlight-color: transparent
+}
+
+.pin-color-mix {
+  background: conic-gradient(hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(360 90% 60%))
+}
+
+.pin-color.on {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 2px #0c0d0f, 0 0 0 4px #fff
+}
+
+/* scrolling through posts: the window glows in the colors of the post in the middle */
+.viewer {
+  background-image:
+    radial-gradient(circle at 10% 12%, var(--post-glow-1, transparent), transparent 50%),
+    radial-gradient(circle at 95% 45%, var(--post-glow-2, transparent), transparent 50%),
+    radial-gradient(circle at 20% 95%, var(--post-glow-3, transparent), transparent 55%);
+  transition: background-color .3s ease, --post-glow-1 .6s ease, --post-glow-2 .6s ease, --post-glow-3 .6s ease,
+    --post-wash-1 .6s ease, --post-wash-2 .6s ease, --post-wash-3 .6s ease
+}
+
+.vw-win {
+  background:
+    linear-gradient(150deg, var(--post-wash-1, transparent), transparent 60%),
+    linear-gradient(330deg, var(--post-wash-3, transparent), transparent 60%),
+    rgba(14, 16, 20, .55)
+}
+
+/* swiping a post away: the glow goes with the window */
+.viewer.dragging-away {
+  background-image: none
 }
