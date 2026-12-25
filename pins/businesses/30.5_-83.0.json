@@ -1,0 +1,9 @@
+[
+{"name": "S&S", "kind": "convenience shop", "group": "shop", "lat": 30.51823, "lng": -82.951334, "phone": "+1-386-792-2477"},
+{"name": "Jasper Liquor Store", "kind": "alcohol shop", "group": "shop", "lat": 30.518429, "lng": -82.951901},
+{"name": "Hitchcock's Foodway", "kind": "supermarket shop", "group": "shop", "lat": 30.516477, "lng": -82.945111, "hours": "Mo-Su 07:00-22:00", "phone": "+1-386-792-1316"},
+{"name": "CVS Pharmacy", "kind": "pharmacy", "group": "shop", "lat": 30.517585, "lng": -82.945303, "hours": "Mo-Sa 08:00-20:00; Su 10:00-18:00", "phone": "+1-386-792-2551"},
+{"name": "Fast Track", "kind": "convenience shop", "group": "shop", "lat": 30.515946, "lng": -82.945656, "phone": "+1-386-792-2234"},
+{"name": "Hardee's", "kind": "fast_food", "group": "food", "lat": 30.523937, "lng": -82.961131, "hours": "Mo-We 05:30-21:00; Th-Sa 05:30-22:00; Su 06:00-21:00", "phone": "+1 386-792-1088"},
+{"name": "Sunny Food Mart", "kind": "convenience shop", "group": "shop", "lat": 30.523828, "lng": -82.960503}
+]

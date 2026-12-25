@@ -1,0 +1,21 @@
+[
+{"name": "Crow''s Corner", "kind": "fuel", "group": "shop", "lat": 30.388497, "lng": -84.684133},
+{"name": "The Whip", "kind": "pub", "group": "drinks", "lat": 30.420766, "lng": -84.625655},
+{"name": "Lake Talquin Store", "kind": "convenience shop", "group": "shop", "lat": 30.39276, "lng": -84.619138},
+{"name": "Country Corner – Sunoco Gas", "kind": "fuel", "group": "shop", "lat": 30.390703, "lng": -84.798293},
+{"name": "Chevron Gas – Food Mart", "kind": "fuel", "group": "shop", "lat": 30.390327, "lng": -84.797544},
+{"name": "Chevron", "kind": "fuel", "group": "shop", "lat": 30.421236, "lng": -84.542353},
+{"name": "Better Built Barns", "kind": "hardware shop", "group": "shop", "lat": 30.395213, "lng": -84.807983, "phone": "+1-850-379-3000"},
+{"name": "Lake Talquin Lodge", "kind": "hotel", "group": "stay", "lat": 30.442436, "lng": -84.579692},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.437161, "lng": -84.520585},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.437221, "lng": -84.520753},
+{"name": "Subway", "kind": "fast_food", "group": "food", "lat": 30.432178, "lng": -84.977192, "hours": "Mo-Sa 08:00-22:00; Su 09:00-22:00", "phone": "+1 850-643-3900"},
+{"name": "Snowbird Motel", "kind": "motel", "group": "stay", "lat": 30.432058, "lng": -84.980848},
+{"name": "Piggly Wiggly", "kind": "supermarket shop", "group": "shop", "lat": 30.430406, "lng": -84.971628, "phone": "+1 850-643-4700"},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.431256, "lng": -84.973186},
+{"name": "Ace Hardware", "kind": "doityourself shop", "group": "shop", "lat": 30.432048, "lng": -84.97866, "hours": "Mo-Sa 08:00-18:00; Su 12:00-17:00", "phone": "+1 850-643-2336"},
+{"name": "Crow's Corner", "kind": "convenience shop", "group": "shop", "lat": 30.388668, "lng": -84.684067, "hours": "Mo-Sa 05:30-21:00; Su 06:00-20:00", "phone": "+1-850-379-8958"},
+{"name": "Country Boys", "kind": "restaurant", "group": "food", "lat": 30.43173, "lng": -84.61541},
+{"name": "Southern Express", "kind": "convenience shop", "group": "shop", "lat": 30.431971, "lng": -84.98215},
+{"name": "Express Lane", "kind": "convenience shop", "group": "shop", "lat": 30.431316, "lng": -84.981429}
+]

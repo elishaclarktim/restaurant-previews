@@ -129,6 +129,214 @@
         { name: 'Key West Citizen', url: 'https://www.keysnews.com/' },
         { name: 'Florida Keys Keynoter', url: 'https://www.flkeysnews.com/' }
       ]
+    },
+    {
+      name: "Virginia Beach",
+      state: "VA",
+      lat: 36.8529,
+      lng: -75.978,
+      feeds: [
+        { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/virginia-beach/feed/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Virginia Beach" }
+      ],
+      localSites: [
+        { name: "WAVY 10", url: "https://www.wavy.com/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/" },
+        { name: "WTKR 3", url: "https://www.wtkr.com/" },
+        { name: "The Virginian-Pilot", url: "https://www.pilotonline.com/" }
+      ]
+    },
+    {
+      name: "Chesapeake",
+      state: "VA",
+      lat: 36.7682,
+      lng: -76.2875,
+      feeds: [
+        { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/chesapeake/feed/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Chesapeake" }
+      ],
+      localSites: [
+        { name: "WAVY 10", url: "https://www.wavy.com/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/" },
+        { name: "WTKR 3", url: "https://www.wtkr.com/" },
+        { name: "The Virginian-Pilot", url: "https://www.pilotonline.com/" }
+      ]
+    },
+    {
+      name: "Arlington",
+      state: "VA",
+      lat: 38.8816,
+      lng: -77.091,
+      feeds: [
+        { name: "ARLnow", url: "https://www.arlnow.com/feed/" },
+        { name: "WTOP", url: "https://wtop.com/local/virginia/feed/", onlyStoriesAbout: "Arlington" }
+      ],
+      localSites: [
+        { name: "ARLnow", url: "https://www.arlnow.com/" },
+        { name: "WTOP", url: "https://wtop.com/" },
+        { name: "NBC4 Washington", url: "https://www.nbcwashington.com/" },
+        { name: "FOX 5 DC", url: "https://www.fox5dc.com/" }
+      ]
+    },
+    {
+      name: "Newport News",
+      state: "VA",
+      lat: 37.0871,
+      lng: -76.473,
+      feeds: [
+        { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/newport-news/feed/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Newport News" }
+      ],
+      localSites: [
+        { name: "WAVY 10", url: "https://www.wavy.com/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/" },
+        { name: "WTKR 3", url: "https://www.wtkr.com/" },
+        { name: "Daily Press", url: "https://www.dailypress.com/" }
+      ]
+    },
+    {
+      name: "Alexandria",
+      state: "VA",
+      lat: 38.8048,
+      lng: -77.0469,
+      feeds: [
+        { name: "ALXnow", url: "https://www.alxnow.com/feed/" },
+        { name: "WTOP", url: "https://wtop.com/local/virginia/feed/", onlyStoriesAbout: "Alexandria" }
+      ],
+      localSites: [
+        { name: "ALXnow", url: "https://www.alxnow.com/" },
+        { name: "WTOP", url: "https://wtop.com/" },
+        { name: "Alexandria Gazette", url: "https://www.alexandriagazette.com/" },
+        { name: "NBC4 Washington", url: "https://www.nbcwashington.com/" }
+      ]
+    },
+    {
+      name: "Hampton",
+      state: "VA",
+      lat: 37.0299,
+      lng: -76.3452,
+      feeds: [
+        { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/hampton/feed/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Hampton" }
+      ],
+      localSites: [
+        { name: "WAVY 10", url: "https://www.wavy.com/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/" },
+        { name: "WTKR 3", url: "https://www.wtkr.com/" },
+        { name: "Daily Press", url: "https://www.dailypress.com/" }
+      ]
+    },
+    {
+      name: "Roanoke",
+      state: "VA",
+      lat: 37.271,
+      lng: -79.9414,
+      feeds: [
+        { name: "WSLS 10", url: "https://www.wsls.com/arc/outboundfeeds/rss/category/news/local/?outputType=xml" },
+        { name: "WDBJ7", url: "https://www.wdbj7.com/arc/outboundfeeds/rss/?outputType=xml", onlyStoriesAbout: "Roanoke" }
+      ],
+      localSites: [
+        { name: "WSLS 10", url: "https://www.wsls.com/" },
+        { name: "WDBJ7", url: "https://www.wdbj7.com/" },
+        { name: "WFXR", url: "https://www.wfxrtv.com/" },
+        { name: "The Roanoke Times", url: "https://roanoke.com/" }
+      ]
+    },
+    {
+      name: "Portsmouth",
+      state: "VA",
+      lat: 36.8354,
+      lng: -76.2983,
+      feeds: [
+        { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/portsmouth/feed/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Portsmouth" }
+      ],
+      localSites: [
+        { name: "WAVY 10", url: "https://www.wavy.com/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/" },
+        { name: "WTKR 3", url: "https://www.wtkr.com/" },
+        { name: "The Virginian-Pilot", url: "https://www.pilotonline.com/" }
+      ]
+    },
+    {
+      name: "Suffolk",
+      state: "VA",
+      lat: 36.7282,
+      lng: -76.5836,
+      feeds: [
+        { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/suffolk/feed/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Suffolk" }
+      ],
+      localSites: [
+        { name: "WAVY 10", url: "https://www.wavy.com/" },
+        { name: "13News Now", url: "https://www.13newsnow.com/" },
+        { name: "Suffolk News-Herald", url: "https://www.suffolknewsherald.com/" },
+        { name: "WTKR 3", url: "https://www.wtkr.com/" }
+      ]
+    },
+    {
+      name: "Lynchburg",
+      state: "VA",
+      lat: 37.4138,
+      lng: -79.1422,
+      feeds: [
+        { name: "WSET 13", url: "https://wset.com/news/local.rss", onlyStoriesAbout: "Lynchburg" },
+        { name: "WFXR", url: "https://www.wfxrtv.com/news/local-news/feed/", onlyStoriesAbout: "Lynchburg" }
+      ],
+      localSites: [
+        { name: "WSET 13", url: "https://wset.com/" },
+        { name: "WFXR", url: "https://www.wfxrtv.com/" },
+        { name: "WSLS 10", url: "https://www.wsls.com/" },
+        { name: "The News & Advance", url: "https://newsadvance.com/" }
+      ]
+    },
+    {
+      name: "Fort Lauderdale",
+      state: "FL",
+      lat: 26.1224,
+      lng: -80.1373,
+      feeds: [
+        { name: "Local 10", url: "https://www.local10.com/arc/outboundfeeds/rss/category/news/local/?outputType=xml", onlyStoriesAbout: "Fort Lauderdale" },
+        { name: "7News", url: "https://wsvn.com/news/local/feed/", onlyStoriesAbout: "Broward" }
+      ],
+      localSites: [
+        { name: "Local 10", url: "https://www.local10.com/" },
+        { name: "7News", url: "https://wsvn.com/" },
+        { name: "NBC 6", url: "https://www.nbcmiami.com/" },
+        { name: "South Florida Sun Sentinel", url: "https://www.sun-sentinel.com/" }
+      ]
+    },
+    {
+      name: "St. Petersburg",
+      state: "FL",
+      lat: 27.7676,
+      lng: -82.6403,
+      feeds: [
+        { name: "WFLA 8", url: "https://www.wfla.com/news/pinellas-county/feed/", onlyStoriesAbout: "St. Pete" },
+        { name: "10 Tampa Bay", url: "https://www.wtsp.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "St. Pete" }
+      ],
+      localSites: [
+        { name: "WFLA 8", url: "https://www.wfla.com/" },
+        { name: "10 Tampa Bay", url: "https://www.wtsp.com/" },
+        { name: "FOX 13", url: "https://www.fox13news.com/" },
+        { name: "Tampa Bay Times", url: "https://www.tampabay.com/" }
+      ]
+    },
+    {
+      name: "Tallahassee",
+      state: "FL",
+      lat: 30.4383,
+      lng: -84.2807,
+      feeds: [
+        { name: "WTXL 27", url: "https://www.wtxl.com/news/local-news.rss" },
+        { name: "WCTV", url: "https://www.wctv.tv/arc/outboundfeeds/rss/?outputType=xml", onlyStoriesAbout: "Tallahassee" }
+      ],
+      localSites: [
+        { name: "WTXL 27", url: "https://www.wtxl.com/" },
+        { name: "WCTV", url: "https://www.wctv.tv/" },
+        { name: "Tallahassee Democrat", url: "https://www.tallahassee.com/" },
+        { name: "WTXL ABC 27", url: "https://www.wtxl.com/news" }
+      ]
     }
   ];
 

@@ -67,8 +67,6 @@ for folder in region_folders:
     logo_file = folder + '/logo-results.json'
     logo_results = json.load(open(logo_file)) if os.path.exists(logo_file) else {}
 
-    # a site that answered at all (shown inside the app, or only in the browser)
-    SITE_ANSWERED = ('ok', 'x-frame-options', 'csp', 'social media page')
 
     for place in places:
         tags = place['tags']
@@ -77,7 +75,9 @@ for folder in region_folders:
         if website:
             allowed, reason = frame_results.get(website, (False, ''))
             is_spam, spam_word = spam_results.get(website, (False, ''))
-            if is_spam or reason not in SITE_ANSWERED:
+            # a site that answered at all is kept (shown inside the app, or opened in the browser);
+            # one that couldn't be reached is gone
+            if is_spam or reason == 'unreachable':
                 website = ''   # gone or spam: no link
             else:
                 shows_inside = allowed

@@ -1,3 +1,6 @@
 [
-{"name": "Nineteen 19 Grill and Bar", "kind": "restaurant", "group": "food", "website": "https://www.1919grill.com/", "hours": "", "phone": "", "lat": 36.59967, "lng": -83.668081, "logo": "https://cdn01.s4shops.com/skytabweb/uploads/26dcfed6-e802-f111-832f-000d3ae51389/3f2a1229-4408-f111-832f-000d3ae51389.png", "logoBackground": "light"}
+{"name": "Pappy's Beer & Wine", "kind": "convenience shop", "group": "shop", "lat": 36.599414, "lng": -83.624394, "hours": "Mo-Th 09:00-21:00; Fr-Sa 09:00-22:00; Su 10:00-20:00", "phone": "+1-276-200-2627"},
+{"name": "Montgomery Grocery", "kind": "convenience shop", "group": "shop", "lat": 36.59971, "lng": -83.623142, "hours": "Mo-Sa 05:30-18:00", "phone": "+1-276-861-2212"},
+{"name": "Nineteen 19 Grill and Bar", "kind": "restaurant", "group": "food", "lat": 36.59967, "lng": -83.668081, "website": "https://www.1919grill.com/", "logo": "https://cdn01.s4shops.com/skytabweb/uploads/26dcfed6-e802-f111-832f-000d3ae51389/3f2a1229-4408-f111-832f-000d3ae51389.png", "logoBackground": "light"},
+{"name": "Tri-State Point", "kind": "attraction", "group": "fun", "lat": 36.600774, "lng": -83.675389}
 ]

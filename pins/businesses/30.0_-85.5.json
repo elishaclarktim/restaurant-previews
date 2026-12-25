@@ -1,0 +1,17 @@
+[
+{"name": "Tukedawayz", "kind": "bar", "group": "drinks", "lat": 30.086736, "lng": -85.194027},
+{"name": "IGA - Supermarket", "kind": "supermarket shop", "group": "shop", "lat": 30.106664, "lng": -85.201191},
+{"name": "Wewa Ace Hardware", "kind": "hardware shop", "group": "shop", "lat": 30.122011, "lng": -85.198594, "hours": "Mo-Sa 07:30-18:00; Su 12:00-17:00", "phone": "+1 850-639-4000"},
+{"name": "Wewa Outdoors and Pawn", "kind": "outdoor shop", "group": "shop", "lat": 30.100349, "lng": -85.20091, "phone": "+1-850-639-3202"},
+{"name": "Harold's Auto Parts", "kind": "car_parts shop", "group": "shop", "lat": 30.116037, "lng": -85.199466},
+{"name": "McDonald's", "kind": "fast_food", "group": "food", "lat": 30.442845, "lng": -85.048149},
+{"name": "Hardee's", "kind": "fast_food", "group": "food", "lat": 30.433379, "lng": -85.428304, "phone": "+1 850-722-7181"},
+{"name": "Youngstown Motel", "kind": "motel", "group": "stay", "lat": 30.373624, "lng": -85.437974, "phone": "+1-850-722-4780"},
+{"name": "Food", "kind": "cafe", "group": "food", "lat": 30.455549, "lng": -85.071095},
+{"name": "Main Street Station", "kind": "restaurant", "group": "food", "lat": 30.446143, "lng": -85.045402},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.47177, "lng": -85.422468},
+{"name": "Family Dollar", "kind": "variety_store shop", "group": "shop", "lat": 30.105459, "lng": -85.201005},
+{"name": "Burger King", "kind": "fast_food", "group": "food", "lat": 30.442914, "lng": -85.049605, "hours": "Mo-Sa 06:00-22:00; Su 07:00-22:00", "phone": "+1 850-674-9477"},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.376162, "lng": -85.437649},
+{"name": "Panhandle Pioneer Settlement", "kind": "museum", "group": "fun", "lat": 30.45636, "lng": -85.072294}
+]

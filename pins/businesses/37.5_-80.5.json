@@ -1,6 +1,20 @@
 [
-{"name": "The Depot Lodge", "kind": "hotel", "group": "stay", "website": "https://www.depotlodge.com/", "hours": "", "phone": "", "lat": 37.569196, "lng": -80.261662},
-{"name": "Secton Forman's Cottage", "kind": "hotel", "group": "stay", "website": "https://www.depotlodge.com/", "hours": "", "phone": "", "lat": 37.569035, "lng": -80.26138},
-{"name": "Norfolk & Southern Caboose", "kind": "hotel", "group": "stay", "website": "https://www.depotlodge.com/", "hours": "", "phone": "", "lat": 37.569301, "lng": -80.261341},
-{"name": "Family Dollar", "kind": "variety_store shop", "group": "shop", "website": "https://www.familydollar.com/locations/va/new-castle/27581/", "hours": "Mo-Sa 09:00-22:00; Su 09:00-21:00", "phone": "+1 540-795-6986", "lat": 37.50336, "lng": -80.109882, "logo": "https://www.familydollar.com/file/general/FD-Logo-desktop.png", "logoBackground": "light"}
+{"name": "Bartley's Meat Market", "kind": "butcher shop", "group": "shop", "lat": 37.807304, "lng": -80.040434, "hours": "Mo-Fr 10:00-17:00; Sa 10:00-14:00", "phone": "+1-540-962-6363"},
+{"name": "All About You", "kind": "beauty shop", "group": "shop", "lat": 37.503052, "lng": -80.109632},
+{"name": "Emporium General Store", "kind": "general shop", "group": "shop", "lat": 37.503199, "lng": -80.109452},
+{"name": "Shay-Pit Too", "kind": "hairdresser shop", "group": "shop", "lat": 37.504271, "lng": -80.108605},
+{"name": "The Depot Lodge", "kind": "hotel", "group": "stay", "lat": 37.569196, "lng": -80.261662, "website": "https://www.depotlodge.com/"},
+{"name": "The Swinging Bridge Restaurant", "kind": "restaurant", "group": "food", "lat": 37.568433, "lng": -80.261583},
+{"name": "Secton Forman's Cottage", "kind": "hotel", "group": "stay", "lat": 37.569035, "lng": -80.26138, "website": "https://www.depotlodge.com/"},
+{"name": "Norfolk & Southern Caboose", "kind": "hotel", "group": "stay", "lat": 37.569301, "lng": -80.261341, "website": "https://www.depotlodge.com/"},
+{"name": "Tingler's Mill", "kind": "attraction", "group": "fun", "lat": 37.567505, "lng": -80.261958},
+{"name": "Food Country", "kind": "supermarket shop", "group": "shop", "lat": 37.504294, "lng": -80.110901},
+{"name": "Family Dollar", "kind": "variety_store shop", "group": "shop", "lat": 37.50336, "lng": -80.109882, "website": "https://www.familydollar.com/locations/va/new-castle/27581/", "hours": "Mo-Sa 09:00-22:00; Su 09:00-21:00", "phone": "+1 540-795-6986", "logo": "https://www.familydollar.com/file/general/FD-Logo-desktop.png", "logoBackground": "light"},
+{"name": "Paitsel Funeral Home", "kind": "funeral_directors shop", "group": "shop", "lat": 37.502715, "lng": -80.110917},
+{"name": "Gopher Market", "kind": "convenience shop", "group": "shop", "lat": 37.502538, "lng": -80.111069},
+{"name": "Bibo's Pizzeria", "kind": "restaurant", "group": "food", "lat": 37.500649, "lng": -80.109046},
+{"name": "Casita Boricua", "kind": "fast_food", "group": "food", "lat": 37.50099, "lng": -80.109863},
+{"name": "Craig County Automotive", "kind": "car_repair shop", "group": "shop", "lat": 37.501801, "lng": -80.110867},
+{"name": "Mike's Ice House", "kind": "fast_food", "group": "food", "lat": 37.502937, "lng": -80.111981},
+{"name": "Craig County Historical Society", "kind": "museum", "group": "fun", "lat": 37.503898, "lng": -80.109131}
 ]

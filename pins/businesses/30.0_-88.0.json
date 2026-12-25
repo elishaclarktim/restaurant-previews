@@ -1,0 +1,7 @@
+[
+{"name": "FloraBama Liquor & Lottery", "kind": "alcohol shop", "group": "shop", "lat": 30.282097, "lng": -87.517743},
+{"name": "Waffle House", "kind": "restaurant", "group": "food", "lat": 30.282102, "lng": -87.51743, "hours": "24/7", "phone": "+1 850-492-7578;+1 850-492-9542"},
+{"name": "FloraBama Yacht Club", "kind": "restaurant", "group": "food", "lat": 30.282885, "lng": -87.517318},
+{"name": "Stage", "kind": "theatre", "group": "fun", "lat": 30.283135, "lng": -87.517429},
+{"name": "FloraBama Ole River Grill", "kind": "restaurant", "group": "food", "lat": 30.282652, "lng": -87.517985}
+]

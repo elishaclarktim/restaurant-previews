@@ -1,5 +1,20 @@
 [
-{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "website": "https://www.dollargeneral.com/store-directory/va/pound/2495", "hours": "", "phone": "+1-276-796-4234", "lat": 37.118239, "lng": -82.59869},
-{"name": "Crooked Road BBQ Company", "kind": "restaurant", "group": "food", "website": "https://visitwisecounty.com/places/crooked-road-bbq-company-pound/", "hours": "", "phone": "", "lat": 37.079347, "lng": -82.598947, "logo": "https://visitwise.wpengine.com/wp-content/uploads/2021/06/wise-logo.png", "logoBackground": "light"},
-{"name": "Baker Funeral Home", "kind": "funeral_directors shop", "group": "shop", "website": "https://bakerfuneralhomepound.com/", "hours": "", "phone": "+1-276-796-5808", "lat": 37.122518, "lng": -82.599756, "logo": "https://irp.cdn-website.com/c76253fb/dms3rep/multi/Baker+Funeral+Home+Light+Logo.svg", "logoBackground": "light"}
+{"name": "Foodland IGA", "kind": "supermarket shop", "group": "shop", "lat": 37.117786, "lng": -82.598631, "phone": "+1 276-796-4042"},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 37.118239, "lng": -82.59869, "website": "https://www.dollargeneral.com/store-directory/va/pound/2495", "phone": "+1-276-796-4234"},
+{"name": "Robo's Drive-In", "kind": "fast_food", "group": "food", "lat": 37.066741, "lng": -82.600965, "phone": "+1 276-796-5331"},
+{"name": "Tammy L. Smith Massage Therapy", "kind": "massage shop", "group": "shop", "lat": 37.124211, "lng": -82.604966, "phone": "+1-276-337-9786"},
+{"name": "Potter Acupuncture Center", "kind": "massage shop", "group": "shop", "lat": 37.124194, "lng": -82.605018, "phone": "+1-606-432-1400"},
+{"name": "Cars \"R\" Us", "kind": "car shop", "group": "shop", "lat": 37.056458, "lng": -82.600527},
+{"name": "Vonda's Hometown Restaurant", "kind": "restaurant", "group": "food", "lat": 37.124115, "lng": -82.614124},
+{"name": "Crooked Road BBQ Company", "kind": "restaurant", "group": "food", "lat": 37.079347, "lng": -82.598947, "website": "https://visitwisecounty.com/places/crooked-road-bbq-company-pound/", "logo": "https://visitwise.wpengine.com/wp-content/uploads/2021/06/wise-logo.png", "logoBackground": "light"},
+{"name": "Saba Market", "kind": "supermarket shop", "group": "shop", "lat": 37.123271, "lng": -82.600534},
+{"name": "Baker Funeral Home", "kind": "funeral_directors shop", "group": "shop", "lat": 37.122518, "lng": -82.599756, "website": "https://bakerfuneralhomepound.com/", "phone": "+1-276-796-5808", "logo": "https://irp.cdn-website.com/c76253fb/dms3rep/multi/Baker+Funeral+Home+Light+Logo.svg", "logoBackground": "light"},
+{"name": "Pound Promart Home Center", "kind": "shop", "group": "shop", "lat": 37.123095, "lng": -82.601017},
+{"name": "Mane Street Cuts", "kind": "hairdresser shop", "group": "shop", "lat": 37.123447, "lng": -82.601559, "phone": "+1-276-639-0049"},
+{"name": "NAPA Auto Parts", "kind": "car_parts shop", "group": "shop", "lat": 37.124182, "lng": -82.603928},
+{"name": "Travelers Motel", "kind": "motel", "group": "stay", "lat": 37.094708, "lng": -82.59926},
+{"name": "L&D Indoor Flea Market", "kind": "variety_store shop", "group": "shop", "lat": 37.106825, "lng": -82.596059},
+{"name": "Brock's Collision Center", "kind": "car_repair shop", "group": "shop", "lat": 37.11266, "lng": -82.595013, "phone": "+1-276-796-9001"},
+{"name": "The Antique Station", "kind": "antiques shop", "group": "shop", "lat": 37.092849, "lng": -82.600435},
+{"name": "Pixie Drive In", "kind": "fast_food", "group": "food", "lat": 37.123643, "lng": -82.600959, "website": "https://www.facebook.com/Pixie-Drive-In-956845404461954/", "outside": true, "phone": "+1-276-796-4415"}
 ]

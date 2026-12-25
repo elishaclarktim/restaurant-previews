@@ -77,6 +77,97 @@
       zipRanges: [[33036, 33037], [33040, 33045], [33050, 33052], [33070, 33070]],
       neighborhoods: ['Key West', 'Marathon', 'Islamorada', 'Key Largo', 'Big Pine Key', 'Tavernier'],
       sampleMemberCount: 812
+    },
+    "Virginia Beach": {
+      fullName: "Virginia Beach",
+      stateName: "Virginia",
+      zipRanges: [[23450, 23467], [23479, 23479]],
+      neighborhoods: ["Oceanfront", "ViBe District", "Town Center", "Chic's Beach", "Sandbridge", "Hilltop", "Kempsville", "Great Neck", "Pungo", "Shore Drive"],
+      sampleMemberCount: 3287
+    },
+    "Chesapeake": {
+      fullName: "Chesapeake",
+      stateName: "Virginia",
+      zipRanges: [[23320, 23328]],
+      neighborhoods: ["Greenbrier", "Great Bridge", "Western Branch", "Deep Creek", "Hickory", "South Norfolk", "Indian River", "Grassfield"],
+      sampleMemberCount: 1742
+    },
+    "Arlington": {
+      fullName: "Arlington",
+      stateName: "Virginia",
+      zipRanges: [[22201, 22246]],
+      neighborhoods: ["Rosslyn", "Clarendon", "Ballston", "Courthouse", "Crystal City", "Pentagon City", "Shirlington", "Columbia Pike", "Virginia Square"],
+      sampleMemberCount: 2956
+    },
+    "Newport News": {
+      fullName: "Newport News",
+      stateName: "Virginia",
+      zipRanges: [[23601, 23612], [23628, 23628]],
+      neighborhoods: ["City Center", "Hilton Village", "Port Warwick", "Denbigh", "Kiln Creek", "Hidenwood", "Downtown", "Lee Hall"],
+      sampleMemberCount: 1611
+    },
+    "Alexandria": {
+      fullName: "Alexandria",
+      stateName: "Virginia",
+      zipRanges: [[22301, 22336]],
+      neighborhoods: ["Old Town", "Del Ray", "Carlyle", "Rosemont", "Potomac Yard", "Parker-Gray", "West End", "Seminary Hill"],
+      sampleMemberCount: 2208
+    },
+    "Hampton": {
+      fullName: "Hampton",
+      stateName: "Virginia",
+      zipRanges: [[23630, 23630], [23651, 23651], [23661, 23681]],
+      neighborhoods: ["Downtown", "Phoebus", "Buckroe", "Fox Hill", "Wythe", "Coliseum Central", "Fort Monroe", "Willow Oaks"],
+      sampleMemberCount: 1489
+    },
+    "Roanoke": {
+      fullName: "Roanoke",
+      stateName: "Virginia",
+      zipRanges: [[24001, 24040]],
+      neighborhoods: ["Downtown", "Grandin Village", "Old Southwest", "Wasena", "Raleigh Court", "South Roanoke", "Gainsboro", "Williamson Road"],
+      sampleMemberCount: 1356
+    },
+    "Portsmouth": {
+      fullName: "Portsmouth",
+      stateName: "Virginia",
+      zipRanges: [[23701, 23709]],
+      neighborhoods: ["Olde Towne", "Park View", "Port Norfolk", "Cradock", "Churchland", "Westhaven", "Midtown", "Hodges Manor"],
+      sampleMemberCount: 1127
+    },
+    "Suffolk": {
+      fullName: "Suffolk",
+      stateName: "Virginia",
+      zipRanges: [[23432, 23439]],
+      neighborhoods: ["Downtown", "North Suffolk", "Harbour View", "Driver", "Whaleyville", "Chuckatuck", "Holland"],
+      sampleMemberCount: 964
+    },
+    "Lynchburg": {
+      fullName: "Lynchburg",
+      stateName: "Virginia",
+      zipRanges: [[24501, 24515]],
+      neighborhoods: ["Downtown", "Rivermont", "Boonsboro", "Wyndhurst", "Fort Hill", "Diamond Hill", "Peakland", "Daniel's Hill"],
+      sampleMemberCount: 1043
+    },
+    "Fort Lauderdale": {
+      fullName: "Fort Lauderdale",
+      stateName: "Florida",
+      zipRanges: [[33301, 33340]],
+      neighborhoods: ["Las Olas", "Victoria Park", "Flagler Village", "Rio Vista", "Coral Ridge", "Galt Ocean Mile", "Sailboat Bend", "Harbor Beach"],
+      sampleMemberCount: 2741
+    },
+    "St. Petersburg": {
+      fullName: "St. Petersburg",
+      stateName: "Florida",
+      zipRanges: [[33701, 33747]],
+      neighborhoods: ["Downtown", "Old Northeast", "Kenwood", "Grand Central", "Edge District", "Crescent Lake", "Old Southeast", "Warehouse Arts District"],
+      sampleMemberCount: 2384
+    },
+    "Tallahassee": {
+      fullName: "Tallahassee",
+      stateName: "Florida",
+      zipRanges: [[32301, 32399]],
+      neighborhoods: ["Midtown", "Downtown", "CollegeTown", "Frenchtown", "Lafayette Park", "Killearn", "Southwood", "Myers Park"],
+      sampleMemberCount: 1932
     }
   };
 
@@ -356,6 +447,356 @@
         likes: 14,
         replies: [ { name: 'Erin Shaw', neighborhood: 'Tavernier', minutesAgo: 500, text: 'Was out Thursday, maybe 40 feet. Pretty good!' } ]
       }
+    ],
+    "Virginia Beach": [
+      {
+        id: "vb-1", name: "Ashley Monroe", neighborhood: "Chic's Beach", kind: "question", minutesAgo: 22,
+        text: "Where do locals actually park for the Oceanfront in summer without paying $30? Asking for my sanity.",
+        likes: 41,
+        replies: [{ name: "Derek Hall", neighborhood: "Hilltop", minutesAgo: 15, text: "Get there before 9 and the 40th St lot still has room. Or bike it." }, { name: "Nia Carter", neighborhood: "Oceanfront", minutesAgo: 9, text: "The trolley from the Convention Center lot is cheap and easy." }]
+      },
+      {
+        id: "vb-2", name: "Brandon Lee", neighborhood: "ViBe District", kind: "tip", minutesAgo: 80,
+        text: "Esoteric in the ViBe District does a brunch that people still sleep on. Go before the weekend crowd finds out.",
+        likes: 57,
+        replies: []
+      },
+      {
+        id: "vb-3", name: "Monica Shah", neighborhood: "Sandbridge", kind: "headsUp", minutesAgo: 190,
+        text: "Rip current warning out at Sandbridge today. Lifeguards are flagging it red, keep the kids close.",
+        likes: 88,
+        replies: [{ name: "Chris Ortiz", neighborhood: "Sandbridge", minutesAgo: 170, text: "Can confirm, water was pulling hard this morning." }]
+      },
+      {
+        id: "vb-4", name: "Jalen Price", neighborhood: "Town Center", kind: "event", minutesAgo: 420,
+        text: "Free outdoor movie at Town Center this Friday. Bring a chair, food trucks start at 6.",
+        likes: 64,
+        replies: []
+      },
+      {
+        id: "vb-5", name: "Kayla Brooks", neighborhood: "Great Neck", kind: "discussion", minutesAgo: 900,
+        text: "Hot take: First Landing beats the Oceanfront for a beach day every single time. Change my mind.",
+        likes: 73,
+        replies: [{ name: "Owen Fisher", neighborhood: "Kempsville", minutesAgo: 860, text: "No crowds, trails, and the sunset over the bay. You win." }]
+      }
+    ],
+    "Chesapeake": [
+      {
+        id: "chs-1", name: "Tiana Ross", neighborhood: "Great Bridge", kind: "question", minutesAgo: 30,
+        text: "Is the Great Bridge bridge still opening on the hour for boats? Got stuck twice this week.",
+        likes: 36,
+        replies: [{ name: "Mike Dalton", neighborhood: "Hickory", minutesAgo: 20, text: "Yep, on the hour during the day. Leave 10 minutes early." }]
+      },
+      {
+        id: "chs-2", name: "Andre Wallace", neighborhood: "Greenbrier", kind: "tip", minutesAgo: 110,
+        text: "Northwest River Park has canoe rentals again. Super calm water, great with kids.",
+        likes: 44,
+        replies: []
+      },
+      {
+        id: "chs-3", name: "Laura Kim", neighborhood: "Western Branch", kind: "lostFound", minutesAgo: 260,
+        text: "Found a gray tabby with a blue collar near Western Branch library. No tag. Holding him inside for now.",
+        likes: 59,
+        replies: [{ name: "Becca Hughes", neighborhood: "Western Branch", minutesAgo: 230, text: "Shared to the neighborhood page for you!" }]
+      },
+      {
+        id: "chs-4", name: "Darnell Fox", neighborhood: "Deep Creek", kind: "event", minutesAgo: 600,
+        text: "Chesapeake Jubilee planning meeting this Thursday at City Park. They need volunteers this year.",
+        likes: 27,
+        replies: []
+      }
+    ],
+    "Arlington": [
+      {
+        id: "arl-1", name: "Priya Raman", neighborhood: "Clarendon", kind: "question", minutesAgo: 14,
+        text: "Best happy hour in Clarendon that isn’t packed by 5:30? Need somewhere to actually talk.",
+        likes: 52,
+        replies: [{ name: "Ben Sullivan", neighborhood: "Courthouse", minutesAgo: 8, text: "Walk 10 min to Courthouse. Way calmer and same prices." }]
+      },
+      {
+        id: "arl-2", name: "Grace Liu", neighborhood: "Shirlington", kind: "tip", minutesAgo: 95,
+        text: "The Four Mile Run trail from Shirlington is the best run in the county. Flat, shaded, and it hooks into the W&OD.",
+        likes: 61,
+        replies: []
+      },
+      {
+        id: "arl-3", name: "Omar Haddad", neighborhood: "Crystal City", kind: "headsUp", minutesAgo: 220,
+        text: "Metro is single-tracking on the Blue/Yellow lines through Crystal City this weekend. Plan for 20 min waits.",
+        likes: 94,
+        replies: [{ name: "Ellie Grant", neighborhood: "Pentagon City", minutesAgo: 200, text: "Thank you, was about to head to National." }]
+      },
+      {
+        id: "arl-4", name: "Hannah Webb", neighborhood: "Ballston", kind: "event", minutesAgo: 500,
+        text: "Farmers market at Ballston Quarter Saturday morning. The peach guy is back.",
+        likes: 38,
+        replies: []
+      },
+      {
+        id: "arl-5", name: "Marcus Bell", neighborhood: "Columbia Pike", kind: "discussion", minutesAgo: 1100,
+        text: "What does everyone want to see in the old Pike storefronts? I’d kill for a real bakery.",
+        likes: 47,
+        replies: [{ name: "Grace Liu", neighborhood: "Shirlington", minutesAgo: 1000, text: "A bakery and a bookstore. That’s all I ask." }]
+      }
+    ],
+    "Newport News": [
+      {
+        id: "nn-1", name: "Shayla Moore", neighborhood: "Hilton Village", kind: "question", minutesAgo: 26,
+        text: "Any good coffee shops in Hilton Village to work from? Need wifi and outlets.",
+        likes: 33,
+        replies: [{ name: "Ryan Ellis", neighborhood: "Hidenwood", minutesAgo: 18, text: "The little one on Warwick by the library, plenty of outlets." }]
+      },
+      {
+        id: "nn-2", name: "Victor Nguyen", neighborhood: "City Center", kind: "tip", minutesAgo: 140,
+        text: "The Noland Trail around Mariners’ Lake is 5 miles of shade. Perfect for a hot day.",
+        likes: 58,
+        replies: []
+      },
+      {
+        id: "nn-3", name: "Tasha Reid", neighborhood: "Denbigh", kind: "headsUp", minutesAgo: 310,
+        text: "Jefferson Ave is down to one lane by Denbigh Blvd for paving all week.",
+        likes: 41,
+        replies: []
+      },
+      {
+        id: "nn-4", name: "Isaiah Brown", neighborhood: "Port Warwick", kind: "event", minutesAgo: 700,
+        text: "Port Warwick art show on the square this Sunday. Local painters and live music.",
+        likes: 29,
+        replies: [{ name: "Shayla Moore", neighborhood: "Hilton Village", minutesAgo: 650, text: "Went last year, it’s such a nice afternoon." }]
+      }
+    ],
+    "Alexandria": [
+      {
+        id: "alx-1", name: "Claire Donovan", neighborhood: "Del Ray", kind: "question", minutesAgo: 19,
+        text: "Best spot for a quiet dinner on Mount Vernon Ave? Anniversary this weekend.",
+        likes: 44,
+        replies: [{ name: "Sam Patel", neighborhood: "Rosemont", minutesAgo: 11, text: "Call ahead anywhere on the Avenue Friday, it fills fast." }]
+      },
+      {
+        id: "alx-2", name: "Jamal Turner", neighborhood: "Old Town", kind: "tip", minutesAgo: 120,
+        text: "Take the water taxi from Old Town to National Harbor once. Cheap, fast, and the view back at the city is great.",
+        likes: 63,
+        replies: []
+      },
+      {
+        id: "alx-3", name: "Rachel Moss", neighborhood: "Potomac Yard", kind: "headsUp", minutesAgo: 280,
+        text: "Route 1 by Potomac Yard has a lane closed tonight for Metro work. Use Jeff Davis or the parkway.",
+        likes: 37,
+        replies: []
+      },
+      {
+        id: "alx-4", name: "Ethan Ward", neighborhood: "Parker-Gray", kind: "lostFound", minutesAgo: 640,
+        text: "Lost a black wallet near King St Metro this morning. Reward if found, no questions.",
+        likes: 22,
+        replies: [{ name: "Claire Donovan", neighborhood: "Del Ray", minutesAgo: 600, text: "Check with the station manager, they hold stuff for a day." }]
+      }
+    ],
+    "Hampton": [
+      {
+        id: "hpt-1", name: "Keon Wright", neighborhood: "Phoebus", kind: "question", minutesAgo: 28,
+        text: "Who has the best crab cakes in Hampton? I keep hearing different answers.",
+        likes: 47,
+        replies: [{ name: "Denise Harper", neighborhood: "Buckroe", minutesAgo: 19, text: "Anywhere down by the water in downtown. Ask what came in that day." }]
+      },
+      {
+        id: "hpt-2", name: "Lena Brooks", neighborhood: "Fort Monroe", kind: "tip", minutesAgo: 130,
+        text: "Sunrise walk around Fort Monroe’s seawall is the most peaceful hour in Hampton Roads.",
+        likes: 55,
+        replies: []
+      },
+      {
+        id: "hpt-3", name: "Tony Russo", neighborhood: "Coliseum Central", kind: "headsUp", minutesAgo: 350,
+        text: "Big backup on Mercury Blvd near the coliseum tonight. Concert traffic.",
+        likes: 33,
+        replies: []
+      },
+      {
+        id: "hpt-4", name: "Aisha Grant", neighborhood: "Downtown", kind: "event", minutesAgo: 720,
+        text: "Blackbeard Festival planning is starting up. They want vendors and pirate volunteers 🏴‍☠️",
+        likes: 39,
+        replies: [{ name: "Keon Wright", neighborhood: "Phoebus", minutesAgo: 690, text: "Signing up as a pirate, no shame." }]
+      }
+    ],
+    "Roanoke": [
+      {
+        id: "roa-1", name: "Wesley Carter", neighborhood: "Grandin Village", kind: "question", minutesAgo: 24,
+        text: "Which Blue Ridge Parkway overlook is best for sunset this time of year? Want something close to town.",
+        likes: 51,
+        replies: [{ name: "Molly Jenkins", neighborhood: "South Roanoke", minutesAgo: 15, text: "Roanoke River Overlook. Ten minutes from downtown and it faces west." }]
+      },
+      {
+        id: "roa-2", name: "Dana Price", neighborhood: "Downtown", kind: "tip", minutesAgo: 105,
+        text: "The Roanoke River Greenway from Wasena Park to downtown is perfect for a morning bike ride.",
+        likes: 49,
+        replies: []
+      },
+      {
+        id: "roa-3", name: "Luis Herrera", neighborhood: "Old Southwest", kind: "headsUp", minutesAgo: 290,
+        text: "Mill Mountain road up to the Star is closed for repairs till Friday. Hike up from the greenway instead.",
+        likes: 44,
+        replies: []
+      },
+      {
+        id: "roa-4", name: "Beth Collins", neighborhood: "Raleigh Court", kind: "event", minutesAgo: 650,
+        text: "Grandin Theatre is doing a classic movie night Thursday. Tickets are like five bucks.",
+        likes: 37,
+        replies: [{ name: "Wesley Carter", neighborhood: "Grandin Village", minutesAgo: 610, text: "Love that place. The popcorn is legit." }]
+      }
+    ],
+    "Portsmouth": [
+      {
+        id: "pts-1", name: "Jasmine Hill", neighborhood: "Olde Towne", kind: "question", minutesAgo: 31,
+        text: "Is the pedestrian ferry to Norfolk running late on weekends now? Want to do dinner across the river.",
+        likes: 38,
+        replies: [{ name: "Carl Jennings", neighborhood: "Park View", minutesAgo: 21, text: "Runs till about midnight Fri and Sat. Easiest date night ever." }]
+      },
+      {
+        id: "pts-2", name: "Ray Edwards", neighborhood: "Churchland", kind: "tip", minutesAgo: 150,
+        text: "Olde Towne’s High Street has a ton of new spots. Walk it on a Friday night, it’s alive.",
+        likes: 46,
+        replies: []
+      },
+      {
+        id: "pts-3", name: "Vanessa Cole", neighborhood: "Cradock", kind: "headsUp", minutesAgo: 320,
+        text: "Downtown Tunnel is closing overnight this week. Take the High Rise or the MLK.",
+        likes: 52,
+        replies: []
+      },
+      {
+        id: "pts-4", name: "Gary Simmons", neighborhood: "Port Norfolk", kind: "event", minutesAgo: 680,
+        text: "Concert at the Portsmouth pavilion Saturday. Lawn seats are the move.",
+        likes: 34,
+        replies: [{ name: "Jasmine Hill", neighborhood: "Olde Towne", minutesAgo: 640, text: "Bringing a blanket and walking over!" }]
+      }
+    ],
+    "Suffolk": [
+      {
+        id: "sfk-1", name: "Hailey Turner", neighborhood: "Harbour View", kind: "question", minutesAgo: 33,
+        text: "Where’s good for a family dinner in Harbour View that isn’t a chain?",
+        likes: 29,
+        replies: [{ name: "Paul Riddick", neighborhood: "Driver", minutesAgo: 24, text: "Drive 10 minutes out to Driver. Small town spots, huge plates." }]
+      },
+      {
+        id: "sfk-2", name: "Corey Banks", neighborhood: "Downtown", kind: "tip", minutesAgo: 160,
+        text: "Lone Star Lakes Park is so underrated. Trails, fishing and almost nobody there on weekdays.",
+        likes: 38,
+        replies: []
+      },
+      {
+        id: "sfk-3", name: "Megan Shaw", neighborhood: "Chuckatuck", kind: "headsUp", minutesAgo: 340,
+        text: "Route 10 has a crash cleanup by Chuckatuck right now. Expect delays.",
+        likes: 31,
+        replies: []
+      },
+      {
+        id: "sfk-4", name: "Dennis Ward", neighborhood: "Downtown", kind: "event", minutesAgo: 760,
+        text: "Suffolk Peanut Fest is coming up. They still need parade volunteers 🥜",
+        likes: 42,
+        replies: [{ name: "Hailey Turner", neighborhood: "Harbour View", minutesAgo: 720, text: "Peanut Fest is the best weekend of the year here." }]
+      }
+    ],
+    "Lynchburg": [
+      {
+        id: "lyn-1", name: "Sophie Grant", neighborhood: "Rivermont", kind: "question", minutesAgo: 27,
+        text: "Any good spots downtown for live music on a Thursday? Just moved here.",
+        likes: 34,
+        replies: [{ name: "Nate Wilson", neighborhood: "Fort Hill", minutesAgo: 16, text: "Welcome! Check the bars on Main and Jefferson, there’s almost always a band." }]
+      },
+      {
+        id: "lyn-2", name: "Tara Mills", neighborhood: "Downtown", kind: "tip", minutesAgo: 115,
+        text: "Blackwater Creek trail from downtown is gorgeous. Old railroad bridge, creek the whole way.",
+        likes: 48,
+        replies: []
+      },
+      {
+        id: "lyn-3", name: "Kevin Hart", neighborhood: "Wyndhurst", kind: "headsUp", minutesAgo: 300,
+        text: "Wards Road is backed up past the mall, college move-in weekend. Avoid it if you can.",
+        likes: 39,
+        replies: []
+      },
+      {
+        id: "lyn-4", name: "Lydia Chen", neighborhood: "Boonsboro", kind: "event", minutesAgo: 700,
+        text: "Community Market has a holiday craft fair Saturday. Lots of local makers.",
+        likes: 31,
+        replies: [{ name: "Sophie Grant", neighborhood: "Rivermont", minutesAgo: 660, text: "Going! Need gifts anyway." }]
+      }
+    ],
+    "Fort Lauderdale": [
+      {
+        id: "ftl-1", name: "Daniela Ruiz", neighborhood: "Victoria Park", kind: "question", minutesAgo: 16,
+        text: "Water taxi or Brightline to get to Miami for a day trip? Never done either.",
+        likes: 49,
+        replies: [{ name: "Jordan Price", neighborhood: "Flagler Village", minutesAgo: 9, text: "Brightline from downtown is 30 minutes and super clean. Water taxi is for a slow fun day here." }]
+      },
+      {
+        id: "ftl-2", name: "Marco Bianchi", neighborhood: "Las Olas", kind: "tip", minutesAgo: 90,
+        text: "Las Olas on a Sunday morning before 10 is the best it gets. Coffee, no crowds, and you can actually park.",
+        likes: 57,
+        replies: []
+      },
+      {
+        id: "ftl-3", name: "Kim Taylor", neighborhood: "Galt Ocean Mile", kind: "headsUp", minutesAgo: 240,
+        text: "Sargassum is heavy on the beach up by Galt this week. Better swimming down south.",
+        likes: 63,
+        replies: []
+      },
+      {
+        id: "ftl-4", name: "Andre Joseph", neighborhood: "Flagler Village", kind: "event", minutesAgo: 560,
+        text: "FAT Village art walk is the last Saturday of the month. Galleries open late with live music.",
+        likes: 41,
+        replies: [{ name: "Daniela Ruiz", neighborhood: "Victoria Park", minutesAgo: 520, text: "Love it, always the best people watching." }]
+      }
+    ],
+    "St. Petersburg": [
+      {
+        id: "stp-1", name: "Olivia Grant", neighborhood: "Old Northeast", kind: "question", minutesAgo: 21,
+        text: "Best murals walk in St. Pete? Want to take my parents around this weekend.",
+        likes: 45,
+        replies: [{ name: "Diego Ramos", neighborhood: "Edge District", minutesAgo: 12, text: "Start in the Edge District and walk to Central Ave. There’s a free map at the library." }]
+      },
+      {
+        id: "stp-2", name: "Ken Watanabe", neighborhood: "Kenwood", kind: "tip", minutesAgo: 100,
+        text: "The St. Pete Pier at sunset, then walk to the Saturday Morning Market spot for coffee the next day. Perfect weekend.",
+        likes: 52,
+        replies: []
+      },
+      {
+        id: "stp-3", name: "Nora Fields", neighborhood: "Old Southeast", kind: "headsUp", minutesAgo: 270,
+        text: "Red tide reported near the beaches this week. Pass-a-Grille was rough yesterday.",
+        likes: 71,
+        replies: []
+      },
+      {
+        id: "stp-4", name: "Sam Carter", neighborhood: "Grand Central", kind: "event", minutesAgo: 620,
+        text: "Second Saturday art walk this weekend. Warehouse district studios are all open.",
+        likes: 36,
+        replies: [{ name: "Olivia Grant", neighborhood: "Old Northeast", minutesAgo: 590, text: "Perfect timing, bringing the parents." }]
+      }
+    ],
+    "Tallahassee": [
+      {
+        id: "tlh-1", name: "Mia Thompson", neighborhood: "CollegeTown", kind: "question", minutesAgo: 23,
+        text: "Where do people study off campus that isn’t packed? Library is chaos during finals.",
+        likes: 40,
+        replies: [{ name: "Jake Morales", neighborhood: "Midtown", minutesAgo: 14, text: "The coffee shops in Midtown are calm before noon." }]
+      },
+      {
+        id: "tlh-2", name: "Grace Allen", neighborhood: "Myers Park", kind: "tip", minutesAgo: 125,
+        text: "Cascades Park has free concerts some weekends. Bring a blanket and grab food from the food trucks.",
+        likes: 51,
+        replies: []
+      },
+      {
+        id: "tlh-3", name: "Derrick Owens", neighborhood: "Downtown", kind: "headsUp", minutesAgo: 300,
+        text: "Session is starting, so downtown parking around the Capitol is impossible for the next few weeks.",
+        likes: 47,
+        replies: []
+      },
+      {
+        id: "tlh-4", name: "Leah Kim", neighborhood: "Killearn", kind: "event", minutesAgo: 650,
+        text: "Lake Ella has a night market Friday. Local food, art and music around the lake.",
+        likes: 34,
+        replies: [{ name: "Mia Thompson", neighborhood: "CollegeTown", minutesAgo: 610, text: "Lake Ella at night is the best." }]
+      }
     ]
   };
 
@@ -446,6 +887,73 @@
       { id: 'keys-pin-duval', media: 'photo', src: 'img/places/keys-duval-street.jpg', name: 'Carla Diaz', neighborhood: 'Key West', place: 'Duval Street', caption: 'Front and Duval from up top', minutesAgo: 5900, likes: 162 },
       { id: 'keys-pin-lighthouse', media: 'photo', src: 'img/places/keys-lighthouse.jpg', name: 'Paula Gomez', neighborhood: 'Islamorada', place: 'Key West Lighthouse', caption: 'Looked straight up inside the Key West Lighthouse. 88 steps!', minutesAgo: 7000, likes: 119 },
       { id: 'keys-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Erin Shaw', neighborhood: 'Tavernier', place: 'Islamorada', caption: 'Calm water in Islamorada this morning', minutesAgo: 600, likes: 101 }
+    ],
+    "Virginia Beach": [
+      { id: "vb-pin-virginia-beach-boardwalk", media: 'photo', src: "img/places/virginia-beach-boardwalk.jpg", name: "Nia Carter", neighborhood: "Oceanfront", place: "Virginia Beach Boardwalk", caption: "Three miles of boardwalk and I still walk the whole thing", minutesAgo: 640, likes: 412 },
+      { id: "vb-pin-virginia-beach-neptune", media: 'photo', src: "img/places/virginia-beach-neptune.jpg", name: "Jalen Price", neighborhood: "Oceanfront", place: "King Neptune statue", caption: "Had to say hi to the big guy 🔱", minutesAgo: 1800, likes: 288 },
+      { id: "vb-pin-virginia-beach-cape-henry", media: 'photo', src: "img/places/virginia-beach-cape-henry.jpg", name: "Owen Fisher", neighborhood: "Great Neck", place: "Cape Henry Lighthouse", caption: "Climbed all the way up. Worth every step.", minutesAgo: 3100, likes: 251 },
+      { id: "vb-pin-virginia-beach-first-landing", media: 'photo', src: "img/places/virginia-beach-first-landing.jpg", name: "Kayla Brooks", neighborhood: "Great Neck", place: "First Landing State Park", caption: "Bald cypress trail on a quiet morning", minutesAgo: 4400, likes: 196 },
+      { id: "vb-pin-virginia-beach-aquarium", media: 'photo', src: "img/places/virginia-beach-aquarium.jpg", name: "Monica Shah", neighborhood: "Sandbridge", place: "Virginia Aquarium", caption: "The seal pool is the best part, no debate", minutesAgo: 6200, likes: 147 },
+      { id: "vb-pin-video", media: 'video', src: "img/videos/surf.webm", name: "Derek Hall", neighborhood: "Oceanfront", place: "1st Street Jetty", caption: "Glassy little waves at the jetty this morning 🏄", minutesAgo: 120, likes: 367 }
+    ],
+    "Chesapeake": [
+      { id: "chs-pin-chesapeake-dismal-swamp", media: 'photo', src: "img/places/chesapeake-dismal-swamp.jpg", name: "Andre Wallace", neighborhood: "Greenbrier", place: "Great Dismal Swamp", caption: "Boardwalk trail was so quiet you could hear everything", minutesAgo: 900, likes: 203 },
+      { id: "chs-pin-chesapeake-canal", media: 'photo', src: "img/places/chesapeake-canal.jpg", name: "Mike Dalton", neighborhood: "Hickory", place: "Dismal Swamp Canal Trail", caption: "Biked the canal trail end to end today", minutesAgo: 2200, likes: 167 },
+      { id: "chs-pin-chesapeake-great-bridge", media: 'photo', src: "img/places/chesapeake-great-bridge.jpg", name: "Tiana Ross", neighborhood: "Great Bridge", place: "Great Bridge", caption: "Sunset from the locks", minutesAgo: 3600, likes: 128 },
+      { id: "chs-pin-chesapeake-northwest-river", media: 'photo', src: "img/places/chesapeake-northwest-river.jpg", name: "Laura Kim", neighborhood: "Western Branch", place: "Northwest River Park", caption: "Paddled out to the lake, zero people", minutesAgo: 5100, likes: 98 },
+      { id: "chs-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Darnell Fox", neighborhood: "Deep Creek", place: "Elizabeth River", caption: "Evening on the river ✨", minutesAgo: 300, likes: 154 }
+    ],
+    "Arlington": [
+      { id: "arl-pin-arlington-iwo-jima", media: 'photo', src: "img/places/arlington-iwo-jima.jpg", name: "Ben Sullivan", neighborhood: "Courthouse", place: "Marine Corps War Memorial", caption: "Every time it hits different", minutesAgo: 700, likes: 389 },
+      { id: "arl-pin-arlington-air-force-memorial", media: 'photo', src: "img/places/arlington-air-force-memorial.jpg", name: "Omar Haddad", neighborhood: "Crystal City", place: "Air Force Memorial", caption: "Those spires at sunset", minutesAgo: 3300, likes: 211 },
+      { id: "arl-pin-arlington-rosslyn", media: 'photo', src: "img/places/arlington-rosslyn.jpg", name: "Priya Raman", neighborhood: "Clarendon", place: "Rosslyn", caption: "View of the river from the top of Rosslyn", minutesAgo: 5000, likes: 176 },
+      { id: "arl-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Ellie Grant", neighborhood: "Pentagon City", place: "Gravelly Point", caption: "Planes coming in right over our heads ✈️", minutesAgo: 260, likes: 298 }
+    ],
+    "Newport News": [
+      { id: "nn-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Shayla Moore", neighborhood: "Hilton Village", place: "James River", caption: "Quiet river this evening", minutesAgo: 330, likes: 131 }
+    ],
+    "Alexandria": [
+      { id: "alx-pin-alexandria-masonic", media: 'photo', src: "img/places/alexandria-masonic.jpg", name: "Sam Patel", neighborhood: "Rosemont", place: "George Washington Masonic Memorial", caption: "Best view of the whole city up there", minutesAgo: 2300, likes: 214 },
+      { id: "alx-pin-alexandria-torpedo-factory", media: 'photo', src: "img/places/alexandria-torpedo-factory.jpg", name: "Claire Donovan", neighborhood: "Del Ray", place: "Torpedo Factory Art Center", caption: "Three floors of artists working right in front of you", minutesAgo: 3700, likes: 188 },
+      { id: "alx-pin-alexandria-king-street", media: 'photo', src: "img/places/alexandria-king-street.jpg", name: "Rachel Moss", neighborhood: "Potomac Yard", place: "King Street", caption: "Saturday stroll down King St", minutesAgo: 5200, likes: 143 },
+      { id: "alx-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Ethan Ward", neighborhood: "Parker-Gray", place: "Old Town Waterfront", caption: "Potomac sunset from the pier 🌅", minutesAgo: 210, likes: 256 }
+    ],
+    "Hampton": [
+      { id: "hpt-pin-hampton-fort-monroe", media: 'photo', src: "img/places/hampton-fort-monroe.jpg", name: "Lena Brooks", neighborhood: "Fort Monroe", place: "Fort Monroe", caption: "The moat and the old walls, unreal history", minutesAgo: 900, likes: 236 },
+      { id: "hpt-pin-hampton-air-space", media: 'photo', src: "img/places/hampton-air-space.jpg", name: "Tony Russo", neighborhood: "Coliseum Central", place: "Virginia Air & Space Science Center", caption: "The kids lost it at the moon rock", minutesAgo: 2600, likes: 171 },
+      { id: "hpt-pin-hampton-buckroe", media: 'photo', src: "img/places/hampton-buckroe.jpg", name: "Denise Harper", neighborhood: "Buckroe", place: "Buckroe Beach", caption: "Calm bay water and no crowds", minutesAgo: 5300, likes: 118 },
+      { id: "hpt-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Keon Wright", neighborhood: "Phoebus", place: "Buckroe Beach", caption: "Bay is glass tonight", minutesAgo: 260, likes: 149 }
+    ],
+    "Roanoke": [
+      { id: "roa-pin-roanoke-star", media: 'photo', src: "img/places/roanoke-star.jpg", name: "Molly Jenkins", neighborhood: "South Roanoke", place: "Mill Mountain Star", caption: "Star City lit up for the night ⭐", minutesAgo: 800, likes: 318 },
+      { id: "roa-pin-roanoke-city-market", media: 'photo', src: "img/places/roanoke-city-market.jpg", name: "Dana Price", neighborhood: "Downtown", place: "Roanoke City Market", caption: "Saturday market haul", minutesAgo: 2200, likes: 202 },
+      { id: "roa-pin-roanoke-taubman", media: 'photo', src: "img/places/roanoke-taubman.jpg", name: "Beth Collins", neighborhood: "Raleigh Court", place: "Taubman Museum of Art", caption: "That building is art by itself", minutesAgo: 3500, likes: 157 },
+      { id: "roa-pin-roanoke-hotel", media: 'photo', src: "img/places/roanoke-hotel.jpg", name: "Luis Herrera", neighborhood: "Old Southwest", place: "Hotel Roanoke", caption: "Tudor vibes downtown", minutesAgo: 5000, likes: 121 },
+      { id: "roa-pin-video", media: 'video', src: "img/videos/rocks.webm", name: "Wesley Carter", neighborhood: "Grandin Village", place: "Blue Ridge Parkway", caption: "Mountains for days 🏔️", minutesAgo: 380, likes: 264 }
+    ],
+    "Portsmouth": [
+      { id: "pts-pin-portsmouth-lightship", media: 'photo', src: "img/places/portsmouth-lightship.jpg", name: "Carl Jennings", neighborhood: "Park View", place: "Lightship Portsmouth", caption: "A whole ship you can walk through", minutesAgo: 2700, likes: 139 },
+      { id: "pts-pin-portsmouth-courthouse", media: 'photo', src: "img/places/portsmouth-courthouse.jpg", name: "Vanessa Cole", neighborhood: "Cradock", place: "Portsmouth", caption: "Downtown on a perfect day", minutesAgo: 4100, likes: 103 },
+      { id: "pts-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Gary Simmons", neighborhood: "Port Norfolk", place: "Elizabeth River", caption: "Norfolk skyline from our side 🌇", minutesAgo: 240, likes: 167 }
+    ],
+    "Suffolk": [
+      { id: "sfk-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Hailey Turner", neighborhood: "Harbour View", place: "Nansemond River", caption: "Sunset over the Nansemond", minutesAgo: 280, likes: 112 }
+    ],
+    "Lynchburg": [
+      { id: "lyn-pin-video", media: 'video', src: "img/videos/rocks.webm", name: "Sophie Grant", neighborhood: "Rivermont", place: "James River", caption: "River walk after work", minutesAgo: 340, likes: 118 }
+    ],
+    "Fort Lauderdale": [
+      { id: "ftl-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Andre Joseph", neighborhood: "Flagler Village", place: "Fort Lauderdale Beach", caption: "Morning swim weather 🌊", minutesAgo: 180, likes: 303 }
+    ],
+    "St. Petersburg": [
+      { id: "stp-pin-st-pete-vinoy", media: 'photo', src: "img/places/st-pete-vinoy.jpg", name: "Sam Carter", neighborhood: "Grand Central", place: "Vinoy Park", caption: "Picnic on the bay", minutesAgo: 5100, likes: 133 },
+      { id: "stp-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Diego Ramos", neighborhood: "Edge District", place: "St. Pete Pier", caption: "Sunset over Tampa Bay 🌅", minutesAgo: 200, likes: 296 }
+    ],
+    "Tallahassee": [
+      { id: "tlh-pin-tallahassee-capitol", media: 'photo', src: "img/places/tallahassee-capitol.jpg", name: "Derrick Owens", neighborhood: "Downtown", place: "Florida State Capitol", caption: "Observation deck on the 22nd floor is free!", minutesAgo: 1000, likes: 207 },
+      { id: "tlh-pin-tallahassee-old-capitol", media: 'photo', src: "img/places/tallahassee-old-capitol.jpg", name: "Grace Allen", neighborhood: "Myers Park", place: "Historic Old Capitol", caption: "Those striped awnings", minutesAgo: 2500, likes: 164 },
+      { id: "tlh-pin-tallahassee-lake-ella", media: 'photo', src: "img/places/tallahassee-lake-ella.jpg", name: "Jake Morales", neighborhood: "Midtown", place: "Lake Ella", caption: "Geese, coffee and a lap around the lake", minutesAgo: 5400, likes: 112 },
+      { id: "tlh-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Mia Thompson", neighborhood: "CollegeTown", place: "Lake Ella", caption: "Golden hour at Lake Ella", minutesAgo: 220, likes: 189 }
     ]
   };
 
@@ -490,7 +998,35 @@
     'img/places/wynwood-walls-3.jpg': { credit: 'Dan Lundberg', license: 'CC BY-SA 2.0', link: 'https://commons.wikimedia.org/wiki/File:Wynwood_Walls_Miami_Florida_October_2013.jpg' },
     'img/places/bayside-marketplace-1.jpg': { credit: 'Sharon Hahn Darlin', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:Bayside,_Miami,_Florida_June_2021_-_03.jpg' },
     'img/places/brickell-city-centre-2.jpg': { credit: 'Phillip Pessar', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:The_Henry,_Brickell_City_Centre,_Miami,_Sept_2023.jpg' },
-    'img/places/calle-ocho-1.jpg': { credit: 'Sharon Hahn Darlin', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:Calle_Ocho,_Little_Havana,_Miami,_Florida_2021_-_Gallo_de_Calle_Ocho.jpg' }
+    'img/places/calle-ocho-1.jpg': { credit: 'Sharon Hahn Darlin', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:Calle_Ocho,_Little_Havana,_Miami,_Florida_2021_-_Gallo_de_Calle_Ocho.jpg' },
+    "img/places/alexandria-king-street.jpg": { credit: "Ben Schumin", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Old_Town_Alexandria_from_George_Washington_Masonic_National_Memorial.jpg" },
+    "img/places/alexandria-masonic.jpg": { credit: "Joe Ravi (Shutterstock iStock Dreamstime)", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Front_View_of_George_Washington_Masonic_National_Memorial.jpg" },
+    "img/places/alexandria-torpedo-factory.jpg": { credit: "Beyond My Ken", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:2021_Torpedo_Factory_Art_Center,_105_North_Union_Street,_Alexandria.jpg" },
+    "img/places/arlington-air-force-memorial.jpg": { credit: "APK", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:United_States_Air_Force_Memorial_-_February_2022_-_5.jpg" },
+    "img/places/arlington-iwo-jima.jpg": { credit: "Famartin", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:2018-10-31_15_25_21_The_west_side_of_the_Marine_Corps_War_Memorial_in_Arlington_County,_Virginia.jpg" },
+    "img/places/arlington-rosslyn.jpg": { credit: "Pi.1415926535", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Rosslyn_aerial_view,_September_2018.JPG" },
+    "img/places/chesapeake-canal.jpg": { credit: "US Army Corps of Engineers, photographer not specified", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:Great_Dismal_Swamp_Canal.jpg" },
+    "img/places/chesapeake-dismal-swamp.jpg": { credit: "U.S. Fish and Wildlife Service Northeast Region", license: "CC BY 2.0", link: "https://commons.wikimedia.org/wiki/File:Photo_of_the_Week_-_Great_Dismal_Swamp_National_Wildlife_Refuge_(VA)_(4578425529).jpg" },
+    "img/places/chesapeake-great-bridge.jpg": { credit: "U.S. Army Corps of Engineers Norfolk District from United States", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:Great_Bridge_open_for_ship_-_Chesapeake,_Virginia_(2008).jpg" },
+    "img/places/chesapeake-northwest-river.jpg": { credit: "McCIrishman", license: "CC BY 4.0", link: "https://commons.wikimedia.org/wiki/File:Waterfalls_at_the_Yellowknife_River_Delta.jpg" },
+    "img/places/hampton-air-space.jpg": { credit: "NASA Langley Research Center", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:Virginia_Air_and_Space_Center.jpg" },
+    "img/places/hampton-buckroe.jpg": { credit: "The original uploader was William Grimes at English Wikipedia.", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:BuckroeBeachLight.jpg" },
+    "img/places/hampton-fort-monroe.jpg": { credit: "Wikimedia Commons", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:Fort_Monroe_Aerial.jpg" },
+    "img/places/portsmouth-courthouse.jpg": { credit: "U.S. Navy photo", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:US_Navy_030820-N-9851B-011_Tug_boats_guide_USS_Harry_S._Truman_(CVN_75)_up_the_Elizabeth_River,_past_Portsmouth_landmarks.jpg" },
+    "img/places/portsmouth-lightship.jpg": { credit: "William J. Grimes", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:A_Light_Named_Portsmouth.jpg" },
+    "img/places/roanoke-city-market.jpg": { credit: "Nolanwebb", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:RoanokeCityMarketAbove.jpg" },
+    "img/places/roanoke-hotel.jpg": { credit: "Dstewart21", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Hotel_Roanoke_Front_Entrance.jpg" },
+    "img/places/roanoke-star.jpg": { credit: "Ben Schumin", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Roanoke_star.jpg" },
+    "img/places/roanoke-taubman.jpg": { credit: "O Palsson", license: "CC BY 2.0", link: "https://commons.wikimedia.org/wiki/File:Taubman_Museum_of_Art.jpg" },
+    "img/places/st-pete-vinoy.jpg": { credit: "Elisa.rolle", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Historic_Vinoy_Park_Hotel,_St._Petersburgh,_FL.jpg" },
+    "img/places/tallahassee-capitol.jpg": { credit: "DXR", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Old_and_New_Florida_State_Capitol,_Tallahassee,_East_view_20160711_1.jpg" },
+    "img/places/tallahassee-lake-ella.jpg": { credit: "Tim Ross", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:06-09-29_LkElla.jpg" },
+    "img/places/tallahassee-old-capitol.jpg": { credit: "DXR", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Old_and_New_Florida_State_Capitol,_Tallahassee,_East_view_20160711_1.jpg" },
+    "img/places/virginia-beach-aquarium.jpg": { credit: "Rlevse", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:VirginiaAquariumEntrance.jpg" },
+    "img/places/virginia-beach-boardwalk.jpg": { credit: "Greyfiveys", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Virginia_Beach_Boardwalk_-_October_9,_2022.jpg" },
+    "img/places/virginia-beach-cape-henry.jpg": { credit: "PumpkinSky", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Cape_Henry_Lighthouses_(1881_left,_1792_right).jpg" },
+    "img/places/virginia-beach-first-landing.jpg": { credit: "vastateparksstaff", license: "CC BY 2.0", link: "https://commons.wikimedia.org/wiki/File:Grounds_of_First_Landing_State_Park_85.jpg" },
+    "img/places/virginia-beach-neptune.jpg": { credit: "Laura A. Macaluso, Ph.D.", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:King_Neptune,_Virginia_Beach.jpg" }
   };
 
   /* ---------- the top 10 this week ----------
@@ -578,6 +1114,110 @@
       { id: 'keys-fisheries', name: 'Keys Fisheries', kind: 'Seafood, Marathon', sampleVotes: 276 },
       { id: 'lazy-days', name: 'Lazy Days', kind: 'Seafood, Islamorada', sampleVotes: 244 },
       { id: 'mangrove-mikes', name: 'Mangrove Mike’s', kind: 'Breakfast, Islamorada', sampleVotes: 201 }
+    ],
+    "Virginia Beach": [
+      { id: "vb-r1", name: "Frank & Patty's", kind: "American", sampleVotes: 385 },
+      { id: "vb-r2", name: "El Mexsal", kind: "Mexican", sampleVotes: 348 },
+      { id: "vb-r3", name: "Driftwood Kitchen", kind: "American", sampleVotes: 305 },
+      { id: "vb-r4", name: "Rick's Cafe", kind: "American", sampleVotes: 265 },
+      { id: "vb-r5", name: "Tequila Jalisco Mexican Grill", kind: "Mexican", sampleVotes: 226 },
+      { id: "vb-r6", name: "Domoishi", kind: "Japanese", sampleVotes: 177 }
+    ],
+    "Chesapeake": [
+      { id: "chs-r1", name: "Ray's Pizza", kind: "Pizza", sampleVotes: 393 },
+      { id: "chs-r2", name: "Mikado Japanese & Thai Restaurant", kind: "Asian", sampleVotes: 340 },
+      { id: "chs-r3", name: "The Twisted Crab", kind: "Seafood", sampleVotes: 310 },
+      { id: "chs-r4", name: "Maymar Filipino Restaurant", kind: "Filipino", sampleVotes: 247 },
+      { id: "chs-r5", name: "Y Not Italian", kind: "Italian", sampleVotes: 207 },
+      { id: "chs-r6", name: "619 Cantina", kind: "Mexican", sampleVotes: 176 }
+    ],
+    "Arlington": [
+      { id: "arl-r1", name: "Capital Doner", kind: "Turkish", sampleVotes: 402 },
+      { id: "arl-r2", name: "Padaek", kind: "Lao", sampleVotes: 345 },
+      { id: "arl-r3", name: "Colony Grill", kind: "Pizza", sampleVotes: 312 },
+      { id: "arl-r4", name: "Los Tios Grill", kind: "Mexican", sampleVotes: 246 },
+      { id: "arl-r5", name: "Mele Bistro", kind: "Italian", sampleVotes: 205 },
+      { id: "arl-r6", name: "Bep Viet Vietnamese Cuisine", kind: "Asian", sampleVotes: 179 }
+    ],
+    "Newport News": [
+      { id: "nn-r1", name: "Farmer’s Table", kind: "Burger", sampleVotes: 380 },
+      { id: "nn-r2", name: "Thai Erawan", kind: "Thai", sampleVotes: 335 },
+      { id: "nn-r3", name: "Royal Deli & juice Bar", kind: "Deli", sampleVotes: 301 },
+      { id: "nn-r4", name: "Juan's Mexican Cafe & Cantina", kind: "Mexican", sampleVotes: 248 },
+      { id: "nn-r5", name: "Juicy King Crab House", kind: "Seafood", sampleVotes: 217 },
+      { id: "nn-r6", name: "Bull Island Bistro", kind: "Seafood", sampleVotes: 160 }
+    ],
+    "Alexandria": [
+      { id: "alx-r1", name: "Abi Azteca Grill", kind: "Mexican", sampleVotes: 382 },
+      { id: "alx-r2", name: "Founding Farmers", kind: "American", sampleVotes: 348 },
+      { id: "alx-r3", name: "El Tipico", kind: "Tex-mex", sampleVotes: 296 },
+      { id: "alx-r4", name: "Jula's on the Potomac", kind: "American", sampleVotes: 265 },
+      { id: "alx-r5", name: "Northside 10", kind: "American", sampleVotes: 208 },
+      { id: "alx-r6", name: "Juliano's Subs & Pizza", kind: "Pizza", sampleVotes: 166 }
+    ],
+    "Hampton": [
+      { id: "hpt-r1", name: "Anna's Italian Restaurant", kind: "Italian", sampleVotes: 389 },
+      { id: "hpt-r2", name: "Mango Mangeaux", kind: "French", sampleVotes: 349 },
+      { id: "hpt-r3", name: "Pier 88 Boiling Seafood & Bar", kind: "Seafood", sampleVotes: 303 },
+      { id: "hpt-r4", name: "Hibachi", kind: "Japanese", sampleVotes: 260 },
+      { id: "hpt-r5", name: "Surf Rider Restaurant", kind: "Seafood", sampleVotes: 207 },
+      { id: "hpt-r6", name: "29th & Green Bistro", kind: "American", sampleVotes: 173 }
+    ],
+    "Roanoke": [
+      { id: "roa-r1", name: "Wasabi Restaurant", kind: "Sushi", sampleVotes: 380 },
+      { id: "roa-r2", name: "Bethlehem Restaurant & Grocery", kind: "Mediterranean", sampleVotes: 351 },
+      { id: "roa-r3", name: "Cuban Island Restaurant", kind: "Cuban", sampleVotes: 311 },
+      { id: "roa-r4", name: "Alexander's", kind: "American", sampleVotes: 246 },
+      { id: "roa-r5", name: "Pueblo Chico", kind: "Mexican", sampleVotes: 206 },
+      { id: "roa-r6", name: "Macado's", kind: "American", sampleVotes: 171 }
+    ],
+    "Portsmouth": [
+      { id: "pts-r1", name: "Jackie Chen", kind: "Chinese", sampleVotes: 404 },
+      { id: "pts-r2", name: "Punjabi Rasoi", kind: "Indian", sampleVotes: 338 },
+      { id: "pts-r3", name: "MP Island Cafe", kind: "Caribbean", sampleVotes: 310 },
+      { id: "pts-r4", name: "Cock Island Bar and Grille", kind: "Bar and grill", sampleVotes: 262 },
+      { id: "pts-r5", name: "Taqueria La Hacienda", kind: "Mexican", sampleVotes: 216 },
+      { id: "pts-r6", name: "Jem's Take a Plate", kind: "Southern", sampleVotes: 185 }
+    ],
+    "Suffolk": [
+      { id: "sfk-r1", name: "Jamminz", kind: "Jamaican", sampleVotes: 409 },
+      { id: "sfk-r2", name: "Iron Chef", kind: "Japanese", sampleVotes: 361 },
+      { id: "sfk-r3", name: "El Korita Restaurante Mexicano", kind: "Mexican", sampleVotes: 292 },
+      { id: "sfk-r4", name: "Harper's Table", kind: "American", sampleVotes: 250 },
+      { id: "sfk-r5", name: "Cazzadores", kind: "Mexican", sampleVotes: 221 },
+      { id: "sfk-r6", name: "Danny's Downtown Dogs", kind: "American", sampleVotes: 184 }
+    ],
+    "Lynchburg": [
+      { id: "lyn-r1", name: "Tori Blue", kind: "American", sampleVotes: 397 },
+      { id: "lyn-r2", name: "Charley's", kind: "American", sampleVotes: 335 },
+      { id: "lyn-r3", name: "Hueso Loco", kind: "Mexican", sampleVotes: 292 },
+      { id: "lyn-r4", name: "{RA} Bistro", kind: "American", sampleVotes: 246 },
+      { id: "lyn-r5", name: "Mizumi Japanese Bistro", kind: "Japanese", sampleVotes: 211 },
+      { id: "lyn-r6", name: "Uno Mas", kind: "Mexican", sampleVotes: 179 }
+    ],
+    "Fort Lauderdale": [
+      { id: "ftl-r1", name: "Rustic Inn Crabhouse", kind: "Seafood", sampleVotes: 397 },
+      { id: "ftl-r2", name: "Sakura Ramen", kind: "Asian", sampleVotes: 357 },
+      { id: "ftl-r3", name: "New Hong Kong Restaurant", kind: "Chinese", sampleVotes: 319 },
+      { id: "ftl-r4", name: "Padrino's Cuban Restaurant", kind: "Cuban", sampleVotes: 251 },
+      { id: "ftl-r5", name: "The Floridan Diner", kind: "American", sampleVotes: 221 },
+      { id: "ftl-r6", name: "Heart Rock Sushi", kind: "Sushi", sampleVotes: 184 }
+    ],
+    "St. Petersburg": [
+      { id: "stp-r1", name: "Elliott Aster", kind: "New american", sampleVotes: 394 },
+      { id: "stp-r2", name: "Allelo", kind: "Mediterranean", sampleVotes: 351 },
+      { id: "stp-r3", name: "The Avenue", kind: "Burger", sampleVotes: 313 },
+      { id: "stp-r4", name: "Fitlife Foods", kind: "Healthy", sampleVotes: 258 },
+      { id: "stp-r5", name: "The Moon Under Water", kind: "Indian", sampleVotes: 202 },
+      { id: "stp-r6", name: "The Library", kind: "American", sampleVotes: 171 }
+    ],
+    "Tallahassee": [
+      { id: "tlh-r1", name: "Blossom Kitchen", kind: "Asian", sampleVotes: 384 },
+      { id: "tlh-r2", name: "Cafe Molido", kind: "Cuban", sampleVotes: 361 },
+      { id: "tlh-r3", name: "Lemongrass", kind: "Indian", sampleVotes: 301 },
+      { id: "tlh-r4", name: "Arepana", kind: "Latin american", sampleVotes: 268 },
+      { id: "tlh-r5", name: "Habana's Boardwalk", kind: "Cuban", sampleVotes: 215 },
+      { id: "tlh-r6", name: "Kairos", kind: "Greek", sampleVotes: 156 }
     ]
   };
 
@@ -1035,7 +1675,20 @@
     Orlando: ['120, 90, 255', '160, 230, 60', '64, 180, 255'],       // violet, lime, sky blue
     Tampa: ['255, 110, 40', '230, 40, 150', '255, 205, 60'],         // sunset orange, magenta, gold
     Jacksonville: ['20, 190, 170', '255, 105, 97', '80, 90, 230'],   // teal, coral, indigo
-    'Florida Keys': ['0, 220, 200', '255, 120, 160', '255, 225, 70'] // turquoise, pink, sunny yellow
+    'Florida Keys': ['0, 220, 200', '255, 120, 160', '255, 225, 70'], // turquoise, pink, sunny yellow
+    "Virginia Beach": ["0, 180, 216", "255, 183, 3", "255, 92, 138"],
+    "Chesapeake": ["46, 204, 113", "52, 152, 219", "241, 196, 15"],
+    "Arlington": ["91, 104, 255", "255, 99, 132", "0, 200, 160"],
+    "Newport News": ["0, 119, 182", "255, 166, 0", "144, 224, 239"],
+    "Alexandria": ["200, 50, 70", "255, 200, 87", "60, 110, 200"],
+    "Hampton": ["0, 150, 199", "255, 120, 80", "120, 220, 120"],
+    "Roanoke": ["230, 57, 70", "69, 123, 157", "252, 191, 73"],
+    "Portsmouth": ["255, 87, 51", "0, 168, 150", "255, 214, 102"],
+    "Suffolk": ["139, 195, 74", "255, 152, 0", "121, 85, 72"],
+    "Lynchburg": ["142, 68, 173", "241, 196, 15", "26, 188, 156"],
+    "Fort Lauderdale": ["0, 212, 255", "255, 64, 129", "255, 214, 0"],
+    "St. Petersburg": ["255, 112, 67", "0, 191, 165", "124, 77, 255"],
+    "Tallahassee": ["120, 47, 64", "206, 184, 136", "0, 128, 128"]
   };
 
   // the header's style: the city's three tie-dye colors

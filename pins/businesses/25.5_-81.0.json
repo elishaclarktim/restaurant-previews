@@ -1,0 +1,12 @@
+[
+{"name": "Gator Park", "kind": "zoo", "group": "fun", "lat": 25.760687, "lng": -80.581199, "hours": "Mo-Su 09:00-17:00", "phone": "+1 800 559 2205"},
+{"name": "Tippy's Outpost", "kind": "convenience shop", "group": "shop", "lat": 25.761959, "lng": -80.818465, "phone": "+1-877-775-4380"},
+{"name": "Buffalo Tiger's Airboat Tours", "kind": "travel_agency shop", "group": "shop", "lat": 25.76227, "lng": -80.67993},
+{"name": "Coopertown Airboat", "kind": "attraction", "group": "fun", "lat": 25.76064, "lng": -80.561238, "phone": "+1-305-226-6048"},
+{"name": "Everglades Airboat Tours", "kind": "attraction", "group": "fun", "lat": 25.760583, "lng": -80.581147, "phone": "+1 305 877 4139"},
+{"name": "Rainbow Airboat", "kind": "attraction", "group": "fun", "lat": 25.762057, "lng": -80.782727},
+{"name": "Miccosukee Restaurant", "kind": "restaurant", "group": "food", "lat": 25.762145, "lng": -80.768401},
+{"name": "Tigertails", "kind": "attraction", "group": "fun", "lat": 25.762079, "lng": -80.748102},
+{"name": "Everglades Airboat Expeditions", "kind": "attraction", "group": "fun", "lat": 25.761818, "lng": -80.502336},
+{"name": "Everglades Safari Park", "kind": "zoo", "group": "fun", "lat": 25.756199, "lng": -80.628362}
+]
