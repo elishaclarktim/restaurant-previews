@@ -15300,3 +15300,211 @@ button.st-add {
 .viewer-open #explore {
   transition: filter .22s ease, opacity .22s ease
 }
+
+/* ======================================================================
+   Pin in, in the events feed's, profile's and city page's style (app.js compose):
+   a page over the blurred map with nothing behind it. "PIN IN" and the place's name float at the
+   top, each part sits on its own dark glass card with a small title, and the side bar steps away.
+   ====================================================================== */
+
+/* the side bar, the Pin in button and the location button glide off to the right (and back) */
+.pin-in-open .dock,
+.pin-in-open .pin-it,
+.pin-in-open .locate-btn {
+  translate: 180% 0;
+  scale: .55;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: translate .55s cubic-bezier(.6, 0, .8, .4), scale .55s cubic-bezier(.6, 0, .8, .4), opacity .45s ease .1s
+}
+
+/* the map behind is blurred (switched on at once: animating a blur over the 3D map stutters) */
+.pin-in-open #map {
+  filter: blur(12px)
+}
+
+html.pin-in-open .region-switcher {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+/* the page: the whole screen, see-through, a column down the middle */
+#sheet.pin-page {
+  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  max-height: none;
+  padding: calc(14px + var(--sat, 0px)) 16px calc(40px + var(--sab, 0px));
+  border: 0;
+  border-radius: 0;
+  background: rgba(4, 6, 10, .12);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  z-index: 1120;
+  scrollbar-width: none;
+  animation: pin-page-in .38s var(--ease);
+  /* the top and bottom fade away as it scrolls, like the city page */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 40px), transparent)
+}
+
+#sheet.pin-page::-webkit-scrollbar {
+  display: none
+}
+
+#sheet.pin-page::before {
+  display: none
+}
+
+@keyframes pin-page-in {
+  from {
+    opacity: 0;
+    transform: scale(.92)
+  }
+
+  to {
+    opacity: 1;
+    transform: none
+  }
+}
+
+#sheet.pin-page #sheetBody {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto
+}
+
+/* the close button: a small glass circle, top right (like the city page's) */
+#sheet.pin-page #sheetClose {
+  position: fixed;
+  top: calc(12px + var(--sat, 0px));
+  right: 12px;
+  width: 38px;
+  height: 38px;
+  z-index: 2;
+  background: rgba(20, 22, 26, .6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14)
+}
+
+/* the top: small "PIN IN", the place in big letters, and who's pinning */
+.pin-head {
+  padding: 8px 48px 16px;
+  text-align: center
+}
+
+.pin-kicker {
+  margin: 0 0 2px;
+  color: rgba(255, 255, 255, .5);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase
+}
+
+#sheet .pin-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  color: #fff;
+  overflow-wrap: anywhere
+}
+
+.pin-who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, .55);
+  font-size: 12px;
+  font-weight: 550
+}
+
+/* each part on its own dark glass card, with a soft glow (the city page's cards) */
+.pin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0
+}
+
+.pin-card {
+  margin: 0 0 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(12, 13, 15, .82);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 22px rgba(255, 255, 255, .05),
+    0 18px 40px rgba(0, 0, 0, .35)
+}
+
+#sheet .pin-card-title {
+  margin: 0 0 10px;
+  color: rgba(255, 255, 255, .6);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase
+}
+
+/* the boxes you type in: soft, no hard border */
+.pin-card input:not([type=file]),
+.pin-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06)
+}
+
+.pin-card input:not([type=file]):focus,
+.pin-card textarea:focus {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .35)
+}
+
+.pin-card textarea {
+  resize: none
+}
+
+/* the parts inside the cards don't need their own spacing or boxes any more */
+.pin-card .compose-photos,
+.pin-card .compose-music,
+.pin-card .when-to-post {
+  margin: 0
+}
+
+.pin-card .add-photo-big {
+  border-radius: 16px;
+  border-color: rgba(255, 255, 255, .14)
+}
+
+/* Pin in here: the big white pill */
+.pin-form #pinInButton {
+  margin-top: 4px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  font-weight: 700
+}
+
+/* scheduled pins on their own card too */
+.pin-page .scheduled-pins {
+  margin: 14px 0 0;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(12, 13, 15, .82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07)
+}
+
+@media (prefers-reduced-motion:reduce) {
+  #sheet.pin-page {
+    animation: none
+  }
+}

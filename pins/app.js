@@ -8641,29 +8641,47 @@
     edit: () => profileForm(false),
 
     compose() {
-      // your own profile at the top, then how it works, then the post
+      /* Pin in, in the same style as the events feed, the profile and the city page:
+         a page over the blurred map, its name floating at the top, and each part (where you are,
+         photos, music, caption, when) on its own dark glass card with a small title. */
       const me = S.me;
-      return `<div class="compose-me">${avatar(me, 44)}<span><b>@${esc(me.handle)}</b><small>${esc(nameOf(me))}</small></span></div>
-      <h2>Pin in</h2>
-      <p class="muted">Your post gets pinned right where you are now. Pick the place you're at, add a caption and photos, and your friends will see it on the map.</p>
-      <form id="composeForm" class="form">
-        <label>Where are you?
+      return `<header class="pin-head">
+        <p class="pin-kicker">Pin in</p>
+        <h2 class="pin-title" id="pinTitle">Where are you?</h2>
+        <p class="pin-who">${avatar(me, 22)}<span>@${esc(me.handle)} · pinned right where you are now</span></p>
+      </header>
+      <form id="composeForm" class="form pin-form">
+        <section class="pin-card">
+          <h3 class="pin-card-title">Place</h3>
           <input name="place" id="placeIn" type="search" required maxlength="60" placeholder="Search places near you"
-            autocomplete="off" enterkeyhint="search" role="combobox" aria-controls="placeSuggest" aria-autocomplete="list">
-        </label>
-        <div class="place-suggest" id="placeSuggest" role="listbox" aria-label="Places near you"></div>
-        <div class="compose-photos" id="composePhotos">
-          <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
-          <label class="add-photo-big" for="photoIn">
-            ${CAMERA_ICON}
-            <b>Add photos</b>
-            <small>Up to 20</small>
-          </label>
-          <div class="draft-preview" id="draftPhotos"></div>
-        </div>
-        <div class="compose-music" id="composeMusic"></div>
-        <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
-        ${whenToPostHtml()}
+            aria-label="Where are you?" autocomplete="off" enterkeyhint="search" role="combobox"
+            aria-controls="placeSuggest" aria-autocomplete="list">
+          <div class="place-suggest" id="placeSuggest" role="listbox" aria-label="Places near you"></div>
+        </section>
+        <section class="pin-card">
+          <h3 class="pin-card-title">Photos</h3>
+          <div class="compose-photos" id="composePhotos">
+            <input type="file" id="photoIn" class="vh" accept="image/*" multiple>
+            <label class="add-photo-big" for="photoIn">
+              ${CAMERA_ICON}
+              <b>Add photos</b>
+              <small>Up to 20</small>
+            </label>
+            <div class="draft-preview" id="draftPhotos"></div>
+          </div>
+        </section>
+        <section class="pin-card">
+          <h3 class="pin-card-title">Music</h3>
+          <div class="compose-music" id="composeMusic"></div>
+        </section>
+        <section class="pin-card">
+          <h3 class="pin-card-title">Caption</h3>
+          <textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?" aria-label="Caption"></textarea>
+        </section>
+        <section class="pin-card">
+          <h3 class="pin-card-title">When</h3>
+          ${whenToPostHtml()}
+        </section>
         <button class="btn primary big" id="pinInButton">Pin in here</button>
       </form>
       ${scheduledListHtml()}`;
@@ -8721,8 +8739,11 @@
     $('#sheetClose').hidden = view.v === 'onboard' || view.v === 'signin';
     $('#sheet').classList.toggle('compact', view.v === 'onboard' || view.v ===
     'signin'); // small window on phones, map shows around it
-    // Pin in and hotspots use the same window as the other side bar buttons
-    $('#sheet').classList.toggle('win', view.v === 'compose' || view.v === 'place');
+    // hotspots use the same window as the other side bar buttons; Pin in is a page like the city page
+    const isPinIn = view.v === 'compose';
+    $('#sheet').classList.toggle('win', view.v === 'place');
+    $('#sheet').classList.toggle('pin-page', isPinIn);
+    document.documentElement.classList.toggle('pin-in-open', isPinIn); // the side bar steps away, the map blurs
     $('#sheet').hidden = false;
   }
 
@@ -8739,6 +8760,7 @@
 
   function hideSheet() {
     if (view && view.v === 'compose') endDraft();
+    document.documentElement.classList.remove('pin-in-open'); // the side bar glides back
     $('#sheet').style.transformOrigin = '';
     view = null;
     $('#sheet').hidden = true;
@@ -9023,6 +9045,33 @@
     input.value = choice.dataset.placeName;
     placeTyped = true;
     $('#placeSuggest').innerHTML = '';
+    showPlaceInTitle();
+  });
+  // Pin in's big title: "Where are you?" until you've picked or typed the place, then the place
+  function showPlaceInTitle() {
+    const title = $('#pinTitle');
+    const input = $('#placeIn');
+    if (!title || !input) {
+      return;
+    }
+    const place = input.value.trim();
+    title.textContent = place || 'Where are you?';
+  }
+  document.addEventListener('input', event => {
+    if (event.target.id === 'placeIn') {
+      showPlaceInTitle();
+    }
+  });
+  // a tap on the empty space around Pin in's cards closes it (asking first if you've started a post)
+  $('#sheet').addEventListener('click', event => {
+    const isPinIn = view && view.v === 'compose';
+    if (!isPinIn) {
+      return;
+    }
+    const tappedSomething = event.target.closest('.pin-card, .pin-head, .scheduled-pins, a, button, input, textarea, select, label');
+    if (!tappedSomething) {
+      askBeforeLeavingPinIn();
+    }
   });
 
   function onMapClick(e) {
@@ -9132,6 +9181,7 @@
         r = sh.getBoundingClientRect();
       sh.style.transformOrigin = `${br.left + br.width / 2 - r.left}px ${br.top + br.height / 2 - r.top}px`;
       bringBackSavedDraft();
+      showPlaceInTitle();
       drawDraftMusic();
       suggest();
       setUpWhenToPost();
@@ -13210,7 +13260,18 @@
   }
   // closing a side bar window, by its button again or its X, tucks it back into that button
   const tuckExplore = () => tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), 0, 0, () => closeExplore());
-  const tuckPin = () => tuckInto($('#sheet'), $('#btnPin'), 0, 0, () => hideSheet());
+  const tuckPin = () => {
+    const root = document.documentElement;
+    const pinButton = $('#btnPin');
+    // jump the button back for a moment (unseen) to measure where it will be, then away again
+    pinButton.style.transition = 'none';
+    root.classList.remove('pin-in-open');
+    tuckInto($('#sheet'), pinButton, 0, 0, () => hideSheet());
+    root.classList.add('pin-in-open');
+    void pinButton.offsetWidth;
+    pinButton.style.transition = '';
+    root.classList.remove('pin-in-open'); // now it glides back in while the page tucks into it
+  };
   const tuckProfile = () => {
     // tuckInto measures the button right away: measured with the side bar back where it will be
     window.PinsMeasureWithTheSideBarBack(() => tuckInto(popEl, $('#btnMe'), 0, 0, () => closePop(), scrim));
