@@ -3129,6 +3129,10 @@
 
     /* ---------- profile: widened view ---------- */
     function profileFull(id) {
+      // Edit profile: your profile, looking the same, but every part can be changed right where it is
+      if (id === 'me' && pop && pop.editing) {
+        return profileEditingHtml();
+      }
       const u = U(id),
         me = id === 'me',
         see = canSee(id),
@@ -3157,6 +3161,153 @@
     ${see ? `<div class="grid">${posts.map(postTile).join('') || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
     ${me ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : (S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : '')}`;
     }
+    /* ---------- Edit profile, right on your profile ----------
+       Tapping Edit profile doesn't open another window: your profile stays where it is and each part
+       becomes editable in place, with a small label saying what it changes:
+         - the cover photo and profile photo: tap to pick a new one (drag a new profile photo to move it)
+         - your username, name and bio: type over them
+         - your links: ✕ removes one, "+ Instagram" and the others add one
+         - your pins: ✕ deletes one (Undo brings it back until you tap Done)
+       Done saves everything at once; Cancel puts it all back. The ☰ menu is hidden meanwhile. */
+    function profileEditingHtml() {
+      const u = S.me;
+      const links = u.links || {};
+      // the cover: a new one picked but not saved yet shows instead
+      const coverShown = pendingCover !== undefined ? pendingCover : (u.cover || '');
+      const coverPhoto = coverShown ? `;background-image:url('${esc(coverShown)}')` : '';
+      const dyed = u.dye && u.dye.length >= 2 ? ' dyed' : '';
+      const coverWords = coverShown ? 'Change cover photo' : 'Add a cover photo';
+      const avatarInside = hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`;
+      const linkChipsHtml = LINKS.filter(([k]) => links[k]).map(([k, label]) => editLinkChipHtml(k, label, links[k])).join('');
+      const addLinkButtons = LINKS.map(([k, label]) =>
+        `<button type="button" class="edit-add-link" data-act="editlinkadd" data-k="${k}" data-label="${esc(label)}"${links[k] ? ' hidden' : ''}>+ ${label}</button>`).join('');
+      const tiles = postsOf('me').map(editTileHtml).join('');
+      return `<form id="profileForm" class="prof-editing" data-in-place="1">
+      <div class="edit-bar">
+        <button type="button" class="edit-bar-btn" data-act="editcancel">Cancel</button>
+        <span class="edit-bar-title"><b>Edit profile</b><small>Tap anything to change it</small></span>
+        <button type="submit" class="edit-bar-btn edit-done">Done</button>
+      </div>
+      <div class="cover edit-cover${coverShown ? ' has-photo' : ''}${dyed}" id="coverPreview" style="${coverColorStyle(u)}${coverPhoto}"
+        data-act="photomenu" data-kind="cover" role="button" tabindex="0" aria-label="${coverWords}">
+        <span class="edit-tag edit-cover-tag">${CAMERA_ROLL_ICON}<span id="coverPickText">${coverWords}</span></span>
+        <button type="button" class="edit-tag edit-cover-remove" data-act="coverremove" id="coverRemove"${coverShown ? '' : ' hidden'}>Remove</button>
+      </div>
+      <div class="prof">
+        <div class="prof-top edit-top">
+          <div class="edit-avatar">
+            <span class="edit-label">Profile photo</span>
+            <div class="edit-avatar-circle">
+              <div class="av-crop edit-av-crop" id="avCrop" data-act="photomenu" data-kind="avatar" tabindex="0"
+                aria-label="Profile photo. Tap to change it. After picking one, drag to move it and pinch to zoom.">${avatarInside}</div>
+            </div>
+            <span class="edit-tag edit-avatar-tag" aria-hidden="true">${CAMERA_ROLL_ICON}</span>
+            <button type="button" id="avRemove" data-act="avremove" hidden>Remove photo</button>
+            <small class="edit-hint" id="avHint">Tap the circle to pick a new photo.</small>
+          </div>
+        </div>
+        <label class="edit-field edit-handle"><span class="edit-label">Username</span>
+          <span class="edit-input-row"><span class="edit-at" aria-hidden="true">@</span><input name="handle" required maxlength="24" pattern="@?[A-Za-z0-9._]+"
+            value="${esc(u.handle)}" autocapitalize="off" spellcheck="false" placeholder="letters, numbers, . and _"></span></label>
+        <label class="edit-field edit-name"><span class="edit-label">Name</span>
+          <input name="name" required maxlength="40" value="${esc(nameOf(u))}" autocomplete="name"></label>
+        <label class="edit-field edit-bio"><span class="edit-label">Bio</span>
+          <textarea name="bio" maxlength="120" rows="2" placeholder="Say something about yourself">${esc(u.bio || '')}</textarea></label>
+        <div class="edit-field edit-links"><span class="edit-label">Links <small>✕ removes one</small></span>
+          <div class="plinks edit-plinks">${linkChipsHtml}</div>
+          <div class="edit-add-links">${addLinkButtons}</div>
+        </div>
+        <label class="edit-field edit-gender"><span class="edit-label">Gender <small>Only you can see this</small></span>
+          <input name="gender" list="genders" maxlength="30" value="${esc(u.gender || '')}" placeholder="Prefer not to say">
+          <datalist id="genders"><option value="Woman"><option value="Man"><option value="Non-binary"><option value="Prefer not to say"></datalist></label>
+        <h3>Pinned in <small class="edit-label-inline">Tap ✕ to delete a pin</small></h3>
+      </div>
+      <div class="grid edit-grid">${tiles || '<p class="muted">You haven\'t pinned in anywhere yet.</p>'}</div>
+    </form>`;
+    }
+
+    // one link while editing: what it is, its username (or web address) to type over, and ✕ to remove it
+    function editLinkChipHtml(key, label, value) {
+      const isWebsite = key === 'website';
+      const placeholder = isWebsite ? 'https://…' : 'username';
+      const inputMode = isWebsite ? ' inputmode="url"' : '';
+      return `<span class="plink edit-plink" data-link="${key}"><b>${label}</b>` +
+        `<input name="lk_${key}" maxlength="${isWebsite ? 120 : 40}" value="${esc(value || '')}" placeholder="${placeholder}" autocapitalize="off" spellcheck="false"${inputMode} aria-label="${label}">` +
+        `<button type="button" class="edit-x" data-act="editlinkremove" data-k="${key}" aria-label="Remove your ${label} link">✕</button></span>`;
+    }
+
+    // one of your pins while editing: the same tile, with ✕ in its corner to delete it
+    function editTileHtml(post) {
+      const media = post.photos.length ? photo(post.photos[0]) :
+        `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(post.place)}</div>`;
+      return `<div class="tile edit-tile" data-pid="${esc(post.id)}">${media}
+        <span class="tile-tx"><b>📍 ${esc(post.place)}</b><small>${ago(post.ts)}</small></span>
+        <button type="button" class="edit-x tile-x" data-act="editdelpin" data-pid="${esc(post.id)}" aria-label="Delete your pin at ${esc(post.place)}">✕</button>
+        <span class="tile-undo"><b>Will be deleted</b><button type="button" data-act="editundelpin" data-pid="${esc(post.id)}">Undo</button></span>
+      </div>`;
+    }
+
+    // Edit profile tapped: the profile turns into its editable self, with a soft fade
+    function startEditingInPlace() {
+      if (!pop || pop.id !== 'me') {
+        return;
+      }
+      resetAvatarEditor();
+      pendingCover = undefined;
+      pop.editing = true;
+      pop.liveDrop = false;
+      pop.statList = null;
+      changeProfileSoftly(() => {
+        popBody.innerHTML = '';
+        renderPop();
+      });
+      popBody.scrollTop = 0;
+    }
+
+    // Cancel: nothing is saved, and the profile fades back to how it was
+    function cancelEditingInPlace() {
+      if (!pop || !pop.editing) {
+        return;
+      }
+      resetAvatarEditor();
+      pendingCover = undefined;
+      pop.editing = false;
+      changeProfileSoftly(renderPop);
+    }
+
+    // Done (after saving the name, photo, links and the rest): delete the pins you crossed out
+    function finishEditingInPlace(pinsToDelete) {
+      const deleting = new Set(pinsToDelete);
+      if (deleting.size) {
+        S.posts = S.posts.filter(post => !(post.userId === 'me' && deleting.has(post.id)));
+      }
+      resetAvatarEditor();
+      pendingCover = undefined;
+      if (pop) {
+        pop.editing = false;
+      }
+      changeProfileSoftly(refresh);
+      if (deleting.size) {
+        toast(`Profile saved. ${deleting.size === 1 ? '1 pin' : deleting.size + ' pins'} deleted.`);
+      } else {
+        toast('Profile saved');
+      }
+    }
+
+    // swaps what the profile shows with a quick cross-fade, so it never jumps
+    function changeProfileSoftly(change) {
+      const scrolledTo = popBody.scrollTop;
+      change();
+      popBody.scrollTop = scrolledTo;
+      if (calm()) {
+        return;
+      }
+      popBody.animate([
+        { opacity: 0.35, transform: 'scale(.99)' },
+        { opacity: 1, transform: 'none' }
+      ], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+
     /* ---------- your live pin, in a drop-down next to your @name ----------
        The "Live pin" button opens a panel right under your name (pushing the rest down) with the
        Live pin switch and who sees your live pin: all friends, friends except some, or nobody. */
@@ -5457,6 +5608,11 @@
     function closeViewer(animate) {
       if (!viewing || viewer.dataset.busy === 'closing') return;
       stopSong();
+      // a swipe frame still waiting: draw it now, so the photo leaves from right under your finger
+      if (awayFrame) {
+        cancelAnimationFrame(awayFrame);
+        awayFrame = null;
+      }
       const viewerWindow = viewer.querySelector('.vw-win');
       // the blur behind fades away while the post flies home
       document.documentElement.classList.remove('viewer-open');
@@ -5525,7 +5681,7 @@
         swipeBack = null;
         return;
       }
-      swipeBack = { x: touch.clientX, y: touch.clientY, following: false };
+      swipeBack = { x: touch.clientX, y: touch.clientY, following: false, lastX: touch.clientX, lastTime: event.timeStamp, speed: 0 };
     }, { passive: true });
     // while the finger swipes right, the posts window slides along with it and shrinks a little
     viewer.addEventListener('touchmove', event => {
@@ -5547,6 +5703,12 @@
         }
         swipeBack.following = true;
       }
+      // how fast the finger is going (smoothed a little), so a quick flick closes it too
+      const timePassed = Math.max(1, event.timeStamp - swipeBack.lastTime);
+      const speedNow = (touch.clientX - swipeBack.lastX) / timePassed;
+      swipeBack.speed = swipeBack.speed * 0.4 + speedNow * 0.6;
+      swipeBack.lastX = touch.clientX;
+      swipeBack.lastTime = event.timeStamp;
       const slide = Math.max(0, movedRight);
       const followY = touch.clientY - swipeBack.y;
       dragViewerAway(slide, followY * 0.6);
@@ -5559,9 +5721,10 @@
       const movedRight = touch.clientX - swipeBack.x;
       const movedUpOrDown = Math.abs(touch.clientY - swipeBack.y);
       const wasFollowing = swipeBack.following;
+      const flicked = wasFollowing && swipeBack.speed > 0.45 && movedRight > 24;
       swipeBack = null;
-      // far enough to the right, and mostly sideways (not a scroll up or down)
-      const isSwipeRight = movedRight > SWIPE_BACK_DISTANCE && movedRight > movedUpOrDown * 1.5;
+      // far enough to the right (or a quick flick), and mostly sideways (not a scroll up or down)
+      const isSwipeRight = (movedRight > SWIPE_BACK_DISTANCE || flicked) && movedRight > movedUpOrDown * 1.5;
       if (isSwipeRight) {
         closeViewer(true);
       } else if (wasFollowing) {
@@ -5662,7 +5825,17 @@
        and the post's photo shrinks and follows your finger. Let go and the photo lands back in its
        tile on the profile; don't swipe far enough and everything comes back. */
     const AWAY_SHRINKS_TO = 0.55;  // how small the photo gets at the end of a long swipe
+    let awayFrame = null;          // the next screen frame's drawing, so it's drawn once per frame
     function dragViewerAway(movedX, movedY) {
+      if (awayFrame) {
+        cancelAnimationFrame(awayFrame);
+      }
+      awayFrame = requestAnimationFrame(() => {
+        awayFrame = null;
+        drawViewerAway(movedX, movedY);
+      });
+    }
+    function drawViewerAway(movedX, movedY) {
       const viewerWindow = viewer.querySelector('.vw-win');
       if (!viewer.classList.contains('dragging-away')) {
         startDraggingAway(viewerWindow);
@@ -5672,7 +5845,8 @@
       const scale = 1 - howFar * (1 - AWAY_SHRINKS_TO);
       viewer.style.setProperty('--away', howFar.toFixed(3));
       viewerWindow.style.transition = 'none';
-      viewerWindow.style.transform = `translate(${movedX}px, ${movedY}px) scale(${scale.toFixed(3)})`;
+      viewerWindow.style.willChange = 'transform';
+      viewerWindow.style.transform = `translate3d(${movedX}px, ${movedY}px, 0) scale(${scale.toFixed(4)})`;
     }
 
     // the post being held is the one that stays; the window shrinks around the middle of its photo
@@ -5696,7 +5870,12 @@
 
     // not swiped far enough: the photo slides back into place and the window fades back in around it
     function springViewerBack() {
+      if (awayFrame) {
+        cancelAnimationFrame(awayFrame);
+        awayFrame = null;
+      }
       const viewerWindow = viewer.querySelector('.vw-win');
+      viewerWindow.style.willChange = '';
       viewerWindow.style.transition = 'transform .32s cubic-bezier(.2, .8, .2, 1)';
       viewerWindow.style.transform = '';
       viewer.classList.remove('dragging-away');
@@ -6133,6 +6312,10 @@
     function renderPop() {
       if (!pop) return;
       if (!U(pop.id)) return closePop();
+      // editing in place: a redraw would wipe out what you've typed, so the form stays as it is
+      const editingNow = Boolean(pop.editing && pop.big);
+      popEl.classList.toggle('editing', editingNow);
+      if (editingNow && popBody.querySelector('#profileForm')) return;
       popBody.innerHTML = pop.big ? profileFull(pop.id) : profileCard(pop.id);
       popEl.classList.toggle('big', pop.big);
       profileLook(pop.big);
@@ -11702,10 +11885,66 @@
         break;
       }
       case 'edit': {
-        // opened from your profile: closing Edit profile goes back to it, not out to the map
-        const fromMyProfile = Boolean(pop && pop.id === 'me');
-        openSheet('edit');
-        view.backToMyProfile = fromMyProfile;
+        // your profile turns into Edit profile right where it is (see "Edit profile, right on your profile")
+        if (!pop || pop.id !== 'me' || !pop.big) {
+          openPop('me', true);
+        }
+        startEditingInPlace();
+        break;
+      }
+      case 'editcancel':
+        cancelEditingInPlace();
+        break;
+      case 'editlinkadd': {
+        // a new link chip appears with its box ready to type in; its + button hides
+        const key = b.dataset.k;
+        const chips = popBody.querySelector('.edit-plinks');
+        if (!chips || chips.querySelector(`[data-link="${key}"]`)) break;
+        chips.insertAdjacentHTML('beforeend', editLinkChipHtml(key, b.dataset.label, ''));
+        b.hidden = true;
+        const newChip = chips.lastElementChild;
+        if (!calm()) {
+          newChip.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }],
+            { duration: 220, easing: 'cubic-bezier(.2, .9, .3, 1.2)' });
+        }
+        newChip.querySelector('input').focus();
+        break;
+      }
+      case 'editlinkremove': {
+        // the chip shrinks away and its + button comes back
+        const key = b.dataset.k;
+        const chip = b.closest('.edit-plink');
+        const addButton = popBody.querySelector(`.edit-add-link[data-k="${key}"]`);
+        const removeChip = () => {
+          chip.remove();
+          if (addButton) addButton.hidden = false;
+        };
+        if (calm()) {
+          removeChip();
+          break;
+        }
+        chip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }],
+          { duration: 180, easing: 'ease-in' }).onfinish = removeChip;
+        break;
+      }
+      case 'editdelpin': {
+        // crossed out: it dims with an Undo, and is deleted when you tap Done
+        const tile = b.closest('.edit-tile');
+        if (!tile || tile.classList.contains('will-delete')) break;
+        tile.classList.add('will-delete');
+        const marker = document.createElement('input');
+        marker.type = 'hidden';
+        marker.name = 'delete_pin';
+        marker.value = b.dataset.pid;
+        tile.appendChild(marker);
+        break;
+      }
+      case 'editundelpin': {
+        const tile = b.closest('.edit-tile');
+        if (!tile) break;
+        tile.classList.remove('will-delete');
+        const marker = tile.querySelector('input[name="delete_pin"]');
+        if (marker) marker.remove();
         break;
       }
       case 'friends':
@@ -11946,6 +12185,8 @@
         openLiveMenu();
         break;
       case 'photomenu':
+        // a new profile photo is in the circle: taps and drags move it instead
+        if (b.id === 'avCrop' && av.img) break;
         openPhotoMenu(b.dataset.kind);
         break;
       case 'avremove':
@@ -12375,6 +12616,7 @@
   const AVATAR_BIGGEST_ZOOM = 4;
   const fingersOnPhoto = new Map(); // finger id → where that finger is now
   let pinchStart = null;            // how far apart the two fingers were, and the zoom, when the pinch began
+  let cropCircleScale = 1;          // how big the circle is drawn, compared with the editor's full size
 
   function distanceBetweenFingers() {
     const [first, second] = [...fingersOnPhoto.values()];
@@ -12386,7 +12628,7 @@
     setZoom(keptInRange);
   }
 
-  body.addEventListener('pointerdown', event => {
+  document.addEventListener('pointerdown', event => {
     const cropBox = event.target.closest('#avCrop');
     if (!cropBox || !av.img) {
       return;
@@ -12398,12 +12640,14 @@
       // some browsers refuse for certain pointers; dragging still works without it
     }
     fingersOnPhoto.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // the circle on your profile is drawn smaller than the editor's, so finger moves count for more
+    cropCircleScale = cropBox.getBoundingClientRect().width / CROP || 1;
     if (fingersOnPhoto.size === 2) {
       pinchStart = { distance: distanceBetweenFingers(), zoom: av.zoom };
     }
   });
 
-  body.addEventListener('pointermove', event => {
+  document.addEventListener('pointermove', event => {
     const finger = fingersOnPhoto.get(event.pointerId);
     if (!finger || !av.img) {
       return;
@@ -12417,11 +12661,11 @@
       // and slide the photo along with the fingers (half of each finger's move, since there are two)
       const distanceNow = distanceBetweenFingers();
       zoomAvatarTo(pinchStart.zoom * distanceNow / pinchStart.distance);
-      moveCrop(movedX / 2, movedY / 2);
+      moveCrop(movedX / 2 / cropCircleScale, movedY / 2 / cropCircleScale);
       return;
     }
     // one finger or the mouse: drag the photo
-    moveCrop(movedX, movedY);
+    moveCrop(movedX / cropCircleScale, movedY / cropCircleScale);
   });
 
   function liftFinger(event) {
@@ -12430,11 +12674,11 @@
       pinchStart = null;
     }
   }
-  body.addEventListener('pointerup', liftFinger);
-  body.addEventListener('pointercancel', liftFinger);
+  document.addEventListener('pointerup', liftFinger);
+  document.addEventListener('pointercancel', liftFinger);
 
   // the mouse wheel, or pinching on a trackpad, zooms the photo
-  body.addEventListener('wheel', event => {
+  document.addEventListener('wheel', event => {
     if (!event.target.closest('#avCrop') || !av.img) {
       return;
     }
@@ -12443,7 +12687,7 @@
     zoomAvatarTo(av.zoom * (1 - event.deltaY * zoomSpeed));
   }, { passive: false });
 
-  body.addEventListener('keydown', e => {
+  document.addEventListener('keydown', e => {
     if (e.target.id !== 'avCrop' || !av.img) return;
     const d = {
       ArrowLeft: [8, 0],
@@ -12464,10 +12708,10 @@
       e.preventDefault();
       zoomAvatarTo(av.zoom / 1.1);
     }
-  }); body.addEventListener('submit', e => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    if (e.target.id === 'profileForm') {
+  });
+  // saves Edit profile: from the sign-up sheet, or straight from your profile (editing in place)
+  function saveProfileForm(form) {
+      const f = new FormData(form);
       const name = f.get('name').trim(),
         handle = f.get('handle').trim().replace(/^@/, ''),
         bio = f.get('bio').trim();
@@ -12526,10 +12770,25 @@
       } else if (pendingCover) {
         S.me.cover = pendingCover;
       }
-      if (isNew) return landNewAccount(e.target);
+      if (isNew) return landNewAccount(form);
+      if (form.dataset.inPlace) {
+        finishEditingInPlace(f.getAll('delete_pin'));
+        return;
+      }
       hideSheet();
       refresh();
       openPop('me', true);
+  }
+  popBody.addEventListener('submit', event => {
+    if (event.target.id !== 'profileForm') return;
+    event.preventDefault();
+    saveProfileForm(event.target);
+  });
+  body.addEventListener('submit', e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    if (e.target.id === 'profileForm') {
+      saveProfileForm(e.target);
     }
     if (e.target.id === 'signinForm') {
       const h = (f.get('handle') || '').trim();
@@ -12582,11 +12841,14 @@
       growOutOfButton(popEl, $('#btnMe'));
     }
   }; $('#popClose').onclick =
-() => pop && pop.id === 'me' && pop.big ? tuckProfile() : closePop(true); growBtn.onclick = () => pop && setPopBig(!pop
+() => pop && pop.editing ? cancelEditingInPlace() : pop && pop.id === 'me' && pop.big ? tuckProfile() : closePop(true); growBtn.onclick = () => pop && setPopBig(!pop
     .big); scrim.onclick = () => {
     // your own profile: tapping outside it tucks it back into your profile button.
     // Someone else's: it closes, shrinking back into their pin.
     const myProfileOpen = pop && pop.id === 'me' && pop.big;
+    if (myProfileOpen && pop.editing) {
+      return; // editing: only Cancel or Done leave it
+    }
     // the Live pin drop-down open: this tap only closes it
     if (myProfileOpen && pop.liveDrop) {
       closeLiveDrop();
@@ -12611,7 +12873,7 @@
   // With the Live pin drop-down open, a tap anywhere outside it (that isn't a button or a link)
   // only closes the drop-down.
   popBody.addEventListener('click', event => {
-    if (!pop || !pop.big) {
+    if (!pop || !pop.big || pop.editing) {
       return;
     }
     if (pop.liveDrop) {
@@ -12647,6 +12909,7 @@
     if (!rlEl.hidden) return backToReelWindow();
     if (!rwEl.hidden) return closeReels();
     if (!exEl.hidden) return closeExplore(true);
+    if (pop && pop.editing) return cancelEditingInPlace();
     if (pop) pop.big && markers.has(pop.id) ? setPopBig(false) : closePop(true);
     else if (view && view.v === 'compose') askBeforeLeavingPinIn();
     else closeSheet();

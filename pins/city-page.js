@@ -1439,11 +1439,21 @@
       return page.querySelector('.cp-part[data-part="' + partShowing() + '"]');
     }
 
+    // the page follows the finger, shrinking a touch like a card being picked up
+    // (drawn once per screen frame, so it never stutters)
+    let pageFrame = null;
     function movePage(across) {
-      const share = Math.min(1, Math.abs(across) / innerWidth);
-      page.style.transform = `translateX(${across}px)`;
-      page.style.opacity = String(1 - share * 0.5);
-      backdrop.style.opacity = String(Math.max(0.2, 1 - share));
+      if (pageFrame) {
+        cancelAnimationFrame(pageFrame);
+      }
+      pageFrame = requestAnimationFrame(() => {
+        pageFrame = null;
+        const share = Math.min(1, Math.abs(across) / innerWidth);
+        page.style.willChange = 'transform, opacity';
+        page.style.transform = `translate3d(${across}px, 0, 0) scale(${(1 - share * 0.1).toFixed(4)})`;
+        page.style.opacity = String(1 - share * 0.35);
+        backdrop.style.opacity = String(Math.max(0.2, 1 - share));
+      });
     }
 
     page.addEventListener('touchmove', event => {
@@ -1521,16 +1531,23 @@
         return;
       }
 
+      // a frame still waiting would move the page after you let go: drop it
+      if (pageFrame) {
+        cancelAnimationFrame(pageFrame);
+        pageFrame = null;
+      }
+      page.style.willChange = '';
       const startOpacity = page.style.opacity || '1';
-      page.style.opacity = '';
       if (Math.abs(moved) > SWIPE_EXIT_DISTANCE || speed > SWIPE_EXIT_SPEED) {
-        slideAway(moved);
+        slideAway(moved); // it carries on from the page's place and fade right now
         return;
       }
-      // not hard enough: spring back
+      // not hard enough: it settles back, from exactly where the finger left it
+      const startTransform = page.style.transform || `translate3d(${moved}px, 0, 0) scale(1)`;
+      page.style.opacity = '';
       page.animate(
-        [{ transform: `translateX(${moved}px)`, opacity: startOpacity }, { transform: 'translateX(0)', opacity: 1 }],
-        { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+        [{ transform: startTransform, opacity: startOpacity }, { transform: 'translate3d(0px, 0, 0) scale(1)', opacity: 1 }],
+        { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' }
       );
       page.style.transform = '';
       backdrop.style.opacity = '';
@@ -1556,13 +1573,17 @@
     }
     stopPageTimers();
     closeReelPlayer(true);
+    // it carries on from exactly where the finger left it, and glides off, slowing as it goes
+    const fromTransform = page.style.transform || `translate3d(${fromX}px, 0, 0) scale(1)`;
+    const fromOpacity = Number(page.style.opacity || 1);
     page.style.transform = '';
+    page.style.opacity = '';
     closing = page.animate(
       [
-        { transform: `translateX(${fromX}px)`, opacity: 0.6 },
-        { transform: `translateX(${fromX < 0 ? -innerWidth : innerWidth}px)`, opacity: 0 }
+        { transform: fromTransform, opacity: fromOpacity },
+        { transform: `translate3d(${fromX < 0 ? -innerWidth : innerWidth}px, 0, 0) scale(.9)`, opacity: 0 }
       ],
-      { duration: SWIPE_EXIT_MS, easing: 'cubic-bezier(.3, .6, .3, 1)' }
+      { duration: SWIPE_EXIT_MS, easing: 'cubic-bezier(.25, .8, .25, 1)' }
     );
     const backdropFrom = Number(backdrop.style.opacity || 1);
     backdrop.style.opacity = '';
@@ -1863,17 +1884,20 @@
     }
     stopPageTimers();
     closeReelPlayer(true);
+    const swipedOpacity = Number(page.style.opacity || 1); // how faded the swipe had left it
     page.style.transform = ''; // measured where it sits unswiped
+    page.style.opacity = '';
     const bigBox = page.getBoundingClientRect();
     const buttonBox = boxOnceTheSideBarIsBack(button);
     sideBarAway(false); // the side bar glides back in as the page shrinks into its button
     page.style.transformOrigin = '0 0';
     closing = page.animate(
       [
-        { transform: 'translateX(' + fromX + 'px)', opacity: 1, borderRadius: '26px' },
+        { transform: 'translateX(' + fromX + 'px)', opacity: swipedOpacity, borderRadius: '26px' },
         { transform: shrunkOnto(bigBox, buttonBox), opacity: 0, borderRadius: '50%' }
       ],
-      { duration: SHRINK_MS, easing: SHRINK_EASING }
+      // a swipe glides it home slowing down as it lands; a tap on the button keeps the quick tuck
+      { duration: SHRINK_MS, easing: fromX ? 'cubic-bezier(.25, .8, .25, 1)' : SHRINK_EASING }
     );
     backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHRINK_MS });
     closing.onfinish = () => {
@@ -2793,10 +2817,14 @@
     reelPlayer.className = 'cp-reel-player';
     reelPlayer.hidden = true;
     reelPlayer.setAttribute('aria-label', 'Top pins this week');
-    reelPlayer.innerHTML =
-      '<div class="cp-reel-feed"></div>' +
-      `<button type="button" class="cp-reel-close" aria-label="Close">${CLOSE_ICON}</button>`;
-    reelPlayer.querySelector('.cp-reel-close').addEventListener('click', () => closeReelPlayer());
+    // no X button: a swipe right (or left) closes it, like Instagram. On a computer, Esc does.
+    reelPlayer.tabIndex = -1;
+    reelPlayer.innerHTML = '<div class="cp-reel-feed"></div>';
+    reelPlayer.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        closeReelPlayer(false, true);
+      }
+    });
     document.body.appendChild(reelPlayer);
     followEdgeSwipe();
   }
@@ -2809,14 +2837,44 @@
   let reelTopPinCount = 0;          // how many of the reels are the top pins (the rest are "keep exploring")
   let reelFromTile = null;          // the tile the player was opened from
 
+  /* Swiping a reel away, made to feel like Instagram's:
+       - the reel follows your finger exactly (drawn once per screen frame, on the graphics chip)
+       - as it moves it shrinks a little and its corners round off, so it turns into a card
+       - a quick flick closes it even if it only went a little way
+       - letting go glides it back down into its tile, slowing gently as it lands;
+         not far enough and it settles back into full screen */
+  const FLICK_SPEED = 0.45;          // pixels per millisecond sideways that count as a flick
+  const FLICK_SHORTEST = 24;         // even a flick has to move at least this far
+  const CARD_CORNER = 28;            // how round the corners get while you hold it
   function followEdgeSwipe() {
-    let start = null;     // where the finger went down, while it's an edge swipe
+    let start = null;     // where the finger went down, while it might be a swipe away
     let dragged = 0;      // how far across it has gone
+    let draggedDown = 0;  // and up or down (it follows a little)
+    let lastMove = null;  // the last finger position and time, to tell how fast it's going
+    let speed = 0;        // sideways speed, in pixels per millisecond
+    let frameWaiting = false;
+
+    function drawDrag() {
+      frameWaiting = false;
+      if (!start) {
+        return;
+      }
+      const width = reelPlayer.offsetWidth;
+      const share = Math.min(1, Math.abs(dragged) / width);
+      const scale = 1 - share * 0.22;
+      const corner = Math.min(1, share * 6) * CARD_CORNER;
+      reelPlayer.style.transform = `translate3d(${dragged}px, ${draggedDown * 0.35}px, 0) scale(${scale.toFixed(4)})`;
+      reelPlayer.style.clipPath = `inset(0px 0px 0px 0px round ${corner.toFixed(1)}px)`;
+    }
+
     reelPlayer.addEventListener('touchstart', event => {
       // a sideways swipe from anywhere on the reel (either way) takes you back, like Instagram
       const touch = event.touches[0];
       start = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
       dragged = 0;
+      draggedDown = 0;
+      speed = 0;
+      lastMove = start ? { x: touch.clientX, time: event.timeStamp } : null;
     }, { passive: true });
 
     reelPlayer.addEventListener('touchmove', event => {
@@ -2836,31 +2894,55 @@
         return;
       }
       event.preventDefault(); // the feed doesn't scroll while you swipe back
+      if (dragged === 0) {
+        reelPlayer.style.willChange = 'transform, clip-path';
+        reelPlayer.getAnimations().forEach(running => running.cancel());
+      }
       dragged = across;
-      const width = reelPlayer.offsetWidth;
-      const shrink = 1 - (Math.abs(dragged) / width) * 0.2;
-      reelPlayer.style.transformOrigin = 'center center';
-      reelPlayer.style.transform = `translateX(${dragged}px) scale(${shrink})`;
-      reelPlayer.style.borderRadius = '26px';
+      draggedDown = down;
+      // how fast the finger is going right now (smoothed a little, so one jumpy reading doesn't count)
+      const timePassed = Math.max(1, event.timeStamp - lastMove.time);
+      const speedNow = (touch.clientX - lastMove.x) / timePassed;
+      speed = speed * 0.4 + speedNow * 0.6;
+      lastMove = { x: touch.clientX, time: event.timeStamp };
+      if (!frameWaiting) {
+        frameWaiting = true;
+        requestAnimationFrame(drawDrag);
+      }
     }, { passive: false });
 
     const letGo = () => {
       if (!start) {
         return;
       }
+      if (dragged !== 0) {
+        drawDrag(); // the last finger position, drawn now so the reel leaves from exactly there
+      }
       start = null;
       if (dragged === 0) {
         return;
       }
       const farEnough = Math.abs(dragged) > reelPlayer.offsetWidth * SWIPE_FAR_ENOUGH;
-      if (farEnough) {
+      const flickedTheSameWay = Math.sign(speed) === Math.sign(dragged);
+      const flicked = flickedTheSameWay && Math.abs(speed) > FLICK_SPEED && Math.abs(dragged) > FLICK_SHORTEST;
+      if (farEnough || flicked) {
         closeReelPlayer(false, true);
         return;
       }
-      // not far enough: spring back
-      const from = reelPlayer.style.transform;
+      // not far enough: it settles back into full screen
+      const fromTransform = reelPlayer.style.transform;
+      const fromClip = reelPlayer.style.clipPath || 'inset(0px 0px 0px 0px round 0px)';
       reelPlayer.style.transform = '';
-      reelPlayer.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: GROW_EASING });
+      reelPlayer.style.clipPath = '';
+      reelPlayer.animate(
+        [
+          { transform: fromTransform, clipPath: fromClip },
+          { transform: 'translate3d(0px, 0px, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 0px)' }
+        ],
+        { duration: 340, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+      ).onfinish = () => {
+        reelPlayer.style.willChange = '';
+      };
     };
     reelPlayer.addEventListener('touchend', letGo);
     reelPlayer.addEventListener('touchcancel', letGo);
@@ -2886,8 +2968,8 @@
   const REEL_GROW_MS = 400;
   const TILE_CORNER = 16;
   function reelSittingOnTile(tileBox) {
-    const screenWidth = innerWidth;
-    const screenHeight = innerHeight;
+    const screenWidth = (reelPlayer && reelPlayer.offsetWidth) || innerWidth;
+    const screenHeight = (reelPlayer && reelPlayer.offsetHeight) || innerHeight;
     const scale = tileBox.width / screenWidth;
     const moveX = (tileBox.left + tileBox.width / 2) - screenWidth / 2;
     const moveY = (tileBox.top + tileBox.height / 2) - screenHeight / 2;
@@ -2914,7 +2996,8 @@
     reelTopPinCount = pins.length;
     reelFromTile = fromTile;
     reelPlayer.style.transform = '';
-    reelPlayer.style.borderRadius = '';
+    reelPlayer.style.borderRadius = '0px';
+    reelPlayer.style.clipPath = '';
     const feed = reelPlayer.querySelector('.cp-reel-feed');
     feed.innerHTML = '';
     for (const pin of pins) {
@@ -2923,8 +3006,8 @@
     // it fills the whole screen
     reelPlayer.style.left = '0px';
     reelPlayer.style.top = '0px';
-    reelPlayer.style.width = innerWidth + 'px';
-    reelPlayer.style.height = innerHeight + 'px';
+    reelPlayer.style.width = '100vw';
+    reelPlayer.style.height = '100lvh';  // the tallest the screen gets, so nothing shows above or below
     reelPlayer.hidden = false;
     feed.scrollTop = startIndex * feed.clientHeight;
 
@@ -2966,7 +3049,7 @@
       [onTile, { transform: 'none', clipPath: 'inset(0px 0px 0px 0px round 0px)' }],
       { duration: REEL_GROW_MS, easing: 'cubic-bezier(.2, .9, .25, 1)' }
     );
-    reelPlayer.querySelector('.cp-reel-close').focus({ preventScroll: true });
+    reelPlayer.focus({ preventScroll: true });
   }
 
   /* ---------- keep exploring ----------
@@ -3079,23 +3162,28 @@
       // from where your finger left it, back down into the tile, keeping its shape
       const onTile = reelSittingOnTile(tile.getBoundingClientRect());
       const fromNow = reelPlayer.style.transform || 'translate(0px, 0px) scale(1)';
+      const clipNow = reelPlayer.style.clipPath || 'inset(0px 0px 0px 0px round 0px)';
       reelPlayer.style.transformOrigin = 'center center';
-      reelPlayer.style.borderRadius = '';
+      reelPlayer.style.willChange = 'transform, clip-path';
       const shrinking = reelPlayer.animate(
         [
-          { transform: fromNow, clipPath: 'inset(0px 0px 0px 0px round 26px)', opacity: 1 },
-          { transform: onTile.transform, clipPath: onTile.clipPath, opacity: 1, offset: 0.9 },
+          { transform: fromNow, clipPath: clipNow, opacity: 1 },
+          { transform: onTile.transform, clipPath: onTile.clipPath, opacity: 1, offset: 0.92 },
           { transform: onTile.transform, clipPath: onTile.clipPath, opacity: 0 }
         ],
-        { duration: 360, easing: SHRINK_EASING }
+        { duration: 380, easing: 'cubic-bezier(.25, .8, .25, 1)', fill: 'forwards' }
       );
       shrinking.onfinish = () => {
         reelPlayer.style.transform = '';
+        reelPlayer.style.clipPath = '';
+        reelPlayer.style.willChange = '';
         finish();
+        shrinking.cancel();
       };
       return;
     }
     reelPlayer.style.transform = '';
+    reelPlayer.style.clipPath = '';
     const fading = reelPlayer.animate(
       [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.96)' }],
       { duration: 220, easing: SHRINK_EASING }
