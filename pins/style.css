@@ -13966,3 +13966,34 @@ html.focus-city .region-switcher {
 .cp-top-strip {
   touch-action: pan-x pan-y
 }
+
+/* ---------- the city page lined up down the middle ----------
+   The three pills are the same width, so the middle one (Top Restaurants) sits exactly under the
+   city's name (with different widths the shorter "News" pulled it off to the left). */
+.cp-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
+  margin: 0 auto 12px;
+  padding: 8px 0
+}
+
+.cp-tabs button {
+  min-width: 0;
+  padding: 8px 6px;
+  text-align: center;
+  white-space: nowrap
+}
+
+.cp-cover,
+.cp-cover-words {
+  text-align: center
+}
+
+.cp-membership {
+  display: flex;
+  justify-content: center
+}
