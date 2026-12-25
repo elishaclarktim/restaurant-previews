@@ -574,6 +574,7 @@
     }
 
     removeRegionLimits() {
+      this.edgesWaitForScreen = false;
       this.gl.setMaxBounds(null);
       this.gl.setMinZoom(LOWEST_ZOOM);
     }
@@ -594,13 +595,33 @@
       // if the camera is already farther out than that, the limit starts where it is (so it doesn't jump)
       farthestOut = Math.min(farthestOut, this.gl.getZoom());
       this.gl.setMinZoom(Math.max(LOWEST_ZOOM, farthestOut));
+      // The edges only go on once everything on screen is inside the region. Putting them on while
+      // the screen still shows land past them made the map jump to fit (zooming in from the world
+      // to a state). Until then, they wait: each time the map stops, this checks again.
+      if (!this.screenIsInside(region.edges)) {
+        this.edgesWaitForScreen = true;
+        return;
+      }
+      this.edgesWaitForScreen = false;
       this.gl.setMaxBounds(corners);
+    }
+
+    // true when everything on screen is inside these edges ([west, south, east, north])
+    screenIsInside(edges) {
+      const [west, south, east, north] = edges;
+      const onScreen = this.gl.getBounds();
+      if (!onScreen) {
+        return false;
+      }
+      return onScreen.getWest() >= west && onScreen.getEast() <= east &&
+        onScreen.getSouth() >= south && onScreen.getNorth() <= north;
     }
 
     // After a flight to a new region lands, its edges go on. If the flight was cut short somewhere
     // outside that region (a touch stops it), the map keeps to the region it stopped in instead.
     finishRegionSwitch() {
-      if (!this.regionLimitsWaiting || this.gl.isMoving()) {
+      const somethingWaiting = this.regionLimitsWaiting || this.edgesWaitForScreen;
+      if (!somethingWaiting || this.gl.isMoving()) {
         return;
       }
       const center = this.gl.getCenter();
@@ -794,7 +815,8 @@
         return;
       }
       // zoomed in over an open region, then dragged off it: back out to the globe
-      if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01) {
+      // (not while the camera is rising out of a region on its way to the globe)
+      if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01 && !this.leavingRegion) {
         this.showNoAccess();
         this.gl.easeTo({ zoom: WORLD_LOCK_ZOOM, duration: 600 });
         return;
@@ -812,20 +834,83 @@
       }
     }
 
-    // Someone tried to zoom out. Inside a region (Virginia, Florida), the map stops a little past
-    // where the whole region fits. Trying to go farther out than that takes you out to the whole
-    // world: the camera rises up to the globe, and the location switcher says "World".
+    // Someone tried to zoom out. Inside a region (Virginia, Florida), the map stops about where the
+    // whole region fits. Trying to go farther out than that takes you out to the whole world: the
+    // limits come off right away, so the same pinch or scroll just keeps going, and when you let go
+    // the camera keeps rising smoothly until the whole planet shows.
     noticeZoomingOut() {
       const inARegion = !this.inWholeWorld();
       const busy = this.regionLimitsWaiting || this.flyingDown;
       if (!inARegion || busy) {
         return;
       }
-      const ROOM = 0.05; // map-engine zoom: this close to the farthest out counts as there
-      const atTheFarthestOut = this.gl.getZoom() <= this.gl.getMinZoom() + ROOM;
-      if (atTheFarthestOut) {
-        this.goToRegion(WHOLE_WORLD.id);
+      if (this.atRegionsFarthestOut()) {
+        this.leaveRegionForTheWorld();
       }
+    }
+
+    // true when the camera can't zoom out any more inside the region: at the lowest zoom allowed,
+    // or with the screen already stretching from one edge of the region to the other
+    // (the region's edges stop zooming out there, before the lowest zoom is reached)
+    atRegionsFarthestOut() {
+      const ROOM = 0.05; // map-engine zoom: this close to the farthest out counts as there
+      const atLowestZoom = this.gl.getZoom() <= this.gl.getMinZoom() + ROOM;
+      if (atLowestZoom) {
+        return true;
+      }
+      const [west, south, east, north] = this.region.edges;
+      const onScreen = this.gl.getBounds();
+      if (!onScreen) {
+        return false;
+      }
+      const ALMOST_ALL = 0.95; // the screen shows this much of the region's width or height
+      const regionWidth = east - west;
+      const regionHeight = north - south;
+      const screenWidth = onScreen.getEast() - onScreen.getWest();
+      const screenHeight = onScreen.getNorth() - onScreen.getSouth();
+      const fillsTheWidth = screenWidth >= regionWidth * ALMOST_ALL;
+      const fillsTheHeight = screenHeight >= regionHeight * ALMOST_ALL;
+      return fillsTheWidth || fillsTheHeight;
+    }
+
+    // out of the region and into the whole world, without stopping the zoom you're doing
+    leaveRegionForTheWorld() {
+      this.stopSpin();
+      this.leavingRegion = true;     // no "no access" message while the camera rises (see finishWorldMove)
+      this.enterRegion(WHOLE_WORLD, false); // the edges and the lowest zoom come off right now
+      clearTimeout(this.riseTimer);
+      const RISE_AFTER_MS = 200;     // a moment for your scroll or pinch to keep going first
+      this.riseTimer = setTimeout(() => this.riseToTheWholeWorld(), RISE_AFTER_MS);
+    }
+
+    // once your hands are off the map, the camera glides up until the whole planet shows
+    riseToTheWholeWorld() {
+      if (!this.inWholeWorld()) {
+        this.leavingRegion = false;
+        return;
+      }
+      if (this.gl.isMoving()) {
+        this.gl.once('moveend', () => this.riseToTheWholeWorld());
+        return;
+      }
+      const alreadyOutThere = this.gl.getZoom() <= WORLD_VIEW_ZOOM + 0.3;
+      if (alreadyOutThere) {
+        this.leavingRegion = false;
+        return;
+      }
+      const RISE_MS = 1800;
+      const slowDownAtTheEnd = t => 1 - Math.pow(1 - t, 3);
+      this.gl.easeTo({
+        zoom: WORLD_VIEW_ZOOM,
+        pitch: 0,
+        bearing: 0,
+        duration: RISE_MS,
+        easing: slowDownAtTheEnd,
+        essential: true
+      });
+      this.gl.once('moveend', () => {
+        this.leavingRegion = false;
+      });
     }
 
     // someone tried to zoom in: if they're at the locked limit, tell them why it stops
@@ -845,7 +930,7 @@
         return;
       }
       this.lastNoAccessMessage = now;
-      const message = "You don't have access here yet.";
+      const message = 'You do not have access to Pins in this region.';
       this.fire('noaccess', { message });
     }
 

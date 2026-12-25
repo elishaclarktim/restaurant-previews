@@ -7,9 +7,9 @@
    style.css). It fades back in as soon as there's room again.
 
    Who wins, most important first:
-     1. a city pin (Norfolk News...): always shows, never fades
-     2. an event marker (or the event you tapped open)
-     3. a friend bubble ("5 friends here") or a friend's pin
+     1. a city pin (Norfolk, Miami...): always shows, never fades
+     2. a friend bubble ("5 friends here") or a friend's pin: always shows, never fades
+     3. an event marker (or the event you tapped open)
      4. a landmark pin
    Your own pin, and the pin whose profile is open, are never faded. */
 (() => {
@@ -36,14 +36,14 @@
       canFade: false
     },
     {
-      // event markers and previews that are on the map right now
-      find: () => document.querySelectorAll('.explore-window.on'),
+      // friend bubbles and people's pins: always showing too (fading them in and out made them flash)
+      find: () => document.querySelectorAll('.friend-stack, .cpin:not(.me):not(.sel):not(.dot)'),
       measure: element => [element.getBoundingClientRect()],
-      canFade: true
+      canFade: false
     },
     {
-      // friend bubbles, and other people's pins (not yours, and not the one whose profile is open)
-      find: () => document.querySelectorAll('.friend-stack, .cpin:not(.me):not(.sel):not(.dot)'),
+      // event markers and previews that are on the map right now: they step aside for the above
+      find: () => document.querySelectorAll('.explore-window.on'),
       measure: element => [element.getBoundingClientRect()],
       canFade: true
     },

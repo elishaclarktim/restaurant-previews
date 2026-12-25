@@ -2256,7 +2256,8 @@
       map.setBusinessesVisible(!turnOn);
     }
 
-    function showPlaces(id) {
+    // stayPut: drop the pins without gliding the map (used when you zoom in yourself, see placesWaitForZoom)
+    function showPlaces(id, stayPut = false) {
       if (placeMode === id) return;
       if (placeMode) hidePlaces(false);
       const rows = placeRows(postsOf(id).filter(shown));
@@ -2314,7 +2315,7 @@
         .map(c => [c.lat, c.lng])
         .filter(spot => map.distance(middle, spot) <= NEARBY_PLACES_METERS);
       if (own) pts.push(own.getLatLng());
-      if (pts.length > 1) {
+      if (pts.length > 1 && !stayPut) {
         // the map glides while everyone else floats away, and their places fall in as it arrives
         requestAnimationFrame(() => {
           if (placeMode !== id || tok !== placeTok) return;
@@ -5280,52 +5281,83 @@
       map.panBy([slideX, slideY], { duration: 0.55, easeLinearity: 0.2 });
     }
 
-    /* Once the map has finished gliding over and their pins have dropped, the card is stuck
-       right above the pin, and the map slides one last time so the card is at the top middle of the screen. */
+    /* The card opens at the top middle of the screen and never moves from there while the map
+       slides the person's pin under it. Once the map has stopped, the card sticks to the pin
+       (from then on it moves with the map). Nothing jumps: the card is already where it ends up. */
     const LINE_UP_CARD_AFTER_MS = 1150;  // about when the map has glided over and their pins have dropped
     function centerPinAndCardLater(id) {
       let triesLeft = 8; // the map may still be gliding over to show their pins: wait for it to stop
+      const stillThisCard = () => pop && pop.id === id && !pop.big && !popEl.hidden && !closing;
+
+      // the card stops waiting at the top and sticks to the pin right where it is now
+      const stickToPinNow = () => {
+        if (!stillThisCard()) return;
+        placePop();             // one last spot measured while settling, so the offset is up to date
+        pop.settleUntil = 0;    // from now on popBox keeps that same offset from the pin
+      };
+
       const lineThemUp = () => {
-        const stillOpen = pop && pop.id === id && !pop.big && !popEl.hidden && !closing;
-        if (!stillOpen) return;
+        if (!stillThisCard()) return;
         const movedByHand = pop.stuckSpot && pop.stuckSpot.movedByHand;
         if (movedByHand) return; // you dragged the card somewhere yourself: leave it there
+        const notSettlingAnymore = pop.settleUntil === 0;
+        if (notSettlingAnymore) return; // you moved the map yourself: the card already stuck to the pin
         const mapStillMoving = map.gl && map.gl.isMoving();
         if (mapStillMoving) {
           triesLeft -= 1;
           if (triesLeft > 0) {
             map.once('moveend', () => setTimeout(lineThemUp, 150));
+          } else {
+            stickToPinNow();
           }
           return;
         }
-        const card = popBox();
-        if (!card) return;
 
-        // from now on the card stays in the same spot above the pin: centered over it, with room for the pointer
-        const head = pinHead(id);
-        const cardSpot = topCardSpot(card.w);
-        const pinTarget = pinSpotUnderTopCard(id, card);
-        const headTargetX = pinTarget.x;
-        const headTargetY = pinTarget.y - head.y;
-        pop.stuckSpot = {
-          side: 'above',
-          fromPinX: cardSpot.x - headTargetX,
-          fromPinY: cardSpot.y - headTargetY
-        };
-        pop.settleUntil = 0;
-        placePop(true);
-
-        // slide the pin (and the card stuck to it) into place
+        // slide the pin under the card (the card itself stays still), then stick the card to it
         slidePinUnderCard(id);
+        const mapIsSliding = map.gl && map.gl.isMoving();
+        if (mapIsSliding) {
+          map.once('moveend', stickToPinNow);
+        } else {
+          stickToPinNow();
+        }
       };
       setTimeout(lineThemUp, LINE_UP_CARD_AFTER_MS);
     }
+
+    // moving the map yourself while a card is still settling: the card sticks to the pin right away,
+    // so it travels with the pin instead of staying pinned to the top of the screen
+    map.on('movestart', event => {
+      const movedByYou = event && event.originalEvent;
+      const cardStillSettling = pop && !pop.big && pop.settleUntil !== 0;
+      if (movedByYou && cardStillSettling) {
+        placePop();
+        pop.settleUntil = 0;
+      }
+    });
 
     // remembers the last thing you tapped, so a profile can shrink back into it when it closes
     let lastTapped = null;
     document.addEventListener('pointerdown', event => {
       lastTapped = event.target;
     }, true);
+
+    /* A profile's pins only drop when you're zoomed in close enough to watch them land.
+       Zoomed far out (the whole world, a whole state), they'd fall somewhere you can't see,
+       or under something else, so they wait: once you zoom in with the card still open, they drop. */
+    const ZOOM_FOR_PLACES = 10; // app zoom: about a city on screen
+    function zoomedInEnoughForPlaces() {
+      return map.getZoom() >= ZOOM_FOR_PLACES;
+    }
+    function placesWaitForZoom() {
+      const cardOpen = pop && !pop.big && !popEl.hidden && !closing;
+      if (!cardOpen) return;
+      const alreadyShowing = placeMode === pop.id;
+      if (alreadyShowing) return;
+      const canDropPins = S.me && canSee(pop.id);
+      if (canDropPins && zoomedInEnoughForPlaces()) showPlaces(pop.id, true);
+    }
+    map.on('zoomend', placesWaitForZoom);
 
     function openPop(id, big = false) {
       if (!U(id)) return;
@@ -5347,7 +5379,8 @@
         big: big || !markers.has(id),
         dirty: true,
         // while the map glides over to the pin, the card keeps finding its best spot; after that it stays put
-        settleUntil: performance.now() + POP_SETTLE_MS,
+        // the card waits at the top middle until the map has slid the pin under it (see centerPinAndCardLater)
+        settleUntil: same ? performance.now() + POP_SETTLE_MS : Infinity,
         handSize: 1,  // pinching the card makes it bigger or smaller
         // where it came from, for shrinking back into when it closes
         openedFromBox: openerBox && openerBox.width > 0 ? openerBox : null
@@ -5355,7 +5388,8 @@
       popEl.style.setProperty('--hand-scale', '1');
       drawPins();
       renderPop();
-      if (!pop.big && S.me && canSee(id)) showPlaces(id);
+      const canDropPins = !pop.big && S.me && canSee(id);
+      if (canDropPins && zoomedInEnoughForPlaces()) showPlaces(id);
       else if (placeMode !== id) hidePlaces();
       popEl.hidden = false;
       if (!same) {

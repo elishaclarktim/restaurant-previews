@@ -11989,3 +11989,11 @@ body.map-moving .region-switcher {
   content-visibility: auto;
   contain-intrinsic-size: auto 640px
 }
+
+/* ---------- friends sharing their live location: a steady ring around them, not a flashing one ---------- */
+.tpin.live::before,
+.cpin.live::before,
+.fw-friend.live::before {
+  animation: none;
+  opacity: .45
+}

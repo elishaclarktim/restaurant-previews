@@ -161,7 +161,7 @@
     { name: 'Sydney Opera House', where: 'Sydney, Australia', lat: -33.8568, lng: 151.2153 },
     { name: 'Table Mountain', where: 'Cape Town, South Africa', lat: -33.9628, lng: 18.4098 }
   ];
-  const NO_ACCESS_TITLE = "You don't have access here yet";
+  const NO_ACCESS_TITLE = 'You do not have access to Pins in this region';
   const EARLY_ACCESS_NOTE = 'Access is rolling out one region at a time. Early access members will be the ' +
     'first to get access to the whole world, starting in early 2027.';
 
@@ -865,6 +865,7 @@
       shrinking = null;
     }
     stuckToPin = null; // a new window fits itself to the screen (see "moving the map with the window open")
+    windowWaitsForPin = false;
     openCityName = city.name;
     openCity = city;
     openPinHead = pinHead;
@@ -1179,9 +1180,26 @@
     if (Math.hypot(slideX, slideY) < TOO_SMALL_TO_BOTHER) {
       return;
     }
-    // the window rides along on its pin (see keepWindowOnPin)
+    // The window opens right where it ends up (the top middle of the clear part of the screen),
+    // and holds still there while the map slides its pin up under it. (Following the pin during
+    // the slide made it open in one place and then jump to another.)
+    const windowWidth = newsWindow.offsetWidth;
+    const left = keepBetween(targetX - windowWidth / 2, area.left, area.right - windowWidth);
+    newsWindow.dataset.side = 'above';
+    newsWindow.style.left = left + 'px';
+    newsWindow.style.top = area.top + 'px';
+    newsWindow.style.setProperty('--pointer-x', (targetX - left) + 'px');
+    if (showsTheNewsNow()) {
+      newsWindow.style.maxHeight = windowHeight + 'px';
+    }
+    windowWaitsForPin = true;
+    pinsMap.gl.once('moveend', () => {
+      windowWaitsForPin = false;
+      keepWindowOnPin(); // the pin is under it now: a last tiny fit, if any
+    });
     pinsMap.gl.panBy([slideX, slideY], { duration: SLIDE_SECONDS * 1000 });
   }
+  let windowWaitsForPin = false; // true while the map slides the pin up under the window
 
   // keep the window on its pin while the map moves
   /* ---------- moving the map with the window open ----------
@@ -1232,7 +1250,7 @@
   }
 
   function keepWindowOnPin() {
-    if (!newsWindow || newsWindow.hidden) {
+    if (!newsWindow || newsWindow.hidden || windowWaitsForPin) {
       return;
     }
     if (stuckToPin) {
