@@ -10990,8 +10990,11 @@
   // when the map was just turning or moving, the "click" at the end of it isn't a real tap
   const JUST_MOVED_MS = 250;
   let lastMapMoveTime = 0;
-  map.on('move', () => {
-    lastMapMoveTime = performance.now();
+  // (only moves you made yourself count: the globe turning on its own or the map sliding a pin
+  //  into place shouldn't stop a tap on the map from closing a profile card)
+  map.on('move', event => {
+    const movedByYou = event && event.originalEvent;
+    if (movedByYou) lastMapMoveTime = performance.now();
   });
   map.on('click', () => {
     if (draft) {
