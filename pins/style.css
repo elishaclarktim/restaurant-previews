@@ -15240,3 +15240,47 @@ button.st-add {
 .vp-media:has(.vp-dots) .media-mute {
   bottom: 12px
 }
+
+/* the speaker that pops up in the middle of a photo when one tap turns its song off or on */
+.sound-flash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(10, 12, 16, .6);
+  color: #fff;
+  pointer-events: none;
+  animation: sound-flash .8s cubic-bezier(.2, .9, .3, 1) forwards
+}
+
+.sound-flash svg {
+  width: 30px;
+  height: 30px
+}
+
+@keyframes sound-flash {
+  0% { opacity: 0; transform: scale(.6) }
+  18% { opacity: 1; transform: scale(1.05) }
+  30% { transform: scale(1) }
+  70% { opacity: 1 }
+  100% { opacity: 0; transform: scale(.96) }
+}
+
+/* ---------- a post's photos slide with a transform (no lag, full quality) ----------
+   The photo area holds the row of photos still and cuts off the ones beside it; the row itself
+   slides (app.js "Swiping through a post's photos"). */
+.vp-media {
+  overflow: hidden
+}
+
+.vp-photos {
+  overflow: visible;
+  touch-action: pan-y;
+  transform: translate3d(0, 0, 0)
+}

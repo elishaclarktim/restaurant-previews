@@ -5656,6 +5656,9 @@
     function followPost(pid) {
       if (!viewing) return;
       syncPostMusic(pid); // the song of the post on screen plays
+      const shownPost = document.getElementById('vp-' + pid);
+      const shownStrip = shownPost && shownPost.querySelector('.vp-photos');
+      if (shownStrip) getNearbyPhotosReady(shownStrip, photoIndexOf(shownStrip));
       const p = postById(pid);
       if (!p || p.lat == null || viewer.dataset.at === pid) return;
       viewer.dataset.at = pid;
@@ -5719,7 +5722,7 @@
       const top = viewerBody.getBoundingClientRect().top;
       const cur = [...viewerBody.querySelectorAll('.vpost')].find(a => a.getBoundingClientRect().bottom > top + 90);
       const strip = cur && cur.querySelector('.vp-photos');
-      const src = strip ? strip.children[Math.round(strip.scrollLeft / strip.clientWidth)] : cur && cur.querySelector(
+      const src = strip ? strip.children[photoIndexOf(strip)] : cur && cur.querySelector(
         '.vp-media .ph');
       const scope = viewing.mode === 'explore' ? (exEl.hidden ? null : exBody) : (popEl.hidden ? null : popBody);
       const tile = cur && scope && scope.querySelector(`.tile[data-pid="${CSS.escape(cur.id.slice(3))}"]`);
@@ -5761,7 +5764,7 @@
       }
       const touch = event.touches[0];
       const photoStrip = event.target.closest('.vp-photos');
-      const onFirstPhoto = !photoStrip || photoStrip.scrollLeft <= 2;
+      const onFirstPhoto = !photoStrip || photoIndexOf(photoStrip) === 0;
       const fromLeftEdge = touch.clientX <= LEFT_EDGE_WIDTH;
       if (!onFirstPhoto && !fromLeftEdge) {
         swipeBack = null;
@@ -5996,36 +5999,51 @@
 
     /* swiping through a post's photos: the photos follow your finger, and the smallest swipe
        (more than a few pixels) goes to the next or previous photo. No more getting stuck on the same one. */
-    /* Swiping through a post's photos, like Instagram:
-         - the photos follow your finger exactly, and the next one slides in from the side as you drag
+    /* Swiping through a post's photos, like Instagram, with no lag:
+         - the row of photos slides with a transform (the iPhone's graphics chip moves it on its own,
+           without redrawing the photo), set straight from each finger movement, so it stays exactly
+           under your finger at full quality
+         - the next photo slides in from the side as you drag
          - let go past a little way (or flick) and it glides on to that photo; otherwise it settles back
-         - the browser doesn't scroll them by itself any more (that fought the finger and felt slow),
-           so the app moves them, and glides them with its own quick slow-down */
+         - the photos next to the one you're on are unpacked ahead of time (see getNearbyPhotosReady),
+           so the first swipe to a new photo doesn't stall */
     const PHOTO_SWIPE_MIN = 12;      // pixels sideways that count as a swipe to the next photo
     const PHOTO_FLICK_SPEED = 0.3;   // pixels per millisecond: a quick flick goes on even if it's short
     const PHOTO_EDGE_PULL = 0.3;     // past the last photo, it only gives a little (a soft stretch)
+    const PHOTO_GLIDE = 'transform .26s cubic-bezier(.2, .9, .25, 1)';
     let photoSwipe = null;
 
-    // glides the photos to one photo, slowing down as it lands (quicker when it's nearly there)
+    // which photo a post is showing (0 is the first)
+    function photoIndexOf(strip) {
+      return Number(strip.dataset.index || 0);
+    }
+
+    // moves the row of photos: offset is how far the finger has pulled it from its photo
+    function placePhotos(strip, index, offset, glide) {
+      strip.style.transition = glide ? PHOTO_GLIDE : 'none';
+      strip.style.transform = `translate3d(${-index * strip.clientWidth + offset}px, 0, 0)`;
+    }
+
+    // goes to one photo (gliding there), and lights its dot
     function glidePhotosTo(strip, index) {
       const lastIndex = strip.children.length - 1;
       const goTo = Math.max(0, Math.min(lastIndex, index));
-      const from = strip.scrollLeft;
-      const to = goTo * strip.clientWidth;
-      const distance = to - from;
-      const duration = Math.min(320, Math.max(180, Math.abs(distance) * 0.6));
-      const startedAt = performance.now();
-      strip.glideId = (strip.glideId || 0) + 1;
-      const glideId = strip.glideId;
-      strip.style.transform = '';
-      function step(now) {
-        if (strip.glideId !== glideId) return; // a new swipe took over
-        const share = Math.min(1, (now - startedAt) / duration);
-        const eased = 1 - Math.pow(1 - share, 3);
-        strip.scrollLeft = from + distance * eased;
-        if (share < 1) requestAnimationFrame(step);
+      strip.dataset.index = String(goTo);
+      placePhotos(strip, goTo, 0, true);
+      const dots = strip.parentElement.querySelectorAll('.vp-dots button');
+      dots.forEach((dot, dotIndex) => dot.classList.toggle('on', dotIndex === goTo));
+      getNearbyPhotosReady(strip, goTo);
+    }
+
+    // unpacks the photos on either side ahead of time, so swiping to them is instant
+    function getNearbyPhotosReady(strip, index) {
+      for (const nearby of [index - 1, index + 1, index + 2]) {
+        const picture = strip.children[nearby];
+        if (picture && picture.tagName === 'IMG' && picture.decode && !picture.dataset.ready) {
+          picture.dataset.ready = '1';
+          picture.decode().catch(() => {});
+        }
       }
-      requestAnimationFrame(step);
     }
 
     viewerBody.addEventListener('touchstart', event => {
@@ -6034,14 +6052,13 @@
         photoSwipe = null;
         return;
       }
-      strip.glideId = (strip.glideId || 0) + 1; // a glide still going stops right under the finger
       const touch = event.touches[0];
-      const index = Math.round(strip.scrollLeft / strip.clientWidth);
+      const index = photoIndexOf(strip);
+      getNearbyPhotosReady(strip, index);
       photoSwipe = {
         strip,
         startX: touch.clientX,
         startY: touch.clientY,
-        startScroll: strip.scrollLeft,
         index,
         sideways: null,
         movedX: 0,
@@ -6060,26 +6077,20 @@
         photoSwipe.sideways = Math.abs(movedX) > Math.abs(movedY);
       }
       if (!photoSwipe.sideways) return;
-      const { strip, index, startScroll } = photoSwipe;
+      const { strip, index } = photoSwipe;
       const lastIndex = strip.children.length - 1;
       // on the first photo, a swipe right is for closing the posts (see "swipe right to leave")
-      if (index === 0 && movedX > 0 && startScroll <= 2) return;
+      if (index === 0 && movedX > 0) return;
       // how fast the finger is going (smoothed a little), for flicks
       const timePassed = Math.max(1, event.timeStamp - photoSwipe.lastTime);
       photoSwipe.speed = photoSwipe.speed * 0.4 + ((touch.clientX - photoSwipe.lastX) / timePassed) * 0.6;
       photoSwipe.lastX = touch.clientX;
       photoSwipe.lastTime = event.timeStamp;
       photoSwipe.movedX = movedX;
-      const wanted = startScroll - movedX;
-      const furthest = lastIndex * strip.clientWidth;
-      if (wanted > furthest) {
-        // past the last photo: a soft stretch instead of a hard stop
-        strip.scrollLeft = furthest;
-        strip.style.transform = `translate3d(${-(wanted - furthest) * PHOTO_EDGE_PULL}px, 0, 0)`;
-      } else {
-        strip.style.transform = '';
-        strip.scrollLeft = Math.max(0, wanted);  // follow the finger exactly
-      }
+      // past the last photo: a soft stretch instead of a hard stop
+      const pastTheEnd = index === lastIndex && movedX < 0;
+      const offset = pastTheEnd ? movedX * PHOTO_EDGE_PULL : movedX;
+      placePhotos(strip, index, offset, false);
     }, { passive: true });
 
     function letGoOfPhotos() {
@@ -6089,12 +6100,6 @@
       }
       const { strip, index, movedX, speed } = photoSwipe;
       photoSwipe = null;
-      // a soft stretch past the last photo springs back
-      if (strip.style.transform) {
-        strip.animate([{ transform: strip.style.transform }, { transform: 'translate3d(0, 0, 0)' }],
-          { duration: 260, easing: 'cubic-bezier(.2, .9, .25, 1)' });
-        strip.style.transform = '';
-      }
       let goTo = index;
       const flickedLeft = speed < -PHOTO_FLICK_SPEED;
       const flickedRight = speed > PHOTO_FLICK_SPEED;
@@ -6112,8 +6117,7 @@
       const now = performance.now();
       if (now - (strip.lastWheelStep || 0) < 450) return; // one photo per swipe
       strip.lastWheelStep = now;
-      const index = Math.round(strip.scrollLeft / strip.clientWidth);
-      glidePhotosTo(strip, index + (event.deltaX > 0 ? 1 : -1));
+      glidePhotosTo(strip, photoIndexOf(strip) + (event.deltaX > 0 ? 1 : -1));
     }, { passive: true });
 
     // tapping a dot slides to that photo
@@ -6121,23 +6125,13 @@
       const strip = dot.closest('.vp-media').querySelector('.vp-photos');
       glidePhotosTo(strip, Number(dot.dataset.index));
     }
-    // keep the bright dot on the photo you're looking at while you swipe (once per screen frame at most)
-    viewerBody.addEventListener('scroll', event => {
-      const strip = event.target;
-      if (!strip.classList || !strip.classList.contains('vp-photos')) {
-        return;
+
+    // turning the phone or resizing the window: each post stays on its photo
+    addEventListener('resize', () => {
+      for (const strip of viewerBody.querySelectorAll('.vp-photos')) {
+        placePhotos(strip, photoIndexOf(strip), 0, false);
       }
-      if (strip.dotsUpdateWaiting) {
-        return;
-      }
-      strip.dotsUpdateWaiting = true;
-      requestAnimationFrame(() => {
-        strip.dotsUpdateWaiting = false;
-        const photoIndex = Math.round(strip.scrollLeft / strip.clientWidth);
-        const dots = strip.parentElement.querySelectorAll('.vp-dots button');
-        dots.forEach((dot, index) => dot.classList.toggle('on', index === photoIndex));
-      });
-    }, true);
+    });
 
     const popEl = $('#pop'),
       popBody = $('#popBody'),
@@ -7891,15 +7885,63 @@
   // double-tap a reel or a post to like it
   let lastTap = 0;
 
+  // turns post sound off or on (the mute button, the song's name, or a tap on the photo)
+  function togglePostSound(pid) {
+    musicMuted = !musicMuted;
+    if (musicMuted) {
+      fadeSongOut();
+    } else {
+      syncPostMusic(pid);
+    }
+    document.querySelectorAll('.vp-music').forEach(button => {
+      button.classList.toggle('muted', musicMuted);
+      button.querySelector('.vp-sound').innerHTML = musicMuted ? SOUND_OFF_ICON : SOUND_ON_ICON;
+    });
+    // the round buttons on the photos cross-fade to the other icon
+    document.querySelectorAll('.media-mute').forEach(button => {
+      button.classList.toggle('muted', musicMuted);
+      button.setAttribute('aria-label', `Turn the sound ${musicMuted ? 'on' : 'off'}`);
+    });
+  }
+
+  /* One tap on the photo of a post with a song: the sound goes off (or back on), like Instagram,
+     and a speaker pops up in the middle of the photo for a moment to show which.
+     It waits a moment first, because a second tap means "like" instead (see dblLike). */
+  const TAP_OR_DOUBLE_TAP_MS = 320;
+  let tapMuteTimer = null;
+  function muteSoonFromTap(media) {
+    clearTimeout(tapMuteTimer);
+    const post = media.closest('.vpost');
+    const pid = post && post.id.slice(3);
+    const hasASong = pid && postById(pid) && postById(pid).music;
+    if (!hasASong) return;
+    tapMuteTimer = setTimeout(() => {
+      tapMuteTimer = null;
+      togglePostSound(pid);
+      flashSoundIcon(media);
+    }, TAP_OR_DOUBLE_TAP_MS);
+  }
+
+  // the speaker that pops up in the middle of the photo, then fades
+  function flashSoundIcon(media) {
+    const flash = document.createElement('span');
+    flash.className = 'sound-flash';
+    flash.innerHTML = musicMuted ? SOUND_OFF_ICON : SOUND_ON_ICON;
+    media.appendChild(flash);
+    flash.addEventListener('animationend', () => flash.remove());
+  }
+
   function dblLike(e) {
     const m = e.target.closest('.rl-media, .vp-media');
     if (!m || e.target.closest('button')) return;
     const now = Date.now();
-    if (now - lastTap > 320) {
+    if (now - lastTap > TAP_OR_DOUBLE_TAP_MS) {
       lastTap = now;
+      if (m.classList.contains('vp-media')) muteSoonFromTap(m); // one tap: sound off or on
       return;
     }
     lastTap = 0;
+    clearTimeout(tapMuteTimer); // it was a double tap: a like, not a mute
     const pid = m.closest('[data-pid]')?.dataset.pid || m.closest('.vpost')?.id.slice(3);
     if (!pid) return;
     toggleLike(pid, true);
@@ -12422,25 +12464,9 @@
         draftMusic = null;
         drawDraftMusic();
         break;
-      case 'postmusic': {
-        // turn post sound off or on
-        musicMuted = !musicMuted;
-        if (musicMuted) {
-          fadeSongOut();
-        } else {
-          syncPostMusic(b.dataset.pid);
-        }
-        document.querySelectorAll('.vp-music').forEach(button => {
-          button.classList.toggle('muted', musicMuted);
-          button.querySelector('.vp-sound').innerHTML = musicMuted ? SOUND_OFF_ICON : SOUND_ON_ICON;
-        });
-        // the round buttons on the photos cross-fade to the other icon
-        document.querySelectorAll('.media-mute').forEach(button => {
-          button.classList.toggle('muted', musicMuted);
-          button.setAttribute('aria-label', `Turn the sound ${musicMuted ? 'on' : 'off'}`);
-        });
+      case 'postmusic':
+        togglePostSound(b.dataset.pid);
         break;
-      }
       case 'viewdraftphoto':
         viewDraftPhoto(Number(b.dataset.i));
         break;
