@@ -12890,3 +12890,10 @@ body.map-moving .region-switcher {
     0 24px 70px rgba(0, 0, 0, .6),
     inset 0 0 18px color-mix(in srgb, var(--kind, #fff) 12%, transparent)
 }
+
+/* while the event feed covers the map, the map's own windows and pins aren't drawn (nobody can see them) */
+.event-feed-open .explore-windows,
+.event-feed-open .news-pin-layer,
+.event-feed-open .pinwrap {
+  visibility: hidden
+}

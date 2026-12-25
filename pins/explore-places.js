@@ -1291,7 +1291,10 @@
   const NEAR_ME_METERS = 80000;       // you're this close to where you're looking: distances count from you
   const METERS_PER_MILE = 1609.34;
   const FEED_CLOSE_MS = 320;
-  let feed = null;                    // the open feed: { overlay, list, items, drawn, cameraBefore }
+  const MAP_FOLLOWS_AFTER_MS = 180;   // the map behind moves once a swipe has settled, not during it
+  const MAP_GLIDE_MS = 900;
+  const MAP_ZOOM_BEHIND = 13;         // engine zoom the map shows each event at, behind the blur
+  let feed = null;                    // the open feed: { overlay, list, items, drawn, cameraBefore, showing }
   let feedTimer = null;
 
   // every upcoming event around where you're looking, closest first (soonest first at the same place)
@@ -1395,6 +1398,7 @@
     overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap outside to close.');
     overlay.innerHTML = '<div class="ef-list"></div>';
     document.body.appendChild(overlay);
+    document.documentElement.classList.add('event-feed-open');
     feed = {
       overlay,
       list: overlay.querySelector('.ef-list'),
@@ -1418,7 +1422,11 @@
       if (onSlide >= feed.drawn - 4) {
         drawMoreSlides(FEED_MORE_SLIDES);
       }
+      // once the swipe settles, the map behind glides over to that event
+      clearTimeout(feed.mapTimer);
+      feed.mapTimer = setTimeout(() => moveMapBehind(onSlide), MAP_FOLLOWS_AFTER_MS);
     }, { passive: true });
+    moveMapBehind(0);
     // a tap outside the window (anywhere that isn't a card) closes it all
     overlay.addEventListener('click', event => {
       if (!event.target.closest('.ef-card')) {
@@ -1428,6 +1436,24 @@
     requestAnimationFrame(() => overlay.classList.add('open'));
   }
 
+  /* The map behind the blur goes to where the event on screen is. It can hardly be seen, so it's
+     kept cheap: one glide once a swipe has settled (never while swiping), at a zoom the map has
+     drawn plenty of, and while the feed is open the map's own windows and pins are hidden
+     (style.css: .event-feed-open) so the phone isn't drawing things nobody can see. */
+  function moveMapBehind(index) {
+    if (!feed || !feed.items[index] || feed.showing === index) {
+      return;
+    }
+    feed.showing = index;
+    const place = feed.items[index].group.place;
+    pinsMap.gl.easeTo({
+      center: [place.lng, place.lat],
+      zoom: MAP_ZOOM_BEHIND,
+      duration: MAP_GLIDE_MS,
+      essential: true,
+    });
+  }
+
   function closeFeed(goBack) {
     clearTimeout(feedTimer);
     if (!feed) {
@@ -1435,6 +1461,8 @@
     }
     const closing = feed;
     feed = null;
+    clearTimeout(closing.mapTimer);
+    document.documentElement.classList.remove('event-feed-open');
     closing.overlay.classList.remove('open');
     closing.overlay.classList.add('closing');
     setTimeout(() => closing.overlay.remove(), FEED_CLOSE_MS);
