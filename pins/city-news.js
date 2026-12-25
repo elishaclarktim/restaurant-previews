@@ -1020,6 +1020,9 @@
     // (style.css: .city-window-open; the pins themselves stay sharp)
     new MutationObserver(() => {
       document.documentElement.classList.toggle('city-window-open', !newsWindow.hidden);
+      if (window.PinsPick) {
+        window.PinsPick('city', !newsWindow.hidden, document.querySelector('.cn-picked'));
+      }
       if (newsWindow.hidden) {
         for (const pin of document.querySelectorAll('.cn-picked')) {
           pin.classList.remove('cn-picked');
@@ -1096,6 +1099,9 @@
     const pickedPin = pinHead && pinHead.closest ? pinHead.closest('.news-pin') : null;
     if (pickedPin) {
       pickedPin.classList.add('cn-picked');
+    }
+    if (window.PinsPick) {
+      window.PinsPick('city', true, pickedPin); // (going straight from one city to another too)
     }
 
     // a city with its own big page: the widen button, and a row that opens the page

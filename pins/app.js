@@ -1405,6 +1405,31 @@
       toast.t = setTimeout(() => t.classList.remove('show'), 3200);
     }
 
+    /* ---------- one thing on the map in focus ----------
+       Opening anything on the map (a person's card, an event, a business, a city's window) puts it
+       in focus: the map and everything else on it blur and fade back, and only that thing (and its
+       pin) stays sharp (style.css: .something-picked). Closing it brings everything back, with the
+       same smooth fade. Each open thing has its own key, so one closing doesn't end another's focus. */
+    const pickedThings = new Map(); // key -> the element that stays sharp (or null)
+    function setPicked(key, isOpen, element) {
+      if (isOpen) {
+        pickedThings.set(key, element || null);
+      } else {
+        pickedThings.delete(key);
+      }
+      const stillSharp = new Set([...pickedThings.values()].filter(Boolean));
+      for (const old of document.querySelectorAll('.picked')) {
+        if (!stillSharp.has(old)) {
+          old.classList.remove('picked');
+        }
+      }
+      for (const sharp of stillSharp) {
+        sharp.classList.add('picked');
+      }
+      document.documentElement.classList.toggle('something-picked', pickedThings.size > 0);
+    }
+    window.PinsPick = setPicked;
+
     /* ---------- noticing when the app closed by itself ----------
        While the app is on screen it keeps a short trail of the last few things you tapped (and any
        error). Leaving the app normally (switching apps, locking the phone) marks it as closed
@@ -5925,6 +5950,7 @@
       closing = null;
       pop = null;
       profileLook(false);
+      setPicked('person', false);
       popEl.hidden = true;
       scrim.hidden = true;
       scrim.classList.remove('out');
@@ -5945,6 +5971,7 @@
     function closePop(animate) {
       if (!pop) return;
       profileLook(false);
+      setPicked('person', false);
       if (pop.id === 'me') setMapFocus(null); // your profile closing: everything comes back on the map
       hidePlaces(animate !== false);
       closeViewer();
@@ -6014,6 +6041,8 @@
       popBody.innerHTML = pop.big ? profileFull(pop.id) : profileCard(pop.id);
       popEl.classList.toggle('big', pop.big);
       profileLook(pop.big);
+      const personPin = markers.get(pop.id) && markers.get(pop.id).getElement();
+      setPicked('person', !pop.big, personPin);
       // the person's own color tints the glass of the whole profile (it's set on their cover)
       const cover = popBody.querySelector('.cover');
       const personColor = cover ? getComputedStyle(cover).getPropertyValue('--c').trim() : '';
@@ -12940,6 +12969,8 @@
       <div class="pop-tools"><button class="ic biz-card-close" aria-label="Close">${CLOSE_ICON}</button></div>
       <div class="pop-body biz-card-body"></div>`;
     document.body.append(card);
+    // while the business card is open, the rest of the map blurs back
+    new MutationObserver(() => setPicked('business', !card.hidden)).observe(card, { attributes: true, attributeFilter: ['hidden'] });
     const cardBody = card.querySelector('.biz-card-body');
     let cardBusiness = null;   // the business whose card is open
     let showingVoteButtons = false;  // true after you tap your vote to change it

@@ -542,6 +542,10 @@
       return; // already there, or still folding down
     }
     // (skipFoldOnce: this time it goes small at once, without folding; it only counts once)
+    // an event opening into its preview is in focus: everything else on the map blurs back
+    if (window.PinsPick) {
+      window.PinsPick(card, !wantsSmall, card);
+    }
     const skipThisFold = wantsSmall && item.skipFoldOnce;
     item.skipFoldOnce = false;
     const canAnimate = item.showing && card.animate && !motionIsReduced() && !skipThisFold;

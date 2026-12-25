@@ -14459,3 +14459,42 @@ body {
   filter: blur(6px);
   opacity: .35
 }
+
+/* ---------- anything opened on the map is in focus (app.js setPicked) ----------
+   A person's card, an event, a business or a city's window: the map and everything else on it
+   blur and fade back, so you see only that thing (it and its pin have .picked and stay sharp).
+   It fades in and out smoothly. */
+.news-pin > *,
+.pinwrap,
+.heat,
+.hz-bubble {
+  transition: filter .45s ease, opacity .45s ease
+}
+
+/* (an event window keeps its own fade in and out, with the blur added) */
+.explore-window {
+  transition: opacity .3s ease, visibility 0s linear .3s, filter .45s ease
+}
+
+.explore-window.on {
+  transition: opacity .3s ease, visibility 0s, filter .45s ease
+}
+
+.something-picked #map canvas {
+  filter: blur(8px) saturate(120%)
+}
+
+.something-picked .news-pin:not(.picked) > *,
+.something-picked .explore-window:not(.picked),
+.something-picked .pinwrap:not(.picked),
+.something-picked .heat,
+.something-picked .hz-bubble {
+  filter: blur(6px);
+  opacity: .35
+}
+
+/* (the city window used to blur the whole events layer; now each event is handled on its own) */
+.city-window-open .explore-windows {
+  filter: none;
+  opacity: 1
+}
