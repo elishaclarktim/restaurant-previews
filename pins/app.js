@@ -12452,16 +12452,39 @@
     // your own profile: tapping outside it tucks it back into your profile button.
     // Someone else's: it closes, shrinking back into their pin.
     const myProfileOpen = pop && pop.id === 'me' && pop.big;
+    // the Live pin drop-down open: this tap only closes it
+    if (myProfileOpen && pop.liveDrop) {
+      closeLiveDrop();
+      return;
+    }
     if (myProfileOpen) {
       tuckProfile();
       return;
     }
     closePop(true);
   };
+  // the Live pin drop-down closes on its own (the profile stays open)
+  function closeLiveDrop() {
+    const scrolledTo = popBody.scrollTop;
+    pop.liveDrop = false;
+    renderPop();
+    popBody.scrollTop = scrolledTo;
+  }
+
   // a widened profile: a tap on the see-through space between its cards (where you see the map)
-  // shrinks it back, the same as a tap outside it
+  // shrinks it back, the same as a tap outside it.
+  // With the Live pin drop-down open, a tap anywhere outside it (that isn't a button or a link)
+  // only closes the drop-down.
   popBody.addEventListener('click', event => {
     if (!pop || !pop.big) {
+      return;
+    }
+    if (pop.liveDrop) {
+      const insideTheDropDown = event.target.closest('.live-drop-panel, .live-drop');
+      const onAnotherButton = event.target.closest('button, a, input, label, [data-act]');
+      if (!insideTheDropDown && !onAnotherButton) {
+        closeLiveDrop();
+      }
       return;
     }
     const onTheMap = event.target === popBody || event.target.matches('.prof, .grid, .prof-top');
