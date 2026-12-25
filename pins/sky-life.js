@@ -186,8 +186,22 @@
       console.warn('Sky life could not load the 3D library', err);
       return;
     }
-    if (!engine.getLayer(LAYER_ID)) {
-      engine.addLayer(makeSkyLayer(engine, pinsMap));
+    // the map may still be switching its look while the library downloaded:
+    // wait until it's ready, then add the sky (instead of failing and leaving the sky empty)
+    const addTheSky = () => {
+      if (engine.getLayer(LAYER_ID)) {
+        return;
+      }
+      try {
+        engine.addLayer(makeSkyLayer(engine, pinsMap));
+      } catch (err) {
+        layerAdded = false; // the next look change tries again
+      }
+    };
+    if (engine.isStyleLoaded()) {
+      addTheSky();
+    } else {
+      engine.once('idle', addTheSky);
     }
   }
 
