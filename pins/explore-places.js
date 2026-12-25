@@ -1302,7 +1302,7 @@
      event. Swipe up for the next one, each a little farther away than the last. Tap anywhere
      outside the window to close it all: the map comes back into focus, glides back to where it
      was, and the city pins drop back down. */
-  const FEED_SHOWS_AFTER_MS = 1400;   // the map's trip out (showAllEvents) before the window comes up
+  const FEED_SHOWS_AFTER_MS = 450;    // the city pins fly up first, then the window comes up
   const FEED_FIRST_SLIDES = 15;       // events put in the feed at first...
   const FEED_MORE_SLIDES = 15;        // ...and how many more each time you get near the end
   const NEAR_ME_METERS = 80000;       // you're this close to where you're looking: distances count from you
@@ -1496,7 +1496,7 @@
       if (feed.details) {
         // the details are open: a tap outside them closes just the details
         if (!event.target.closest('.ef-details')) {
-          closeDetails();
+          closeDetails(true);
         }
         return;
       }
@@ -1728,6 +1728,9 @@
     details.style.height = box.height + 'px';
     feed.overlay.appendChild(details);
     feed.details = details;
+    feed.detailsBox = box;
+    feed.detailsCard = card;
+    followSwipeLeftToShrink(details);
     // grow out of the event's window
     const from = card.getBoundingClientRect();
     details.style.transformOrigin = '0 0';
@@ -1749,15 +1752,75 @@
     });
   }
 
-  function closeDetails() {
+  /* swiping the details to the left shrinks them back down into the event's window.
+     They follow your finger while you swipe; a short swipe springs back. */
+  const SHRINK_SWIPE_PIXELS = 70;
+  function followSwipeLeftToShrink(details) {
+    let swipe = null;
+    details.addEventListener('touchstart', event => {
+      if (event.touches.length !== 1) {
+        swipe = null;
+        return;
+      }
+      swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, following: false, moved: 0 };
+    }, { passive: true });
+    details.addEventListener('touchmove', event => {
+      if (!swipe) {
+        return;
+      }
+      const movedLeft = swipe.x - event.touches[0].clientX;
+      const movedUpOrDown = Math.abs(event.touches[0].clientY - swipe.y);
+      if (!swipe.following) {
+        if (movedUpOrDown > 12) {
+          swipe = null; // scrolling the details
+          return;
+        }
+        if (movedLeft < 14 || movedLeft < movedUpOrDown * 1.5) {
+          return;
+        }
+        swipe.following = true;
+      }
+      swipe.moved = Math.max(0, movedLeft);
+      const shrink = 1 - Math.min(0.15, swipe.moved / 1500);
+      details.style.transform = 'translateX(' + (-swipe.moved * 0.6) + 'px) scale(' + shrink + ')';
+    }, { passive: true });
+    details.addEventListener('touchend', () => {
+      if (!swipe || !swipe.following) {
+        swipe = null;
+        return;
+      }
+      const moved = swipe.moved;
+      swipe = null;
+      if (moved > SHRINK_SWIPE_PIXELS) {
+        closeDetails(true);
+        return;
+      }
+      details.animate(
+        [{ transform: details.style.transform }, { transform: 'none' }],
+        { duration: 220, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+      );
+      details.style.transform = '';
+    });
+  }
+
+  // intoTheCard: shrink back down into the event's window (otherwise just fade away)
+  function closeDetails(intoTheCard) {
     if (!feed || !feed.details) {
       return;
     }
     const details = feed.details;
     feed.details = null;
+    const card = feed.detailsCard;
+    const startTransform = details.style.transform || 'none';
+    details.style.transform = '';
+    let ending = { transform: 'scale(.94)', opacity: 0 };
+    if (intoTheCard && card && document.body.contains(card)) {
+      ending = { transform: shrunkInto(feed.detailsBox, card.getBoundingClientRect()), opacity: 0.4 };
+    }
+    details.style.transformOrigin = '0 0';
     const fading = details.animate(
-      [{ transform: 'none', opacity: 1 }, { transform: 'scale(.94)', opacity: 0 }],
-      { duration: 220, easing: 'ease-in' }
+      [{ transform: startTransform, opacity: 1 }, ending],
+      { duration: 300, easing: 'cubic-bezier(.4, 0, .2, 1)' }
     );
     fading.onfinish = () => details.remove();
   }
@@ -1800,6 +1863,7 @@
     feed.showing = index;
     const place = feed.items[index].group.place;
     feed.cameraBehind = place;
+    // easeTo travels straight there, without the zoom out and back in a flyTo does
     pinsMap.gl.easeTo({
       center: [place.lng, place.lat],
       zoom: MAP_ZOOM_BEHIND,
@@ -1822,7 +1886,7 @@
     setTimeout(() => closing.overlay.remove(), FEED_CLOSE_MS);
     // back to where you were looking before
     if (goBack && closing.cameraBefore) {
-      pinsMap.gl.flyTo({ ...closing.cameraBefore, duration: 1200, essential: true });
+      pinsMap.gl.easeTo({ ...closing.cameraBefore, duration: 1100, essential: true }); // straight back, no zoom out
     }
   }
 
@@ -1877,9 +1941,7 @@
       button.classList.toggle('on', turnOn);
     }
     showBusinesses(!turnOn);
-    if (turnOn) {
-      showAllEvents(placesNearby());
-    }
+    // (no pulling back to show every event: the feed's map goes straight to the first event)
     pinsMap.gl.triggerRepaint();
   }
 
