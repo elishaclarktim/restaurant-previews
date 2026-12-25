@@ -42,7 +42,7 @@
 
   function start() {
     addLocationSwitcher();
-    addFirstPinHint();
+    // ("Be the first to pin here." is turned off: see addFirstPinHint below if it's ever wanted back)
     // zooming in somewhere Pins isn't open yet (see "the whole world is locked" in map3d.js)
     pinsMap.on('noaccess', event => showMessage(event.message));
     const addressSwitches = new URLSearchParams(location.search);
