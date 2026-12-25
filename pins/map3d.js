@@ -51,7 +51,7 @@
   const USE_GLOBE = setting('globe', true);
   const SHOW_BUILDINGS = setting('buildings', true);
   const FAR_BUILDINGS = setting('farBuildings', true);       // false = far buildings shrink away (lighter)
-  const ZOOMED_OUT_BUILDINGS = setting('zoomedOutBuildings', true); // buildings from app zoom 13 in, not just 16 (see addZoomedOutBuildings)
+  const ZOOMED_OUT_BUILDINGS = setting('zoomedOutBuildings', true); // buildings from app zoom 14 in, not just 16 (see addZoomedOutBuildings)
   // For checking what makes the app slow: add ?no3d to the end of the web address and the map
   // has no 3D buildings, trees or landmarks. Everything else stays the same.
   const NO_3D_FOR_CHECKING = new URLSearchParams(location.search).has('no3d');
@@ -100,17 +100,28 @@
   const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used when farBuildings is off)
   const MAPBOX_BUILDINGS_RISEN_ZOOM = 15.3; // map-engine zoom where Mapbox's own buildings have finished rising
 
+  // the glowing tie-dye borders between countries on the globe (see addGlowingBorders)
+  const BORDER_SOURCE = 'pins-borders';
+  const BORDER_MAP_DATA = 'mapbox://mapbox.mapbox-streets-v8'; // Mapbox's map data, which has the borders
+  const BORDER_GLOW_LAYER = 'pins-border-glow';
+  const BORDER_LINE_LAYER = 'pins-border-tie-dye';
+  const BORDER_GLOW_COLOR = '#ffe9f6';           // the soft glow around them, a touch of pink in the white
+  const BORDERS_FADE_FROM_ZOOM = 4;              // map-engine zoom: they start fading here...
+  const BORDERS_GONE_AT_ZOOM = 6.5;              // ...and are gone here (about when a state fills the screen)
+  const TIE_DYE_IMAGE = 'pins-tie-dye';
+  const TIE_DYE_LENGTH = 220;                    // pixels along the border before the colors repeat
+  const TIE_DYE_THICKNESS = 4;                   // pixels across
+  const TIE_DYE_COLORS_ALONG_BORDER = ['#ff3d6e', '#ff9a3d', '#ffe14d', '#4dffa0', '#3dd8ff', '#7a6bff', '#e05cff'];
+  const TIE_DYE_FLOW_EVERY_MS = 120;             // how often the colors slide along...
+  const TIE_DYE_FLOW_STEP = 0.01;                // ...and how far each time (all the way around in about 12 seconds)
+
   // the buildings shown while zoomed out, where Mapbox's map has none (see addZoomedOutBuildings)
   const ZOOMED_OUT_BUILDINGS_LAYER = 'pins-zoomed-out-buildings';
   const ZOOMED_OUT_BUILDINGS_MAP_DATA = 'https://tiles.openfreemap.org/planet'; // OpenFreeMap: free map data from OpenStreetMap
-  const ZOOMED_OUT_BUILDINGS_FROM_ZOOM = 12;  // map-engine zoom (app zoom 13): buildings start showing from here
-                                              // (OpenFreeMap's data has buildings from its zoom 13 map squares; the
-                                              // layer asks for map squares one zoom closer than usual, see ZOOMED_OUT_BUILDINGS_TILE_SIZE)
-  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.6; // they rise out of the ground slowly over this much zooming in (and sink just as slowly)
-  // Asking for 256-pixel map squares (instead of the usual 512) makes the map load the next zoom's
-  // squares, with more detail. So buildings show one zoom level farther out (twice as far), and the
-  // far side of a tilted map (which uses less detailed squares) keeps its buildings standing longer.
-  const ZOOMED_OUT_BUILDINGS_TILE_SIZE = 256;
+  const ZOOMED_OUT_BUILDINGS_FROM_ZOOM = 13;  // map-engine zoom (app zoom 14): OpenFreeMap's data has buildings from here
+  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.4; // they rise out of the ground gently over this much zooming in (and sink just as gently)
+  // (Asking for more detailed map squares showed buildings from farther out, but it loaded four
+  // times as many squares and made zooming stutter, so the map loads the usual ones.)
 
   // Below this map-engine zoom the globe is round. From here in it's flat, and the app's own
   // drawings over the map (event windows, birds) line up with it. (Mapbox's GLOBE_ZOOM_THRESHOLD_MAX)
@@ -501,6 +512,8 @@
         this.startLighting();
         this.gl.on('style.load', () => this.keepBuildingsStanding());
         this.gl.on('style.load', () => this.addZoomedOutBuildings());
+        this.gl.on('style.load', () => this.addGlowingBorders());
+        this.startTieDyeFlow();
         this.startNewLook();
         this.startTreesByZoom();
       }
@@ -1092,7 +1105,7 @@
     /* Buildings while zoomed out (zoomedOutBuildings in map-settings.js).
        Mapbox's map data only has buildings from app zoom 16 in, so zooming out a little made the
        whole city disappear. OpenFreeMap's free map data (from OpenStreetMap) has them, so these fill
-       that stretch from app zoom 13 in: the same color as Mapbox's, slowly rising out of the ground
+       that stretch from app zoom 14 in: the same color as Mapbox's, slowly rising out of the ground
        as you zoom in (and slowly sinking as you zoom out). Once Mapbox's own buildings have finished
        rising (app zoom 16.3), these step aside.
        Light mode (slower phones) skips them: less to draw. */
@@ -1116,8 +1129,7 @@
       try {
         this.gl.addSource(ZOOMED_OUT_BUILDINGS_LAYER, {
           type: 'vector',
-          url: ZOOMED_OUT_BUILDINGS_MAP_DATA,
-          tileSize: ZOOMED_OUT_BUILDINGS_TILE_SIZE
+          url: ZOOMED_OUT_BUILDINGS_MAP_DATA
         });
         this.gl.addLayer({
           id: ZOOMED_OUT_BUILDINGS_LAYER,
@@ -1142,6 +1154,113 @@
       } catch (error) {
         console.warn('Could not add the buildings for zoomed out', error);
       }
+    }
+
+    /* ---------- glowing tie-dye borders (Mapbox only) ----------
+       The borders between countries light up on the globe: a soft white glow, with a thin line on
+       top in tie-dye colors that slowly flow along the border. They fade away as you zoom in to a
+       state, so the city views stay clean. The borders come from Mapbox's own map data. */
+    addGlowingBorders() {
+      if (this.gl.getLayer(BORDER_LINE_LAYER)) {
+        return; // already on the map
+      }
+      try {
+        this.gl.addSource(BORDER_SOURCE, { type: 'vector', url: BORDER_MAP_DATA });
+        this.drawTieDye(0);
+        // only the borders between countries on land (not the lines out at sea)
+        const countryBordersOnLand = ['all',
+          ['==', ['get', 'admin_level'], 0],
+          ['!=', ['to-string', ['get', 'maritime']], 'true']
+        ];
+        // strongest on the globe, gone by the time you're looking at a state
+        const fadingIn = (strength) => ['interpolate', ['linear'], ['zoom'],
+          0, strength, BORDERS_FADE_FROM_ZOOM, strength, BORDERS_GONE_AT_ZOOM, 0];
+        this.gl.addLayer({
+          id: BORDER_GLOW_LAYER,
+          type: 'line',
+          source: BORDER_SOURCE,
+          'source-layer': 'admin',
+          slot: 'middle',
+          maxzoom: BORDERS_GONE_AT_ZOOM,
+          filter: countryBordersOnLand,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': BORDER_GLOW_COLOR,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 0, 4, 5, 8],
+            'line-blur': ['interpolate', ['linear'], ['zoom'], 0, 3, 5, 6],
+            'line-opacity': fadingIn(0.32),
+            'line-emissive-strength': 1   // it glows: night lighting doesn't darken it
+          }
+        });
+        this.gl.addLayer({
+          id: BORDER_LINE_LAYER,
+          type: 'line',
+          source: BORDER_SOURCE,
+          'source-layer': 'admin',
+          slot: 'middle',
+          maxzoom: BORDERS_GONE_AT_ZOOM,
+          filter: countryBordersOnLand,
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-pattern': TIE_DYE_IMAGE,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 0, 1.4, 5, 2.4],
+            'line-opacity': fadingIn(0.9),
+            'line-emissive-strength': 1
+          }
+        });
+      } catch (error) {
+        console.warn('Could not light up the borders', error);
+      }
+    }
+
+    /* The tie-dye picture painted along the borders: the colors of the rainbow blending into each
+       other, in a strip that repeats along the line. shift (0 to 1) slides the colors along, so
+       they flow. */
+    drawTieDye(shift) {
+      const pixelRatio = 2;
+      const width = TIE_DYE_LENGTH * pixelRatio;
+      const height = TIE_DYE_THICKNESS * pixelRatio;
+      if (!this.tieDyeCanvas) {
+        this.tieDyeCanvas = document.createElement('canvas');
+        this.tieDyeCanvas.width = width;
+        this.tieDyeCanvas.height = height;
+      }
+      const paint = this.tieDyeCanvas.getContext('2d');
+      // The rainbow runs once across the strip and ends on the color it started with, so copies
+      // side by side join up without a seam. Two copies, slid along by shift, fill the strip.
+      const startX = -shift * width;
+      for (const copyX of [startX, startX + width]) {
+        const colors = paint.createLinearGradient(copyX, 0, copyX + width, 0);
+        TIE_DYE_COLORS_ALONG_BORDER.forEach((color, index) => {
+          colors.addColorStop(index / TIE_DYE_COLORS_ALONG_BORDER.length, color);
+        });
+        colors.addColorStop(1, TIE_DYE_COLORS_ALONG_BORDER[0]);
+        paint.fillStyle = colors;
+        paint.fillRect(copyX, 0, width, height);
+      }
+      const picture = paint.getImageData(0, 0, width, height);
+      if (this.gl.hasImage(TIE_DYE_IMAGE)) {
+        this.gl.updateImage(TIE_DYE_IMAGE, picture);
+      } else {
+        this.gl.addImage(TIE_DYE_IMAGE, picture, { pixelRatio });
+      }
+    }
+
+    // the colors flow slowly along the borders, but only while the borders can be seen
+    startTieDyeFlow() {
+      let shift = 0;
+      setInterval(() => {
+        const bordersShowing = this.gl.getLayer(BORDER_LINE_LAYER) && this.gl.getZoom() < BORDERS_GONE_AT_ZOOM;
+        if (!bordersShowing || document.hidden) {
+          return;
+        }
+        shift = (shift + TIE_DYE_FLOW_STEP) % 1;
+        try {
+          this.drawTieDye(shift);
+        } catch (error) {
+          // the map's look is reloading: try again next time
+        }
+      }, TIE_DYE_FLOW_EVERY_MS);
     }
 
     /* 3D trees (Mapbox only). They show:

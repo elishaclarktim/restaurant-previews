@@ -107,17 +107,23 @@
     }
   }
 
-  // after the map has drawn a frame and everything has moved into place
+  /* After the map has drawn a frame and everything has moved into place. Measuring every pin
+     takes work, so while the map moves it's done a few times a second, not on every frame
+     (the fading is smooth anyway). */
+  const SMALLEST_WAIT_MS = 120;
   let checkWaiting = false;
+  let lastCheck = 0;
   function checkSoon() {
     if (checkWaiting) {
       return;
     }
+    const waitMore = SMALLEST_WAIT_MS - (performance.now() - lastCheck);
     checkWaiting = true;
-    queueMicrotask(() => {
+    setTimeout(() => {
       checkWaiting = false;
+      lastCheck = performance.now();
       sortOutOverlaps();
-    });
+    }, Math.max(0, waitMore));
   }
 
   function start(pinsMap) {
