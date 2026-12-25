@@ -10438,13 +10438,17 @@ body.map-moving .region-switcher {
 }
 
 /* the top of the page: a colorful cover with the city's name */
+/* the header's tie-dye: each city has its own three colors (TIE_DYE_COLORS in city-page.js) */
 .cp-cover {
+  --dye-1: 255, 51, 71;
+  --dye-2: 77, 159, 255;
+  --dye-3: 61, 220, 151;
   position: relative;
   padding: 56px 32px 24px;
   background:
-    radial-gradient(circle at 15% 20%, rgba(255, 51, 71, .55), transparent 55%),
-    radial-gradient(circle at 85% 10%, rgba(77, 159, 255, .5), transparent 55%),
-    radial-gradient(circle at 60% 100%, rgba(61, 220, 151, .35), transparent 60%),
+    radial-gradient(circle at 15% 20%, rgba(var(--dye-1), .55), transparent 55%),
+    radial-gradient(circle at 85% 10%, rgba(var(--dye-2), .5), transparent 55%),
+    radial-gradient(circle at 60% 100%, rgba(var(--dye-3), .35), transparent 60%),
     #121418
 }
 

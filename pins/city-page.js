@@ -957,11 +957,29 @@
     return `${headX}px ${headY}px`;
   }
 
+  /* Each city's header has its own tie-dye: three colors that swirl together (see .cp-cover in
+     style.css). A city not listed here gets Norfolk's red, blue and green. */
+  const TIE_DYE_COLORS = {
+    Norfolk: ['255, 51, 71', '77, 159, 255', '61, 220, 151'],        // red, blue, green
+    Richmond: ['155, 89, 255', '255, 176, 32', '32, 201, 190'],      // purple, amber, teal
+    Miami: ['255, 64, 160', '0, 214, 230', '255, 138, 40'],          // hot pink, aqua, orange
+    Orlando: ['120, 90, 255', '160, 230, 60', '64, 180, 255'],       // violet, lime, sky blue
+    Tampa: ['255, 110, 40', '230, 40, 150', '255, 205, 60'],         // sunset orange, magenta, gold
+    Jacksonville: ['20, 190, 170', '255, 105, 97', '80, 90, 230'],   // teal, coral, indigo
+    'Florida Keys': ['0, 220, 200', '255, 120, 160', '255, 225, 70'] // turquoise, pink, sunny yellow
+  };
+
+  // the header's style: the city's three tie-dye colors
+  function tieDyeStyle(cityName) {
+    const colors = TIE_DYE_COLORS[cityName] || TIE_DYE_COLORS.Norfolk;
+    return `--dye-1: ${colors[0]}; --dye-2: ${colors[1]}; --dye-3: ${colors[2]}`;
+  }
+
   // everything on the page, drawn fresh each time it opens
   function drawPage(city, cityPage) {
     const viewer = whoIsLooking(cityPage);
     page.innerHTML =
-      '<header class="cp-cover">' +
+      `<header class="cp-cover" style="${tieDyeStyle(city.name)}">` +
         '<div class="cp-tools">' +
           `<button class="cp-close cp-shrink" type="button" aria-label="Shrink back to the pin">${SHRINK_ICON}</button>` +
           `<button class="cp-close" type="button" aria-label="Close the ${cityPage.fullName} page">${CLOSE_ICON}</button>` +
