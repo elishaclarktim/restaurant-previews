@@ -11703,13 +11703,14 @@ body.map-moving .region-switcher {
   background: radial-gradient(closest-side, rgba(0, 0, 0, .28), rgba(0, 0, 0, 0));
   text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
   pointer-events: none;               /* just to look at: taps go to the map underneath */
+  opacity: .7;                        /* faded a little, so it sits quietly in the corner */
   transition: opacity .35s ease;
   animation: fadein .4s ease
 }
 
 /* while the map moves, it dims out of the way */
 .weather-corner.dimmed {
-  opacity: .35
+  opacity: .25
 }
 
 .weather-corner[hidden] {
