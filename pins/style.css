@@ -14522,9 +14522,8 @@ body {
   transition: background-color .3s ease, box-shadow .3s ease
 }
 
-#pop,
 #explore {
-  transition: filter .4s ease, opacity .4s ease
+  transition: filter .12s ease-out, opacity .12s ease-out
 }
 
 .viewer-open #pop,
@@ -15132,5 +15131,68 @@ button.st-add {
 .picture-open #panel {
   filter: blur(16px) saturate(120%);
   opacity: .8;
+  transition: filter .4s ease, opacity .4s ease
+}
+
+/* ---------- the map comes back fast ----------
+   Opening a window, the map still blurs in gently (.4s). Closing one (a swipe, a tap outside),
+   the blur clears almost at once (.12s), so the map is right there. A transition takes the time
+   written where it's going: the blurred states hold the gentle time, the plain states the quick one. */
+#map {
+  transition: filter .12s ease-out, scale .12s ease-out
+}
+
+#map canvas {
+  transition: filter .12s ease-out
+}
+
+.event-feed-open #map,
+.focus-city #map,
+.profile-open #map,
+.picture-open #map {
+  transition: filter .4s ease, scale .4s ease
+}
+
+.city-window-open #map canvas,
+.something-picked #map canvas {
+  transition: filter .4s ease
+}
+
+/* the things on the map that blur while one is picked */
+.news-pin > *,
+.explore-windows,
+.pinwrap,
+.heat,
+.hz-bubble {
+  transition: filter .12s ease-out, opacity .12s ease-out
+}
+
+.city-window-open .news-pin:not(.cn-picked) > *,
+.city-window-open .pinwrap,
+.city-window-open .heat,
+.city-window-open .hz-bubble,
+.something-picked .news-pin:not(.picked) > *,
+.something-picked .pinwrap:not(.picked),
+.something-picked .heat,
+.something-picked .hz-bubble {
+  transition: filter .4s ease, opacity .4s ease
+}
+
+/* the profile window keeps its own movement (growing out of a pin, widening, gliding back);
+   its blur, while a picture or posts are open on top, is added to that and clears fast too */
+.pop {
+  transition: opacity .15s, filter .12s ease-out
+}
+
+.pop.anim {
+  transition: translate .38s var(--ease), scale .38s var(--ease), width .38s var(--ease), height .38s var(--ease),
+    border-radius .38s var(--ease), opacity .15s, filter .12s ease-out
+}
+
+.viewer-open #pop,
+.viewer-open #explore,
+.picture-open #pop,
+.picture-open #explore,
+.picture-open #panel {
   transition: filter .4s ease, opacity .4s ease
 }

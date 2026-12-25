@@ -1567,6 +1567,7 @@
       return;
     }
     sideBarAway(false);
+    mapSharpAgain(); // the map comes back sharp right away, not after the page has finished leaving
     const pinsMap = document.getElementById('map').pinsMap;
     if (pinsMap) {
       pinsMap.releaseSpin('city page');
@@ -1780,6 +1781,7 @@
     }
     closeThread(true);
     sideBarAway(false);
+    mapSharpAgain(); // the map comes back sharp right away, not after the page has finished leaving
     if (pageButton) {
       pageButton.classList.remove('on');
       pageButton = null;
@@ -1820,6 +1822,11 @@
     document.documentElement.classList.toggle('city-page-open', away);
   }
 
+  // the page is leaving: the map's blur clears at once (style.css: "the map comes back fast")
+  function mapSharpAgain() {
+    document.documentElement.classList.remove('focus-city');
+  }
+
   // where a side bar button will be once the side bar is back (it's away while the page is open)
   function boxOnceTheSideBarIsBack(button) {
     const dock = button.closest('.dock');
@@ -1846,6 +1853,7 @@
       return;
     }
     sideBarAway(false);
+    mapSharpAgain(); // the map comes back sharp right away, not after the page has finished leaving
     const pinsMap = document.getElementById('map').pinsMap;
     if (pinsMap) {
       pinsMap.releaseSpin('city page');
@@ -1890,6 +1898,7 @@
     const bigBox = page.getBoundingClientRect();
     const buttonBox = boxOnceTheSideBarIsBack(button);
     sideBarAway(false); // the side bar glides back in as the page shrinks into its button
+    mapSharpAgain(); // the map comes back sharp right away, not after the page has finished leaving
     page.style.transformOrigin = '0 0';
     closing = page.animate(
       [
