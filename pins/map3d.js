@@ -71,6 +71,15 @@
     { mapboxName: 'colorBuildingSelect', settingName: 'eventBuildingColor' } // an event's building, lit up
   ];
 
+  // the world view's colors: zoomed out to the globe, the water is a deeper blue and the land greener.
+  // Zooming in past WORLD_LOOK_UNTIL_ZOOM brings the usual colors back (or the new look's, in its regions).
+  const WORLD_LOOK = setting('worldLook', {
+    colorWater: 'hsl(210, 85%, 56%)',       // bluer water   (Mapbox's own: hsl(200, 100%, 80%))
+    colorLand: 'hsl(105, 38%, 62%)',        // greener land  (Mapbox's own: hsl(20, 20%, 95%))
+    colorGreenspace: 'hsl(120, 45%, 50%)'   // deeper green forests and parks
+  });
+  const WORLD_LOOK_UNTIL_ZOOM = 5;           // map-engine zoom: about where a whole state fills the screen
+
   // pins farther than this many pixels past the screen's edges are taken off the map until you get close
   const PINS_LOAD_MARGIN = setting('pinsLoadMargin', 200);
   const CLUSTER_PINS = setting('clusterPins', true);
@@ -1473,6 +1482,42 @@
       });
       this.gl.on('moveend', () => this.updateNewLook());
       this.on('lightmode', () => this.updateFacades());
+
+      // the world view's bluer water and greener land (see WORLD_LOOK above)
+      this.worldLookOn = false;
+      this.gl.on('style.load', () => {
+        this.worldLookOn = false;
+        this.updateWorldLook();
+      });
+      // only changes the colors when the zoom crosses the line, not on every frame
+      this.gl.on('zoom', () => this.updateWorldLook());
+    }
+
+    // zoomed out to the globe: the world colors. Zoomed in: the usual ones back.
+    updateWorldLook() {
+      const basemapLoaded = this.gl.getConfigProperty('basemap', 'lightPreset') !== null;
+      if (!basemapLoaded) {
+        return;
+      }
+      const wanted = this.gl.getZoom() < WORLD_LOOK_UNTIL_ZOOM;
+      if (wanted === this.worldLookOn) {
+        return; // no change
+      }
+      this.saveUsualColors(); // before changing anything, so they can be put back
+      this.worldLookOn = wanted;
+      this.setNewLookColors(Boolean(this.newLookOn));
+    }
+
+    // Mapbox's own colors, saved once, to put back later
+    saveUsualColors() {
+      if (this.usualColors) {
+        return;
+      }
+      this.usualColors = {};
+      const allColorNames = NEW_LOOK_COLORS.map(color => color.mapboxName).concat(Object.keys(WORLD_LOOK));
+      for (const mapboxName of allColorNames) {
+        this.usualColors[mapboxName] = this.gl.getConfigProperty('basemap', mapboxName);
+      }
     }
 
     // true when a spot ([lng, lat]) is inside one of the regions the new look is tried out in
@@ -1513,17 +1558,17 @@
     }
 
     // the new look's colors (useNewColors = true), or Mapbox's own ones back (false)
+    // (zoomed out to the globe, the world view's colors win: see updateWorldLook)
     setNewLookColors(useNewColors) {
-      if (!this.usualColors) {
-        this.usualColors = {};
-        for (const color of NEW_LOOK_COLORS) {
-          this.usualColors[color.mapboxName] = this.gl.getConfigProperty('basemap', color.mapboxName);
-        }
-      }
+      this.saveUsualColors();
       for (const color of NEW_LOOK_COLORS) {
         const newColor = NEW_LOOK[color.settingName];
         const usualColor = this.usualColors[color.mapboxName];
-        const colorToUse = useNewColors && newColor ? newColor : usualColor;
+        let colorToUse = useNewColors && newColor ? newColor : usualColor;
+        const worldColor = WORLD_LOOK[color.mapboxName];
+        if (this.worldLookOn && worldColor) {
+          colorToUse = worldColor;
+        }
         if (colorToUse !== null && colorToUse !== undefined) {
           this.gl.setConfigProperty('basemap', color.mapboxName, colorToUse);
         }
