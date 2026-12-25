@@ -1838,8 +1838,7 @@
         },
         paint: {
           'text-color': dotColor,
-          'text-halo-color': '#0e0f11',
-          'text-halo-width': 1.5,
+          'text-halo-width': 0,      // no outline around the letters
           'text-opacity': this.businessesHidden ? 0 : 1,
           ...(USE_MAPBOX ? { 'text-emissive-strength': 1 } : {})     // same for the names
         }
