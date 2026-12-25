@@ -13300,3 +13300,57 @@ html.event-feed-open body.map-moving .region-switcher {
   -webkit-user-select: none;
   user-select: none
 }
+
+/* ---------- the event glow, made softer ----------
+   Layers of the event's color, each wider and fainter than the last, so it fades out smoothly
+   like real light. The list reaches past the column on both sides (and each slide has that much
+   room around its card), so the glow is never cut off with a hard edge; at the top and bottom the
+   list fades out instead of cutting. */
+.ef-card {
+  box-shadow:
+    0 0 0 1px var(--kind-edge, rgba(255, 255, 255, .12)),
+    0 0 4px 0 color-mix(in srgb, var(--kind, #fff) 45%, transparent),
+    0 0 14px 0 color-mix(in srgb, var(--kind, #fff) 32%, transparent),
+    0 0 30px 2px color-mix(in srgb, var(--kind, #fff) 20%, transparent),
+    0 0 54px 6px color-mix(in srgb, var(--kind, #fff) 11%, transparent),
+    0 0 80px 10px color-mix(in srgb, var(--kind, #fff) 5%, transparent),
+    0 24px 60px rgba(0, 0, 0, .5)
+}
+
+.ef-column .ef-list,
+.event-feed.open .ef-column .ef-list {
+  margin: 0 -90px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent)
+}
+
+.ef-slide {
+  padding: 26px 90px
+}
+
+/* the next city's first event, sliding in beside the finger (explore-places.js followSidewaysSwipes) */
+.ef-list-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column
+}
+
+.ef-peek {
+  position: absolute;
+  inset: 0 -90px;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent)
+}
+
+.ef-peek .ef-slide {
+  height: 100%
+}
+
+/* the list reaches past the screen's sides for the glow: nothing scrolls sideways because of it */
+.event-feed {
+  overflow: hidden
+}

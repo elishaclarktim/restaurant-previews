@@ -1321,7 +1321,6 @@
      (if one is within CITY_REACH_METERS). The first city is the one closest to where you are
      (or to where you're looking, if you're looking somewhere else). */
   const CITY_REACH_METERS = 60000;
-  const SIDEWAYS_SWIPE_PIXELS = 60;   // a sideways swipe this long changes the city
 
   function feedCities() {
     const middle = pinsMap.gl.getCenter();
@@ -1494,7 +1493,7 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap an event to read all about it.');
     overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Close events">✕</button>' +
-      '<div class="ef-column"><div class="ef-city"></div><div class="ef-list"></div></div>';
+      '<div class="ef-column"><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
     document.body.appendChild(overlay);
     document.documentElement.classList.add('event-feed-open');
     const found = feedCities();
@@ -1893,30 +1892,149 @@
   }
 
   // a sideways swipe on the events: to the left for the next city, to the right to go back
+  /* Swiping sideways between cities: the event on screen follows your finger, and the next
+     city's first event (or the one before, swiping right) slides in from the side next to it.
+     Let go far enough (or with a flick) and it carries on to that city; otherwise it springs back. */
+  const SIDEWAYS_DECIDE_PIXELS = 10;     // this far before it's clear the finger is going sideways
+  const SIDEWAYS_COMMIT_SHARE = 0.22;    // let go past this share of the width: on to that city
+  const SIDEWAYS_FLICK_SPEED = 0.5;      // or a flick this fast (pixels per millisecond)
+  const SIDEWAYS_SETTLE_MS = 300;
+  const NO_CITY_THAT_WAY_PULL = 0.3;     // with no city that way, it only gives a little
+
+  // the first event the feed shows for a city (keeping the chosen type if the city has any)
+  function firstItemOf(city) {
+    const items = feedItems(city, feed.me);
+    const ofType = items.filter(item => lookFor(item.event).key === feed.type);
+    if (feed.type !== 'all' && ofType.length > 0) {
+      return ofType[0];
+    }
+    return items[0];
+  }
+
   function followSidewaysSwipes() {
-    let start = null;
+    let swipe = null;
+    const wrap = feed.overlay.querySelector('.ef-list-wrap');
+
+    function removePeek() {
+      if (swipe && swipe.peek) {
+        swipe.peek.remove();
+        swipe.peek = null;
+      }
+    }
+
+    // builds the event that slides in from the side, for the city one step that way
+    function makePeek(step) {
+      removePeek();
+      swipe.peekStep = step;
+      const city = feed.cities[feed.cityIndex + step];
+      if (!city) {
+        return;
+      }
+      const item = firstItemOf(city);
+      const peek = document.createElement('div');
+      peek.className = 'ef-peek';
+      if (item) {
+        peek.innerHTML = feedSlideHtml(item, 0, 1);
+        giveKindColors(peek.querySelector('.ef-card'), lookFor(item.event));
+      } else {
+        peek.innerHTML = '<article class="ef-slide"><div class="ef-card ef-empty"><h2 class="ew-title">' + safe(city.label) + '</h2></div></article>';
+      }
+      wrap.appendChild(peek);
+      swipe.peek = peek;
+    }
+
+    // puts the event on screen and the one sliding in where the finger has them
+    function place(across) {
+      const width = feed.list.offsetWidth;
+      feed.list.style.transform = 'translateX(' + across + 'px)';
+      if (swipe.peek) {
+        const peekFrom = swipe.peekStep > 0 ? width : -width;
+        swipe.peek.style.transform = 'translateX(' + (peekFrom + across) + 'px)';
+      }
+    }
+
+    function finish() {
+      feed.list.style.transform = '';
+      feed.list.style.transition = '';
+      feed.list.style.overflowY = '';
+      removePeek();
+      swipe = null;
+    }
+
     feed.overlay.addEventListener('touchstart', event => {
       // the type buttons scroll sideways themselves: a swipe there doesn't change the city
-      if (event.touches.length !== 1 || event.target.closest('.ef-types')) {
-        start = null;
+      const notHere = event.touches.length !== 1 || event.target.closest('.ef-types, .ef-exit') || feed.details;
+      if (notHere || (swipe && swipe.settling)) {
         return;
       }
-      start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+      const touch = event.touches[0];
+      swipe = { x: touch.clientX, y: touch.clientY, time: performance.now(), sideways: null, across: 0, peek: null, peekStep: 0 };
     }, { passive: true });
-    feed.overlay.addEventListener('touchend', event => {
-      if (!start || !feed || feed.details) {
-        start = null;
+
+    feed.overlay.addEventListener('touchmove', event => {
+      if (!swipe || swipe.settling || swipe.sideways === false || !feed) {
         return;
       }
-      const touch = event.changedTouches[0];
-      const across = touch.clientX - start.x;
-      const down = touch.clientY - start.y;
-      start = null;
-      const clearlySideways = Math.abs(across) > SIDEWAYS_SWIPE_PIXELS && Math.abs(across) > Math.abs(down) * 1.5;
-      if (clearlySideways) {
-        stepCity(across < 0 ? 1 : -1); // swipe left: the next city. Swipe right: back
+      const touch = event.touches[0];
+      const across = touch.clientX - swipe.x;
+      const down = touch.clientY - swipe.y;
+      if (swipe.sideways === null) {
+        if (Math.abs(across) > SIDEWAYS_DECIDE_PIXELS && Math.abs(across) > Math.abs(down) * 1.3) {
+          swipe.sideways = true;
+          swipe.x = touch.clientX; // follow from here, so it doesn't jump
+          feed.list.style.overflowY = 'hidden'; // no scrolling up and down while going sideways
+          return;
+        }
+        if (Math.abs(down) > SIDEWAYS_DECIDE_PIXELS) {
+          swipe.sideways = false; // scrolling through this city's events instead
+        }
+        return;
       }
+      // finger to the left: the next city comes in from the right. To the right: the one before.
+      const step = across < 0 ? 1 : -1;
+      if (step !== swipe.peekStep) {
+        makePeek(step);
+      }
+      const cityThatWay = Boolean(feed.cities[feed.cityIndex + step]);
+      swipe.across = cityThatWay ? across : across * NO_CITY_THAT_WAY_PULL;
+      place(swipe.across);
     }, { passive: true });
+
+    function letGo() {
+      if (!swipe || swipe.settling || !feed) {
+        return;
+      }
+      if (!swipe.sideways) {
+        swipe = null;
+        return;
+      }
+      const width = feed.list.offsetWidth;
+      const across = swipe.across;
+      const speed = Math.abs(across) / Math.max(1, performance.now() - swipe.time);
+      const step = across < 0 ? 1 : -1;
+      const cityThatWay = Boolean(feed.cities[feed.cityIndex + step]);
+      const farEnough = Math.abs(across) > width * SIDEWAYS_COMMIT_SHARE || speed > SIDEWAYS_FLICK_SPEED;
+      const goOn = cityThatWay && farEnough;
+      // glide the rest of the way (or back)
+      swipe.settling = true;
+      const easing = 'transform ' + SIDEWAYS_SETTLE_MS + 'ms cubic-bezier(.2, .9, .25, 1)';
+      feed.list.style.transition = easing;
+      if (swipe.peek) {
+        swipe.peek.style.transition = easing;
+      }
+      place(goOn ? -step * width : 0);
+      setTimeout(() => {
+        if (!feed) {
+          return;
+        }
+        if (goOn) {
+          showCity(feed.cityIndex + step, 0);
+        }
+        finish();
+      }, SIDEWAYS_SETTLE_MS);
+    }
+    feed.overlay.addEventListener('touchend', letGo, { passive: true });
+    feed.overlay.addEventListener('touchcancel', letGo, { passive: true });
   }
 
   /* The map behind the blur goes to where the event on screen is. It can hardly be seen, so it's
