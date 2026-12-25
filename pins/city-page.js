@@ -1347,6 +1347,8 @@
     page.setAttribute('aria-modal', 'true');
     document.body.appendChild(page);
     followSwipeToExit();
+    followSwipesBetweenParts();
+    followDragAcrossTabs();
     // while a city page is open, the map focuses on the city pins: the events, people's pins and
     // businesses step aside (style.css: .focus-city), and come back when it closes
     new MutationObserver(() => {
@@ -1399,12 +1401,23 @@
     let swipe = null;
     page.addEventListener('touchstart', event => {
       swipe = null;
-      const busy = closing || event.touches.length !== 1 || event.target.closest('.cp-thread');
+      const busy = closing || event.touches.length !== 1 || event.target.closest('.cp-thread, .cp-tabs');
       if (busy || rowCanScrollLeft(event.target)) {
         return;
       }
       const touch = event.touches[0];
-      swipe = { x: touch.clientX, y: touch.clientY, time: performance.now(), following: false, moved: 0 };
+      // a swipe over News / Top restaurants / Town square changes the part instead
+      // (except from the very left edge, which always closes the page)
+      const fromTheLeftEdge = touch.clientX < LEFT_EDGE_PIXELS;
+      const overTheParts = phoneTabsShowing() && Boolean(event.target.closest('.cp-columns'));
+      swipe = {
+        x: touch.clientX,
+        y: touch.clientY,
+        time: performance.now(),
+        following: false,
+        moved: 0,
+        overTheParts: overTheParts && !fromTheLeftEdge,
+      };
     }, { passive: true });
 
     page.addEventListener('touchmove', event => {
@@ -1422,6 +1435,12 @@
         }
         const clearlySideways = movedRight > 16 && movedRight > movedUpOrDown * 2;
         if (!clearlySideways) {
+          return;
+        }
+        // swiping right over the parts goes back a part; only from News (the first) does it close
+        const onFirstPart = partShowing() === PART_ORDER[0];
+        if (swipe.overTheParts && !onFirstPart) {
+          swipe = null;
           return;
         }
         swipe.following = true;
@@ -1879,12 +1898,121 @@
     startPageTimers(city, viewer);
   }
 
-  // phone tabs: show one part at a time
-  function showPart(partName) {
-    page.querySelector('.cp-columns').dataset.showing = partName;
+  // phone tabs: show one part at a time.
+  // direction: 1 slides the new part in from the right, -1 from the left, left out: no slide
+  function showPart(partName, direction) {
+    const columns = page.querySelector('.cp-columns');
+    if (!columns || columns.dataset.showing === partName) {
+      return;
+    }
+    if (direction === undefined) {
+      const oldPlace = PART_ORDER.indexOf(columns.dataset.showing);
+      const newPlace = PART_ORDER.indexOf(partName);
+      direction = newPlace > oldPlace ? 1 : -1;
+    }
+    columns.dataset.showing = partName;
     for (const tab of page.querySelectorAll('.cp-tabs button')) {
       tab.setAttribute('aria-selected', String(tab.dataset.part === partName));
     }
+    const shownPart = columns.querySelector('.cp-part[data-part="' + partName + '"]');
+    if (shownPart) {
+      const from = direction > 0 ? '48px' : '-48px';
+      shownPart.animate(
+        [{ transform: 'translateX(' + from + ')', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 260, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+      );
+    }
+  }
+
+  /* ---------- moving between News, Top restaurants and Town square (phones) ----------
+     - Swipe left over them: the next one. Swipe right: the one before.
+       (Swiping right on News, the first one, still closes the page; see followSwipeToExit.)
+     - Press a tab and slide your finger along the tabs: each tab you pass over opens. */
+  const PART_ORDER = ['news', 'eat', 'board'];
+  const PART_SWIPE_PIXELS = 50;   // how far sideways a swipe goes to change the part
+  const LEFT_EDGE_PIXELS = 24;    // a swipe starting this close to the left edge always closes the page
+
+  // true on a phone, where the parts are tabs (style.css shows .cp-tabs below 820px wide)
+  function phoneTabsShowing() {
+    const tabs = page.querySelector('.cp-tabs');
+    return Boolean(tabs) && getComputedStyle(tabs).display !== 'none';
+  }
+
+  function partShowing() {
+    const columns = page.querySelector('.cp-columns');
+    return columns ? columns.dataset.showing : PART_ORDER[0];
+  }
+
+  // true when the finger is on a row that scrolls sideways by itself (like the filter chips)
+  function onASidewaysRow(element) {
+    for (let node = element; node && node !== page; node = node.parentElement) {
+      const scrollsSideways = node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).overflowX !== 'visible';
+      if (scrollsSideways) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function followSwipesBetweenParts() {
+    let start = null;
+    page.addEventListener('touchstart', event => {
+      start = null;
+      const overTheParts = event.target.closest('.cp-columns');
+      const busy = closing || event.touches.length !== 1 || event.target.closest('.cp-thread');
+      if (!overTheParts || busy || !phoneTabsShowing() || onASidewaysRow(event.target)) {
+        return;
+      }
+      const touch = event.touches[0];
+      if (touch.clientX < LEFT_EDGE_PIXELS) {
+        return;
+      }
+      start = { x: touch.clientX, y: touch.clientY };
+    }, { passive: true });
+
+    page.addEventListener('touchend', event => {
+      if (!start) {
+        return;
+      }
+      const touch = event.changedTouches[0];
+      const across = touch.clientX - start.x;
+      const upOrDown = Math.abs(touch.clientY - start.y);
+      start = null;
+      const sidewaysEnough = Math.abs(across) > PART_SWIPE_PIXELS && Math.abs(across) > upOrDown * 1.5;
+      if (!sidewaysEnough) {
+        return;
+      }
+      const place = PART_ORDER.indexOf(partShowing());
+      // finger to the left: the next part comes in from the right
+      const step = across < 0 ? 1 : -1;
+      const newPlace = place + step;
+      if (newPlace < 0 || newPlace >= PART_ORDER.length) {
+        return; // (right on News is the page closing, handled by followSwipeToExit)
+      }
+      showPart(PART_ORDER[newPlace], step);
+    }, { passive: true });
+  }
+
+  function followDragAcrossTabs() {
+    let dragging = false;
+    page.addEventListener('pointerdown', event => {
+      dragging = Boolean(event.target.closest('.cp-tabs button'));
+    });
+    page.addEventListener('pointermove', event => {
+      if (!dragging) {
+        return;
+      }
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      const tab = under && under.closest('.cp-tabs button');
+      if (tab) {
+        showPart(tab.dataset.part);
+      }
+    });
+    const stopDragging = () => {
+      dragging = false;
+    };
+    page.addEventListener('pointerup', stopDragging);
+    page.addEventListener('pointercancel', stopDragging);
   }
 
   // the badge under the city's name: are you a local here?

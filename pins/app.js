@@ -2680,6 +2680,7 @@
 
     function setYou(p) {
       myGeo = p;
+      rememberWhereIWas(p);
       if (!youDot) youDot = L.marker(p, {
         icon: L.divIcon({
           className: 'pinwrap',
@@ -13310,11 +13311,103 @@
     return insideLeftAndRight && insideTopAndBottom;
   }
 
+  /* ---------- opening where you just were ----------
+     While the app is open it notes, now and then, the time and where you are. Opened again within
+     RECENT_VISIT_MINUTES of that, it opens right on that spot instead of on the globe. */
+  const RECENT_VISIT_MINUTES = 30;
+  const NOTE_THE_TIME_EVERY_MS = 30 * 1000;
+  const LAST_SEEN_KEY = 'pins.lastSeenAt';
+  const LAST_SPOT_KEY = 'pins.lastSpot';
+
+  function noteTheTime() {
+    try {
+      localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
+    } catch (storageFull) {
+      // nothing to do: next time just opens on the globe
+    }
+  }
+
+  // spot: [lat, lng] or {lat, lng}
+  function rememberWhereIWas(spot) {
+    const lat = Array.isArray(spot) ? spot[0] : spot.lat;
+    const lng = Array.isArray(spot) ? spot[1] : spot.lng;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return;
+    }
+    try {
+      localStorage.setItem(LAST_SPOT_KEY, JSON.stringify([lat, lng]));
+    } catch (storageFull) {
+      // nothing to do
+    }
+  }
+
+  function lastSpot() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAST_SPOT_KEY));
+      const looksRight = Array.isArray(saved) && Number.isFinite(saved[0]) && Number.isFinite(saved[1]);
+      return looksRight ? saved : null;
+    } catch (badSave) {
+      return null;
+    }
+  }
+
+  function usedTheAppJustNow() {
+    const lastSeenAt = Number(localStorage.getItem(LAST_SEEN_KEY));
+    if (!lastSeenAt) {
+      return false;
+    }
+    const minutesAway = (Date.now() - lastSeenAt) / 60000;
+    return minutesAway < RECENT_VISIT_MINUTES;
+  }
+
+  // the time is noted every so often while the app is open, and as it's left
+  // (read first above, at opening, before it's noted again)
+  setTimeout(noteTheTime, NOTE_THE_TIME_EVERY_MS);
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      noteTheTime();
+    }
+  }, NOTE_THE_TIME_EVERY_MS);
+  document.addEventListener('visibilitychange', noteTheTime);
+  window.addEventListener('pagehide', noteTheTime);
+
+  // opens straight on the spot you were at (or your pin), then moves over if you've moved since
+  function openRightWhereIAm(myPin) {
+    const startSpot = lastSpot() || myPin || CENTER;
+    map.setView(startSpot, LOOK_OUT_ZOOM, {
+      animate: false
+    });
+    map.moveCamera({
+      pitch: LOOK_OUT_TILT
+    });
+    const NAME_AFTER_OPENING_MS = 300;
+    setTimeout(updateMyName, NAME_AFTER_OPENING_MS);
+    findMeForTheOpening(here => {
+      if (!here) {
+        return;
+      }
+      setYou(here);
+      drawPins();
+      const MOVED_SINCE_METERS = 150;
+      if (metersBetween(here, startSpot) > MOVED_SINCE_METERS) {
+        map.setView(here, LOOK_OUT_ZOOM, {
+          animate: false
+        });
+      }
+    });
+  }
+
   // Opening the app, signed in: the globe turns while the app finds you, then flies down to
   // where you are (or to your pin, if you're near it or location is off). Your 📍 drops onto
   // your pin when you land near it.
   function openOnGlobeAndFlyHome() {
     const myPin = posOf('me');
+    // back in the app soon after leaving it (or after it reloaded): straight to where you are,
+    // no globe. The globe and the flight down are only for when you've been away a while.
+    if (usedTheAppJustNow()) {
+      openRightWhereIAm(myPin);
+      return;
+    }
     map.showSpinningGlobe(myPin || CENTER);
     showFindingYou(true);
     const findingSince = performance.now();

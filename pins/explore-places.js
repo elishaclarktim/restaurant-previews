@@ -1302,7 +1302,8 @@
      event. Swipe up for the next one, each a little farther away than the last. Tap anywhere
      outside the window to close it all: the map comes back into focus, glides back to where it
      was, and the city pins drop back down. */
-  const FEED_SHOWS_AFTER_MS = 450;    // the city pins fly up first, then the window comes up
+  const FEED_SHOWS_AFTER_MS = 40;     // the window comes up right away
+  const MAP_WAITS_FOR_FEED_MS = 650;  // the map behind only starts moving once the window is up
   const FEED_FIRST_SLIDES = 15;       // events put in the feed at first...
   const FEED_MORE_SLIDES = 15;        // ...and how many more each time you get near the end
   const NEAR_ME_METERS = 80000;       // you're this close to where you're looking: distances count from you
@@ -1452,8 +1453,9 @@
     overlay.className = 'event-feed';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap outside to close.');
-    overlay.innerHTML = '<div class="ef-column"><div class="ef-city"></div><div class="ef-list"></div></div>';
+    overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap an event to read all about it.');
+    overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Close events">✕</button>' +
+      '<div class="ef-column"><div class="ef-city"></div><div class="ef-list"></div></div>';
     document.body.appendChild(overlay);
     document.documentElement.classList.add('event-feed-open');
     const found = feedCities();
@@ -1467,6 +1469,7 @@
       items: [],
       drawn: 0,
       cameraBefore,
+      mapMayMove: false, // the map waits until the window is all the way up
     };
     showCity(0, 0);
     followSidewaysSwipes();
@@ -1485,9 +1488,22 @@
       clearTimeout(feed.mapTimer);
       feed.mapTimer = setTimeout(() => moveMapBehind(onSlide), MAP_FOLLOWS_AFTER_MS);
     }, { passive: true });
-    moveMapBehind(0);
+    // first the window opens, then the map behind starts gliding to the event on screen
+    feed.mapStartTimer = setTimeout(() => {
+      if (!feed) {
+        return;
+      }
+      feed.mapMayMove = true;
+      const slideHeight = feed.list.clientHeight || 1;
+      const onSlide = Math.round(feed.list.scrollTop / slideHeight);
+      moveMapBehind(onSlide);
+    }, MAP_WAITS_FOR_FEED_MS);
     // a tap outside the window (anywhere that isn't a card or the city bar) closes it all
     overlay.addEventListener('click', event => {
+      if (event.target.closest('.ef-exit')) {
+        setEventsOnly(false, true);
+        return;
+      }
       const cityButton = event.target.closest('[data-city-step]');
       if (cityButton) {
         stepCity(Number(cityButton.dataset.cityStep));
@@ -1503,6 +1519,14 @@
       const typeButton = event.target.closest('[data-event-type]');
       if (typeButton) {
         showType(typeButton.dataset.eventType);
+        return;
+      }
+      // a tap on an event (but not on a link or button in it) opens its details full size
+      const card = event.target.closest('.ef-card');
+      const onLinkOrButton = event.target.closest('a, button');
+      if (card && !card.classList.contains('ef-empty') && !onLinkOrButton) {
+        const slide = card.closest('.ef-slide');
+        openDetails(Number(slide.dataset.index), card);
         return;
       }
       if (!event.target.closest('.ef-card, .ef-city')) {
@@ -1857,7 +1881,7 @@
      drawn plenty of, and while the feed is open the map's own windows and pins are hidden
      (style.css: .event-feed-open) so the phone isn't drawing things nobody can see. */
   function moveMapBehind(index) {
-    if (!feed || !feed.items[index] || feed.showing === index) {
+    if (!feed || !feed.mapMayMove || !feed.items[index] || feed.showing === index) {
       return;
     }
     feed.showing = index;
@@ -1880,6 +1904,7 @@
     const closing = feed;
     feed = null;
     clearTimeout(closing.mapTimer);
+    clearTimeout(closing.mapStartTimer);
     document.documentElement.classList.remove('event-feed-open');
     closing.overlay.classList.remove('open');
     closing.overlay.classList.add('closing');

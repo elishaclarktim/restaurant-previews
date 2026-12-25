@@ -13206,3 +13206,97 @@ body.map-moving .region-switcher {
   opacity: 0 !important;
   pointer-events: none !important
 }
+
+/* ---------- the event feed, round two ---------- */
+
+/* The map itself is blurred (a see-through blur over a 3D map doesn't work on every phone).
+   It's made a touch bigger too, so the blurred edges don't show a soft border. */
+#map {
+  transition: filter .5s ease, scale .5s ease
+}
+
+.event-feed-open #map {
+  filter: blur(14px) saturate(130%);
+  scale: 1.06
+}
+
+/* the Pin in button and the "my location" button glide off to the right with the side bar,
+   and come back the same way */
+.pin-it,
+.locate-btn {
+  translate: 0 0;
+  scale: 1;
+  transition: opacity .35s ease, background-color .15s, transform .15s,
+    translate .55s cubic-bezier(.3, .9, .3, 1), scale .55s cubic-bezier(.3, .9, .3, 1)
+}
+
+.event-feed-open .pin-it,
+.event-feed-open .locate-btn {
+  translate: 180% 0;
+  scale: .55;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: translate .55s cubic-bezier(.6, 0, .8, .4), scale .55s cubic-bezier(.6, 0, .8, .4), opacity .45s ease .1s
+}
+
+/* the Virginia pill stays away the whole time the feed is open, even while the map is moving */
+html.event-feed-open .region-switcher,
+html.event-feed-open body.map-moving .region-switcher {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+/* the events and the city bar in the middle of the screen, on phones too */
+@media (max-width: 600px) {
+  .ef-column {
+    left: 12px;
+    right: 12px;
+    width: auto
+  }
+}
+
+/* the way out: an X at the top of the city bar */
+.ef-exit {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .25);
+  background: rgba(20, 22, 26, .55);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent
+}
+
+.ef-exit:active {
+  transform: scale(.92)
+}
+
+/* a card can be tapped to open its details */
+.ef-card {
+  cursor: pointer
+}
+
+/* on a phone the events start a little lower, so the X has its own room above them */
+@media (max-width: 600px) {
+  .ef-column {
+    top: calc(58px + env(safe-area-inset-top))
+  }
+}
+
+/* city page tabs: a finger can slide along them sideways (city-page.js followDragAcrossTabs),
+   so the browser doesn't take a sideways drag there for itself */
+.cp-tabs {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none
+}
