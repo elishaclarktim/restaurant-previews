@@ -6267,7 +6267,8 @@
       const same = pop && pop.id === id;
       pop = {
         id,
-        big: big || !markers.has(id),
+        // always the whole profile page: there's no small card any more (tapping someone on the map opens it all)
+        big: true,
         dirty: true,
         // while the map glides over to the pin, the card keeps finding its best spot; after that it stays put
         // the card waits at the top middle until the map has slid the pin under it (see centerPinAndCardLater)
@@ -6453,6 +6454,8 @@
 
     function setPopBig(big) {
       if (!pop || pop.big === big) return;
+      // no small card any more: "shrinking" a profile closes it, gliding back into their pin
+      if (!big) return closePop(true);
       if (big && !S.me && pop.id !== 'me') return toast('Create an account to see profiles.');
       if (!big && !markers.has(pop.id)) return closePop(true); // nothing to shrink to: glide away
       popEl.classList.remove('in');
