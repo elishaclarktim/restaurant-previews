@@ -3305,15 +3305,7 @@
       bioBox.style.height = 'auto';
       bioBox.style.height = bioBox.scrollHeight + 'px';
     }
-    // typing: the bio grows with its lines, and the @name and link boxes widen with what's typed
-    popBody.addEventListener('input', event => {
-      const box = event.target;
-      if (box.classList.contains('inline-bio')) {
-        fitBioBox();
-      } else if (box.matches('input.inline-edit') && box.hasAttribute('size')) {
-        box.size = Math.max(box.name === 'handle' ? 3 : 6, box.value.length);
-      }
-    });
+
 
     /* ---------- your live pin, in a drop-down next to your @name ----------
        The "Live pin" button opens a panel right under your name (pushing the rest down) with the
@@ -12794,6 +12786,15 @@
       refresh();
       openPop('me', true);
   }
+  // typing: the bio grows with its lines, and the @name and link boxes widen with what's typed
+  popBody.addEventListener('input', event => {
+    const box = event.target;
+    if (box.classList.contains('inline-bio')) {
+      fitBioBox();
+    } else if (box.matches('input.inline-edit') && box.hasAttribute('size')) {
+      box.size = Math.max(box.name === 'handle' ? 3 : 6, box.value.length);
+    }
+  });
   popBody.addEventListener('submit', event => {
     if (event.target.id !== 'profileForm') return;
     event.preventDefault();
