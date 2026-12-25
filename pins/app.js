@@ -1991,9 +1991,6 @@
     postPeek.hidden = true;
     document.body.appendChild(postPeek);
     let peekPlace = null;   // the place whose post is showing
-    // while true, the preview is pushed back onto the screen if its pin is near an edge.
-    // Once the pin is far enough inside the screen, the preview sits right above it from then on.
-    let peekKeptOnScreen = false;
 
     // the clock time a post was taken, like "12:34 PM"
     function clockTime(ts) {
@@ -2003,7 +2000,6 @@
     function showPostPeek(c) {
       const post = c.last;
       peekPlace = c;
-      peekKeptOnScreen = true;
       noteDialPin(c);
       // the map turns to the time of day the post was taken: noon looks like day, late night like night
       if (map.showLightFrom) {
@@ -2021,6 +2017,7 @@
       const wasAlreadyShowing = !postPeek.hidden;
       postPeek.hidden = false;
       placePostPeek();
+      slidePeekIntoView();
       if (wasAlreadyShowing) {
         // moving from one pin to the next (like with the dial): a soft fade, not a new pop
         postPeek.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
@@ -2040,15 +2037,29 @@
     }
 
     // sits just above the pin, and moves with the map
+    // The preview always sits right above its pin and moves with the map (it never jumps).
+    // If the pin is too close to an edge for it to fit, the map slides over a little instead
+    // (see slidePeekIntoView), carrying the pin and its preview onto the screen together.
     function placePostPeek() {
       if (!peekPlace || postPeek.hidden) return;
+      const spot = peekSpot();
+      postPeek.style.translate = `${spot.left}px ${spot.top}px`;
+    }
+
+    // where the preview goes: centered right above the pin
+    function peekSpot() {
       const spot = map.latLngToContainerPoint([peekPlace.lat, peekPlace.lng]);
       const box = map.getContainer().getBoundingClientRect();
       const PIN_HEIGHT = 44;
-      // right above the pin
-      let left = box.left + spot.x - postPeek.offsetWidth / 2;
-      let top = box.top + spot.y - PIN_HEIGHT - postPeek.offsetHeight - 8;
+      const left = box.left + spot.x - postPeek.offsetWidth / 2;
+      const top = box.top + spot.y - PIN_HEIGHT - postPeek.offsetHeight - 8;
+      return { left, top };
+    }
 
+    // slide the map just enough that the preview (above its pin) fits on the screen
+    function slidePeekIntoView() {
+      if (!peekPlace || postPeek.hidden) return;
+      const spot = peekSpot();
       // how far from each screen edge it has to stay (the side bar takes up the right edge)
       const EDGE_GAP = 10;
       const SIDE_BAR_ROOM = 84;
@@ -2056,19 +2067,15 @@
       const rightmost = window.innerWidth - SIDE_BAR_ROOM - postPeek.offsetWidth;
       const topmost = EDGE_GAP;
       const bottommost = window.innerHeight - EDGE_GAP - postPeek.offsetHeight;
-      const fitsAbovePin = left >= leftmost && left <= rightmost && top >= topmost && top <= bottommost;
-
-      if (fitsAbovePin) {
-        // the pin is well on screen now: stay right above it from here on,
-        // even if the map is later dragged so it goes off the edge
-        peekKeptOnScreen = false;
-      }
-      if (peekKeptOnScreen) {
-        // the pin is near an edge: slide the preview back onto the screen
-        left = Math.min(Math.max(left, leftmost), rightmost);
-        top = Math.min(Math.max(top, topmost), bottommost);
-      }
-      postPeek.style.translate = `${left}px ${top}px`;
+      let slideX = 0;
+      let slideY = 0;
+      if (spot.left < leftmost) slideX = spot.left - leftmost;
+      if (spot.left > rightmost) slideX = spot.left - rightmost;
+      if (spot.top < topmost) slideY = spot.top - topmost;
+      if (spot.top > bottommost) slideY = spot.top - bottommost;
+      const fitsAlready = slideX === 0 && slideY === 0;
+      if (fitsAlready) return;
+      map.panBy([slideX, slideY], { duration: calm() ? 0 : 0.45, easeLinearity: 0.25 });
     }
     map.on('move', placePostPeek);
     // a quick tap somewhere else closes the preview,

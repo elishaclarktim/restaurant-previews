@@ -354,7 +354,10 @@
           }
         }
         item.choice = 'full';
-        flyToItIfFar(item);
+        const flyingThere = flyToItIfFar(item);
+        if (!flyingThere) {
+          slideOpenWindowIntoView(item); // close by: just make sure the opened window fits
+        }
         pinsMap.gl.triggerRepaint();
       } else {
         openBigWindow(item);
@@ -379,7 +382,7 @@
     const metersAway = metersApart(middle.lat, middle.lng, place.lat, place.lng);
     const drawnSmall = Boolean(item.lastSpot && item.lastSpot.sizeWhenSmall < FAR_EVENT_SIZE);
     if (metersAway < FAR_EVENT_METERS && !drawnSmall) {
-      return;
+      return false;
     }
     // the event's spot ends up a little below the middle, so its window above it has room
     const screenHeight = engine.getCanvas().clientHeight;
@@ -392,6 +395,41 @@
       duration: FLY_TO_EVENT_SECONDS * 1000,
       essential: true
     });
+    return true;
+  }
+
+  /* An event opened near the edge of the screen: the map glides over just enough that the whole
+     opened window shows. The window stays on its spot the whole time, so it moves along with the
+     map smoothly (it never jumps somewhere else to fit). */
+  const SLIDE_INTO_VIEW_MS = 420;
+  function slideOpenWindowIntoView(item) {
+    if (!item.lastSpot) {
+      return;
+    }
+    const engine = pinsMap.gl;
+    const screen = engine.getCanvas();
+    const room = roomOnScreen(screen.clientWidth, screen.clientHeight);
+    const measured = sizeOf(item, 'full');
+    const size = Math.max(item.lastSpot.sizeWhenSmall, OPENED_BY_TAP_SMALLEST);
+    const width = measured.width * size;
+    const height = measured.height * size;
+    const box = {
+      left: item.lastSpot.x - width / 2,
+      right: item.lastSpot.x + width / 2,
+      top: item.lastSpot.y - height,
+      bottom: item.lastSpot.y
+    };
+    let slideX = 0;
+    let slideY = 0;
+    if (box.left < room.left) slideX = box.left - room.left;
+    if (box.right > room.right) slideX = box.right - room.right;
+    if (box.top < room.top) slideY = box.top - room.top;
+    if (box.bottom > room.bottom) slideY = box.bottom - room.bottom;
+    const fitsAlready = slideX === 0 && slideY === 0;
+    if (fitsAlready) {
+      return;
+    }
+    engine.panBy([slideX, slideY], { duration: SLIDE_INTO_VIEW_MS, essential: true });
   }
 
   // redraw a window's insides when what it shows has changed (a new event is next, say).
