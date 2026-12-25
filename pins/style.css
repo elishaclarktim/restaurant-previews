@@ -12015,3 +12015,18 @@ body.map-moving .region-switcher {
   from { opacity: 0; scale: .7; }
   to { opacity: 1; scale: 1; }
 }
+
+/* your blue location dot can be tapped: it opens your profile */
+.pins-marker .you {
+  cursor: pointer;
+}
+/* an invisible ring around the dot, so it's easy to hit with a finger */
+.pins-marker .you {
+  position: relative;
+}
+.pins-marker .you::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+}

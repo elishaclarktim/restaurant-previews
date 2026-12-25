@@ -2498,11 +2498,15 @@
         icon: L.divIcon({
           className: 'pinwrap',
           iconSize: [16, 16],
-          html: '<div class="you"></div>'
+          html: '<div class="you" role="button" aria-label="You. Tap to open your profile"></div>'
         }),
-        interactive: false,
         zIndexOffset: -100
-      }).addTo(map);
+      })
+        // tapping your blue location dot opens your profile, just like tapping your pin
+        .on('click', () => {
+          if (S.me) openPop('me');
+        })
+        .addTo(map);
       else youDot.setLatLng(p);
     }
 
