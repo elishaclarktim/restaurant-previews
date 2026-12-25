@@ -2671,6 +2671,13 @@
       }
     }
 
+    // where you are (or null if the phone hasn't said yet), for other files like the event feed
+    window.PinsWhereIAm = () => {
+      if (!myGeo) return null;
+      if (Array.isArray(myGeo)) return { lat: myGeo[0], lng: myGeo[1] };
+      return { lat: myGeo.lat, lng: myGeo.lng };
+    };
+
     function setYou(p) {
       myGeo = p;
       if (!youDot) youDot = L.marker(p, {

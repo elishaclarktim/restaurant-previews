@@ -1279,11 +1279,202 @@
     });
   }
 
-  function setEventsOnly(turnOn) {
+  /* ---------- the event feed ----------
+     Press Events: the city pins fly up into the sky, the map pulls back over the events around
+     where you're looking, then the map blurs and a big event window comes up with the closest
+     event. Swipe up for the next one, each a little farther away than the last. Tap anywhere
+     outside the window to close it all: the map comes back into focus, glides back to where it
+     was, and the city pins drop back down. */
+  const FEED_SHOWS_AFTER_MS = 1400;   // the map's trip out (showAllEvents) before the window comes up
+  const FEED_FIRST_SLIDES = 15;       // events put in the feed at first...
+  const FEED_MORE_SLIDES = 15;        // ...and how many more each time you get near the end
+  const NEAR_ME_METERS = 80000;       // you're this close to where you're looking: distances count from you
+  const METERS_PER_MILE = 1609.34;
+  const FEED_CLOSE_MS = 320;
+  let feed = null;                    // the open feed: { overlay, list, items, drawn, cameraBefore }
+  let feedTimer = null;
+
+  // every upcoming event around where you're looking, closest first (soonest first at the same place)
+  function feedItems() {
+    const middle = pinsMap.gl.getCenter();
+    const me = window.PinsWhereIAm ? window.PinsWhereIAm() : null;
+    const countFromMe = Boolean(me) && metersApart(me.lat, me.lng, middle.lat, middle.lng) < NEAR_ME_METERS;
+    const from = countFromMe ? me : middle;
+    const items = [];
+    for (const group of placesNearby()) {
+      const meters = metersApart(from.lat, from.lng, group.place.lat, group.place.lng);
+      for (const event of upcomingAt(group)) {
+        items.push({ group, event, meters, countFromMe });
+      }
+    }
+    items.sort((a, b) => (a.meters - b.meters) || (a.event.start - b.event.start));
+    return items;
+  }
+
+  function distanceText(item) {
+    const miles = item.meters / METERS_PER_MILE;
+    const amount = miles < 0.1 ? 'Right here' : (miles < 10 ? miles.toFixed(1) : Math.round(miles)) + ' mi';
+    if (miles < 0.1) {
+      return amount;
+    }
+    return amount + (item.countFromMe ? ' away' : ' from here');
+  }
+
+  function feedSlideHtml(item, index, total) {
+    const event = item.event;
+    const place = item.group.place;
+    const picture = event.image || mapPictureOf(place);
+    let html = '<article class="ef-slide" data-index="' + index + '">';
+    html += '<div class="ef-card">';
+    if (picture) {
+      html += '<div class="ew-cover ef-cover"><img alt="" loading="lazy" src="' + safeAttribute(picture) + '"></div>';
+    }
+    html += '<div class="ew-body ef-body' + (picture ? '' : ' no-picture') + '">';
+    html += '<div class="xw-top"><span class="xw-kind">' + safe(event.kind) + '</span>';
+    html += '<span class="ew-when">' + safe(event.when) + '</span></div>';
+    html += '<h2 class="ew-title">' + safe(event.title) + '</h2>';
+    html += '<div class="ef-where"><b>' + safe(place.venue) + '</b> · ' + safe(distanceText(item)) + '</div>';
+    if (event.cost) {
+      html += '<div class="ew-cost">' + safe(event.cost) + '</div>';
+    }
+    if (event.description) {
+      html += '<p class="ew-description ef-description">' + safe(event.description) + '</p>';
+    }
+    html += '<div class="ew-buttons">';
+    if (event.link) {
+      html += '<a class="ew-button ew-main" target="_blank" rel="noopener" href="' + safeAttribute(event.link) + '">Event page</a>';
+    }
+    html += '<a class="ew-button" target="_blank" rel="noopener" href="' + safeAttribute(directionsLink(place)) + '">Directions</a>';
+    html += '</div>';
+    html += '<div class="xw-verified"><span class="xw-check">✓</span>' + safe(event.verified) + '</div>';
+    html += '<div class="ef-count">' + (index + 1) + ' of ' + total + (index === 0 && total > 1 ? ' · swipe up for the next one' : '') + '</div>';
+    html += '</div></div></article>';
+    return html;
+  }
+
+  // puts the next few events into the feed (it only holds what you're likely to swipe to)
+  function drawMoreSlides(howMany) {
+    const start = feed.drawn;
+    const end = Math.min(feed.items.length, start + howMany);
+    if (start >= end) {
+      return;
+    }
+    const holder = document.createElement('div');
+    let html = '';
+    for (let index = start; index < end; index++) {
+      html += feedSlideHtml(feed.items[index], index, feed.items.length);
+    }
+    holder.innerHTML = html;
+    const slides = [...holder.children];
+    slides.forEach((slide, offset) => {
+      const card = slide.querySelector('.ef-card');
+      giveKindColors(card, lookFor(feed.items[start + offset].event));
+      feed.list.appendChild(slide);
+    });
+    feed.drawn = end;
+  }
+
+  // the city pins fly up into the sky (and drop back down), each a moment after the last
+  function flyCityPins(up) {
+    const pins = document.querySelectorAll('.news-pin:not(.landmark-pin)');
+    const MOST_DELAY_MS = 220;
+    pins.forEach((pin, index) => {
+      pin.style.setProperty('--fly-delay', Math.round((index / Math.max(1, pins.length)) * MOST_DELAY_MS) + 'ms');
+    });
+    document.documentElement.classList.toggle('city-pins-up', up);
+  }
+
+  function openFeed(cameraBefore) {
+    if (feed) {
+      return;
+    }
+    const overlay = document.createElement('div');
+    overlay.className = 'event-feed';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap outside to close.');
+    overlay.innerHTML = '<div class="ef-list"></div>';
+    document.body.appendChild(overlay);
+    feed = {
+      overlay,
+      list: overlay.querySelector('.ef-list'),
+      items: feedItems(),
+      drawn: 0,
+      cameraBefore,
+    };
+    if (feed.items.length === 0) {
+      feed.list.innerHTML = '<article class="ef-slide"><div class="ef-card ef-empty"><h2 class="ew-title">No events coming up around here yet</h2>' +
+        '<p class="ew-description">Move the map somewhere else and press Events again.</p></div></article>';
+    } else {
+      drawMoreSlides(FEED_FIRST_SLIDES);
+    }
+    // near the end of what's there: add the next few
+    feed.list.addEventListener('scroll', () => {
+      if (!feed) {
+        return;
+      }
+      const slideHeight = feed.list.clientHeight || 1;
+      const onSlide = Math.round(feed.list.scrollTop / slideHeight);
+      if (onSlide >= feed.drawn - 4) {
+        drawMoreSlides(FEED_MORE_SLIDES);
+      }
+    }, { passive: true });
+    // a tap outside the window (anywhere that isn't a card) closes it all
+    overlay.addEventListener('click', event => {
+      if (!event.target.closest('.ef-card')) {
+        setEventsOnly(false, true);
+      }
+    });
+    requestAnimationFrame(() => overlay.classList.add('open'));
+  }
+
+  function closeFeed(goBack) {
+    clearTimeout(feedTimer);
+    if (!feed) {
+      return;
+    }
+    const closing = feed;
+    feed = null;
+    closing.overlay.classList.remove('open');
+    closing.overlay.classList.add('closing');
+    setTimeout(() => closing.overlay.remove(), FEED_CLOSE_MS);
+    // back to where you were looking before
+    if (goBack && closing.cameraBefore) {
+      pinsMap.gl.flyTo({ ...closing.cameraBefore, duration: 1200, essential: true });
+    }
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && feed) {
+      setEventsOnly(false, true);
+    }
+  });
+
+  // turnOn: show only events (and open the feed). goBack: when turning off, return the map to where it was
+  function setEventsOnly(turnOn, goBack) {
     if (eventsOnly === turnOn) {
       return;
     }
     eventsOnly = turnOn;
+    if (turnOn) {
+      const engine = pinsMap.gl;
+      const cameraBefore = {
+        center: engine.getCenter(),
+        zoom: engine.getZoom(),
+        pitch: engine.getPitch(),
+        bearing: engine.getBearing(),
+      };
+      flyCityPins(true);
+      clearTimeout(feedTimer);
+      feedTimer = setTimeout(() => {
+        if (eventsOnly) {
+          openFeed(cameraBefore);
+        }
+      }, FEED_SHOWS_AFTER_MS);
+    } else {
+      closeFeed(goBack);
+      flyCityPins(false);
+    }
     document.documentElement.classList.toggle('events-only', turnOn);
     const button = document.getElementById('btnEvents');
     if (button) {
@@ -1546,7 +1737,8 @@
 
   function startLightingUpBuildings() {
     const engine = pinsMap.gl;
-    const canLightBuildings = USE_MARKERS && typeof pinsMap.usesMapbox === 'function' && pinsMap.usesMapbox();
+    const turnedOn = NEW_LOOK.lightUpEventBuildings === true; // lightUpEventBuildings in map-settings.js
+    const canLightBuildings = turnedOn && USE_MARKERS && typeof pinsMap.usesMapbox === 'function' && pinsMap.usesMapbox();
     if (!canLightBuildings) {
       return;
     }

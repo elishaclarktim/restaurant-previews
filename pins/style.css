@@ -12713,3 +12713,180 @@ body.map-moving .region-switcher {
 .city-page.swiping-away {
   transition: none !important
 }
+
+/* ---------- the event feed (explore-places.js): the map blurs, one big event at a time ---------- */
+.event-feed {
+  position: fixed;
+  inset: 0;
+  z-index: 990; /* under the side bar, so it stays sharp and usable */
+  background: rgba(4, 6, 10, .28);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  opacity: 0;
+  transition: opacity .35s ease, backdrop-filter .5s ease, -webkit-backdrop-filter .5s ease
+}
+
+.event-feed.open {
+  opacity: 1;
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%)
+}
+
+.event-feed.closing {
+  opacity: 0;
+  transition-duration: .3s
+}
+
+/* the window: one event fills it, swipe up for the next */
+.ef-list {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(600px, calc(100vw - 2 * 80px));
+  transform: translateX(-50%) translateY(40px) scale(.96);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  transition: transform .45s cubic-bezier(.2, .9, .25, 1.05)
+}
+
+.ef-list::-webkit-scrollbar {
+  display: none
+}
+
+.event-feed.open .ef-list {
+  transform: translateX(-50%)
+}
+
+@media (max-width: 600px) {
+  .ef-list {
+    left: 0;
+    width: auto;
+    right: 72px;
+    transform: translateY(40px) scale(.96)
+  }
+
+  .event-feed.open .ef-list {
+    transform: none
+  }
+}
+
+.ef-slide {
+  height: 100%;
+  padding: 18px 20px; /* room for the glow, so it isn't cut off */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  scroll-snap-align: start;
+  scroll-snap-stop: always /* one event per swipe */
+}
+
+.ef-card {
+  position: relative;
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  background: linear-gradient(170deg, var(--kind-tint, rgba(255, 255, 255, .06)), rgba(12, 13, 15, 0) 45%), rgba(12, 13, 15, .9);
+  border: 1px solid var(--kind-edge, rgba(255, 255, 255, .12));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45
+}
+
+.ef-cover {
+  flex: none;
+  height: min(34vh, 260px)
+}
+
+.ef-body {
+  overflow: hidden
+}
+
+.ef-body.no-picture {
+  margin-top: 0;
+  padding-top: 22px
+}
+
+.ef-card .xw-kind {
+  background: var(--kind);
+  color: var(--kind-ink)
+}
+
+.ef-card .ew-button.ew-main {
+  background: var(--kind);
+  color: var(--kind-ink)
+}
+
+.ef-where {
+  color: var(--ink);
+  font-size: 13.5px
+}
+
+.ef-where b {
+  color: var(--white)
+}
+
+/* long descriptions are cut short, so the whole event fits on screen */
+.ef-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden
+}
+
+.ef-count {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px
+}
+
+.ef-empty {
+  padding: 26px 22px
+}
+
+/* ---------- city pins fly up into the sky while the event feed is open, and drop back after ---------- */
+.news-pin:not(.landmark-pin) {
+  translate: 0 0;
+  transition: opacity .25s ease, translate .7s cubic-bezier(.2, 1.25, .4, 1) var(--fly-delay, 0ms)
+}
+
+.city-pins-up .news-pin:not(.landmark-pin) {
+  translate: 0 -110vh;
+  opacity: 0;
+  pointer-events: none;
+  transition: translate .8s cubic-bezier(.55, 0, .8, .2) var(--fly-delay, 0ms), opacity .5s ease calc(var(--fly-delay, 0ms) + .3s)
+}
+
+/* ---------- a soft glow in each event's own color, coming off its window's edge ---------- */
+.explore-window.kinded:not(.marker.short),
+.event-window.kinded {
+  box-shadow:
+    0 0 0 1px var(--kind-edge),
+    0 0 10px 0 color-mix(in srgb, var(--kind) 55%, transparent),
+    0 0 26px 2px color-mix(in srgb, var(--kind) 28%, transparent),
+    0 18px 50px rgba(0, 0, 0, .55),
+    inset 0 0 14px color-mix(in srgb, var(--kind) 14%, transparent)
+}
+
+.explore-window .xw-tag {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--kind) 45%, transparent),
+    0 0 8px 0 color-mix(in srgb, var(--kind) 55%, transparent),
+    0 0 20px 1px color-mix(in srgb, var(--kind) 26%, transparent),
+    0 10px 26px rgba(0, 0, 0, .45),
+    inset 0 1px 0 rgba(255, 255, 255, .16)
+}
+
+.ef-card {
+  box-shadow:
+    0 0 0 1px var(--kind-edge, rgba(255, 255, 255, .12)),
+    0 0 14px 0 color-mix(in srgb, var(--kind, #fff) 50%, transparent),
+    0 0 40px 4px color-mix(in srgb, var(--kind, #fff) 24%, transparent),
+    0 24px 70px rgba(0, 0, 0, .6),
+    inset 0 0 18px color-mix(in srgb, var(--kind, #fff) 12%, transparent)
+}

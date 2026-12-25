@@ -48,7 +48,8 @@ window.PINS_SETTINGS = {
     waterColor: 'hsl(204, 100%, 68%)', // bluer water             (Mapbox's own: hsl(200, 100%, 80%))
     parkColor: 'hsl(122, 55%, 68%)',   // greener parks and trees (Mapbox's own: hsl(115, 60%, 84%))
     eventMarkers: true,                // events show as a shiny icon on a glass label (tap one for its window)
-    eventBuildingColor: '#ff3347'      // the building where an event is lights up in this color
+    eventBuildingColor: '#ff3347',     // the building where an event is lights up in this color...
+    lightUpEventBuildings: false       // ...but only when this is true (turned off: it didn't look good)
   },
 
   /* ---------- the camera ---------- */
