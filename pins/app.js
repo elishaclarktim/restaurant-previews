@@ -1733,16 +1733,26 @@
     function groupFriends() {
       const zoom = map.getZoom();
       const friends = [];
+      let me = null;
       for (const [id, marker] of markers) {
         const profileIsOpen = Boolean(pop && pop.id === id); // whoever's card is open keeps their own pin
-        if (id === 'me' || profileIsOpen) {
+        if (profileIsOpen) {
           continue;
         }
         const latLng = marker.getLatLng();
-        friends.push({ id, latLng, flat: flatPixels(latLng, zoom) });
+        const person = { id, latLng, flat: flatPixels(latLng, zoom) };
+        if (id === 'me') {
+          me = person;
+        } else {
+          friends.push(person);
+        }
       }
       // the same order every time, so the same friends end up together
       friends.sort(compareIds);
+      // you go first, so friends close to you share your bubble (with you in the middle of it)
+      if (me) {
+        friends.unshift(me);
+      }
       const groups = [];
       for (const friend of friends) {
         const nearbyGroup = groups.find(group => {
@@ -1755,8 +1765,19 @@
           groups.push({ firstSpot: friend.flat, members: [friend] });
         }
       }
-      // each bubble sits in the middle of its friends
+      // you on your own don't get a bubble: you keep your own pin
+      const youAlone = group => group.members.length === 1 && group.members[0].id === 'me';
+      const youAloneAt = groups.findIndex(youAlone);
+      if (youAloneAt >= 0) {
+        groups.splice(youAloneAt, 1);
+      }
+      // each bubble sits in the middle of its friends (or right on your spot, when you're in it)
       for (const group of groups) {
+        const youInIt = group.members.find(member => member.id === 'me');
+        if (youInIt) {
+          group.middle = [youInIt.latLng.lat, youInIt.latLng.lng];
+          continue;
+        }
         let latTotal = 0;
         let lngTotal = 0;
         for (const member of group.members) {
@@ -1769,17 +1790,30 @@
     }
 
     // a bubble's insides: up to three faces, then how many friends are in it (when it's 2 or more)
+    // When you're in it, you're in the middle: one friend on your left, one on your right.
     function stackHtml(group) {
       const count = group.members.length;
+      const you = group.members.find(member => member.id === 'me');
+      let shown = group.members.slice(0, STACK_MOST_FACES);
+      if (you) {
+        const friendsInIt = group.members.filter(member => member.id !== 'me');
+        const leftFriend = friendsInIt[0];
+        const rightFriend = friendsInIt[1];
+        shown = [leftFriend, you, rightFriend].filter(Boolean);
+      }
       let faces = '';
-      for (const member of group.members.slice(0, STACK_MOST_FACES)) {
+      for (const member of shown) {
         const user = U(member.id);
         const photo = picOf(user);
         const face = photo ? `<img src="${esc(photo)}" alt="">` : SIL;
-        faces += `<span class="fs-face" style="--c:${esc(user.color)}">${face}</span>`;
+        const youClass = member.id === 'me' ? ' fs-you' : '';
+        faces += `<span class="fs-face${youClass}" style="--c:${esc(user.color)}">${face}</span>`;
       }
       const countHtml = count >= 2 ? `<span class="fs-count">${count}</span>` : '';
-      const label = count === 1 ? `${first(group.members[0].id)}. Tap to zoom in` : `${count} friends here. Tap to zoom in`;
+      let label = count === 1 ? `${first(group.members[0].id)}. Tap to zoom in` : `${count} friends here. Tap to zoom in`;
+      if (you) {
+        label = `You and ${count - 1} ${count - 1 === 1 ? 'friend' : 'friends'} here. Tap to zoom in`;
+      }
       return `<div class="friend-stack" role="button" aria-label="${esc(label)}">${faces}${countHtml}</div>`;
     }
 
@@ -1825,6 +1859,39 @@
         }
         if (!inStack && box.dataset.inStack) {
           delete box.dataset.inStack;
+          breakOffFromBubble(id, marker);
+        }
+      }
+    }
+
+    // where each person's bubble was, so their pin can come out of that spot when it breaks off
+    const bubbleSpotOf = new Map(); // id -> [lat, lng]
+    const BREAK_OFF_MS = 520;
+
+    // a pin leaving its bubble: it starts small at the bubble and slides out to its own spot
+    function breakOffFromBubble(id, marker) {
+      const bubbleSpot = bubbleSpotOf.get(id);
+      bubbleSpotOf.delete(id);
+      const pin = marker.getElement() && marker.getElement().firstElementChild;
+      if (!bubbleSpot || !pin || calm()) {
+        return;
+      }
+      const from = map.latLngToContainerPoint(L.latLng(bubbleSpot[0], bubbleSpot[1]));
+      const to = map.latLngToContainerPoint(marker.getLatLng());
+      const moveX = from.x - to.x;
+      const moveY = from.y - to.y;
+      pin.animate([
+        { transform: `translate(${moveX}px, ${moveY}px) scale(.6)`, opacity: 0.3 },
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 }
+      ], { duration: BREAK_OFF_MS, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    }
+
+    // the bubbles on the map now: who's in each one and where it sits
+    let bubblesOnMap = [];
+    function rememberBubbleSpots() {
+      for (const bubble of bubblesOnMap) {
+        for (const member of bubble.members) {
+          bubbleSpotOf.set(member.id, bubble.middle);
         }
       }
     }
@@ -1839,10 +1906,12 @@
         return;
       }
       if (!friendsStackNow()) {
+        rememberBubbleSpots();
         friendsInStacks = new Set();
         hideFriendPinsInStacks();
         if (stacksDrawnFor !== '') {
           stackLayer.clearLayers();
+          bubblesOnMap = [];
           stacksDrawnFor = '';
         }
         return;
@@ -1854,6 +1923,8 @@
           friendsInStacks.add(member.id);
         }
       }
+      // if someone is about to break off, remember where their bubble was (see breakOffFromBubble)
+      rememberBubbleSpots();
       hideFriendPinsInStacks();
       // only redraw the bubbles when who's in them, or where they are, has changed
       const drawingKey = groups.map(group => {
@@ -1866,6 +1937,7 @@
       }
       stacksDrawnFor = drawingKey;
       stackLayer.clearLayers();
+      bubblesOnMap = groups;
       for (const group of groups) {
         const bubble = L.marker(group.middle, {
           icon: L.divIcon({
@@ -11803,6 +11875,7 @@
 
   // the flight down from the globe to a spot, then landed().
   // People who turned off motion skip the flight: the map just goes there.
+  // landed(finishedTheFlight): finishedTheFlight is false when you touched the map and stopped it early
   function flyDownTo(destination, landed) {
     if (calm()) {
       map.setView(destination, LOOK_OUT_ZOOM, {
@@ -11811,10 +11884,10 @@
       map.moveCamera({
         pitch: LOOK_OUT_TILT
       });
-      landed();
+      landed(true);
       return;
     }
-    map.flyDownFromGlobe(destination).then(() => landed());
+    map.flyDownFromGlobe(destination).then(finishedTheFlight => landed(finishedTheFlight));
   }
 
   // true when a spot ([lat, lng]) is on the screen
@@ -11846,9 +11919,11 @@
       }
       whenReadyToFlyDown(destination, findingSince, () => {
         showFindingYou(false);
-        flyDownTo(destination, () => {
+        flyDownTo(destination, finishedTheFlight => {
+          // the 📍 only drops when the flight lands by itself. If you moved the map and stopped it,
+          // nothing drops (it looked like a random pin falling somewhere).
           const pinNow = posOf('me');
-          if (pinNow && spotIsOnScreen(pinNow)) {
+          if (finishedTheFlight && pinNow && spotIsOnScreen(pinNow)) {
             dropPinEmoji(pinNow);
           }
           // your @name shows under your pin once the 📍 has landed
