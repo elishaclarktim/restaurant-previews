@@ -100,20 +100,21 @@
   const MAPBOX_FAR_SHRINK_RANGE = 0.5;  // Mapbox's own setting for shrinking far buildings (used when farBuildings is off)
   const MAPBOX_BUILDINGS_RISEN_ZOOM = 15.3; // map-engine zoom where Mapbox's own buildings have finished rising
 
-  // the glowing tie-dye borders between countries on the globe (see addGlowingBorders)
+  // the country borders on the globe, with light traveling along them (see addGlowingBorders)
   const BORDER_SOURCE = 'pins-borders';
   const BORDER_MAP_DATA = 'mapbox://mapbox.mapbox-streets-v8'; // Mapbox's map data, which has the borders
-  const BORDER_GLOW_LAYER = 'pins-border-glow';
-  const BORDER_LINE_LAYER = 'pins-border-tie-dye';
-  const BORDER_GLOW_COLOR = '#ffe9f6';           // the soft glow around them, a touch of pink in the white
+  const BORDER_LINE_LAYER = 'pins-border-line';
+  const BORDER_BEAM_LAYER = 'pins-border-beam';
+  const BORDER_LINE_COLOR = '#ffffff';
+  const BORDER_LINE_OPACITY = 0.28;              // the border itself: a thin, faded line
   const BORDERS_FADE_FROM_ZOOM = 4;              // map-engine zoom: they start fading here...
   const BORDERS_GONE_AT_ZOOM = 6.5;              // ...and are gone here (about when a state fills the screen)
-  const TIE_DYE_IMAGE = 'pins-tie-dye';
-  const TIE_DYE_LENGTH = 220;                    // pixels along the border before the colors repeat
-  const TIE_DYE_THICKNESS = 4;                   // pixels across
-  const TIE_DYE_COLORS_ALONG_BORDER = ['#ff3d6e', '#ff9a3d', '#ffe14d', '#4dffa0', '#3dd8ff', '#7a6bff', '#e05cff'];
-  const TIE_DYE_FLOW_EVERY_MS = 120;             // how often the colors slide along...
-  const TIE_DYE_FLOW_STEP = 0.01;                // ...and how far each time (all the way around in about 12 seconds)
+  const BEAM_IMAGE = 'pins-border-beam';
+  const BEAM_SPACING = 360;                      // pixels along a border from one beam of light to the next
+  const BEAM_LENGTH = 70;                        // pixels: how long each beam is, its fading tail included
+  const BEAM_THICKNESS = 4;                      // pixels across (the picture; the line's width sets how thick it shows)
+  const BEAM_MOVE_EVERY_MS = 50;                 // how often the beams move along...
+  const BEAM_STEP = 0.006;                       // ...and how far each time (one spacing in about 8 seconds)
 
   // the buildings shown while zoomed out, where Mapbox's map has none (see addZoomedOutBuildings)
   const ZOOMED_OUT_BUILDINGS_LAYER = 'pins-zoomed-out-buildings';
@@ -513,7 +514,7 @@
         this.gl.on('style.load', () => this.keepBuildingsStanding());
         this.gl.on('style.load', () => this.addZoomedOutBuildings());
         this.gl.on('style.load', () => this.addGlowingBorders());
-        this.startTieDyeFlow();
+        this.startTieDyeFlow(); // the beams of light moving along the borders
         this.startNewLook();
         this.startTreesByZoom();
       }
@@ -1156,111 +1157,105 @@
       }
     }
 
-    /* ---------- glowing tie-dye borders (Mapbox only) ----------
-       The borders between countries light up on the globe: a soft white glow, with a thin line on
-       top in tie-dye colors that slowly flow along the border. They fade away as you zoom in to a
-       state, so the city views stay clean. The borders come from Mapbox's own map data. */
+    /* ---------- the borders between countries (Mapbox only) ----------
+       On the globe, each border is a thin, sharp, faded white line, and small beams of light
+       travel along it, from where the border starts toward where it ends. They fade away as you
+       zoom in to a state, so the city views stay clean. The borders come from Mapbox's map data. */
     addGlowingBorders() {
       if (this.gl.getLayer(BORDER_LINE_LAYER)) {
         return; // already on the map
       }
       try {
         this.gl.addSource(BORDER_SOURCE, { type: 'vector', url: BORDER_MAP_DATA });
-        this.drawTieDye(0);
+        this.drawBeams(0);
         // only the borders between countries on land (not the lines out at sea)
         const countryBordersOnLand = ['all',
           ['==', ['get', 'admin_level'], 0],
           ['!=', ['to-string', ['get', 'maritime']], 'true']
         ];
-        // strongest on the globe, gone by the time you're looking at a state
+        // as strong as it gets on the globe, gone by the time you're looking at a state
         const fadingIn = (strength) => ['interpolate', ['linear'], ['zoom'],
           0, strength, BORDERS_FADE_FROM_ZOOM, strength, BORDERS_GONE_AT_ZOOM, 0];
-        this.gl.addLayer({
-          id: BORDER_GLOW_LAYER,
+        const borderLayer = (id, paint) => ({
+          id,
           type: 'line',
           source: BORDER_SOURCE,
           'source-layer': 'admin',
           slot: 'middle',
           maxzoom: BORDERS_GONE_AT_ZOOM,
           filter: countryBordersOnLand,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': BORDER_GLOW_COLOR,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 0, 4, 5, 8],
-            'line-blur': ['interpolate', ['linear'], ['zoom'], 0, 3, 5, 6],
-            'line-opacity': fadingIn(0.32),
-            'line-emissive-strength': 1   // it glows: night lighting doesn't darken it
-          }
+          layout: { 'line-join': 'round', 'line-cap': 'butt' },
+          paint
         });
-        this.gl.addLayer({
-          id: BORDER_LINE_LAYER,
-          type: 'line',
-          source: BORDER_SOURCE,
-          'source-layer': 'admin',
-          slot: 'middle',
-          maxzoom: BORDERS_GONE_AT_ZOOM,
-          filter: countryBordersOnLand,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-pattern': TIE_DYE_IMAGE,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 0, 1.4, 5, 2.4],
-            'line-opacity': fadingIn(0.9),
-            'line-emissive-strength': 1
-          }
-        });
+        // the border: thin and sharp (no blur)
+        this.gl.addLayer(borderLayer(BORDER_LINE_LAYER, {
+          'line-color': BORDER_LINE_COLOR,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.6, 5, 1],
+          'line-opacity': fadingIn(BORDER_LINE_OPACITY),
+          'line-emissive-strength': 1   // night lighting doesn't darken it
+        }));
+        // the beams of light traveling along it
+        this.gl.addLayer(borderLayer(BORDER_BEAM_LAYER, {
+          'line-pattern': BEAM_IMAGE,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 0, 1.4, 5, 2],
+          'line-opacity': fadingIn(0.85),
+          'line-emissive-strength': 1
+        }));
       } catch (error) {
-        console.warn('Could not light up the borders', error);
+        console.warn('Could not draw the borders', error);
       }
     }
 
-    /* The tie-dye picture painted along the borders: the colors of the rainbow blending into each
-       other, in a strip that repeats along the line. shift (0 to 1) slides the colors along, so
-       they flow. */
-    drawTieDye(shift) {
+    /* The picture repeated along each border: mostly see-through, with one beam of light in it.
+       The beam has a bright white head and a tail that fades out behind it, faintly tinted.
+       shift (0 to 1) slides the beam along, so it travels. */
+    drawBeams(shift) {
       const pixelRatio = 2;
-      const width = TIE_DYE_LENGTH * pixelRatio;
-      const height = TIE_DYE_THICKNESS * pixelRatio;
-      if (!this.tieDyeCanvas) {
-        this.tieDyeCanvas = document.createElement('canvas');
-        this.tieDyeCanvas.width = width;
-        this.tieDyeCanvas.height = height;
+      const width = BEAM_SPACING * pixelRatio;
+      const height = BEAM_THICKNESS * pixelRatio;
+      const beamLength = BEAM_LENGTH * pixelRatio;
+      if (!this.beamCanvas) {
+        this.beamCanvas = document.createElement('canvas');
+        this.beamCanvas.width = width;
+        this.beamCanvas.height = height;
       }
-      const paint = this.tieDyeCanvas.getContext('2d');
-      // The rainbow runs once across the strip and ends on the color it started with, so copies
-      // side by side join up without a seam. Two copies, slid along by shift, fill the strip.
-      const startX = -shift * width;
-      for (const copyX of [startX, startX + width]) {
-        const colors = paint.createLinearGradient(copyX, 0, copyX + width, 0);
-        TIE_DYE_COLORS_ALONG_BORDER.forEach((color, index) => {
-          colors.addColorStop(index / TIE_DYE_COLORS_ALONG_BORDER.length, color);
-        });
-        colors.addColorStop(1, TIE_DYE_COLORS_ALONG_BORDER[0]);
-        paint.fillStyle = colors;
-        paint.fillRect(copyX, 0, width, height);
+      const paint = this.beamCanvas.getContext('2d');
+      paint.clearRect(0, 0, width, height);
+      const headX = shift * width;
+      // drawn twice (one picture-width apart) so a beam crossing the edge of the picture stays whole
+      for (const copyHeadX of [headX, headX + width]) {
+        const tailX = copyHeadX - beamLength;
+        const beam = paint.createLinearGradient(tailX, 0, copyHeadX, 0);
+        beam.addColorStop(0, 'rgba(140, 200, 255, 0)');     // the tail fades out to nothing
+        beam.addColorStop(0.6, 'rgba(200, 170, 255, 0.35)'); // a faint tint along the tail
+        beam.addColorStop(0.92, 'rgba(255, 255, 255, 0.9)');
+        beam.addColorStop(1, 'rgba(255, 255, 255, 0)');      // a sharp bright head
+        paint.fillStyle = beam;
+        paint.fillRect(tailX, 0, beamLength, height);
       }
       const picture = paint.getImageData(0, 0, width, height);
-      if (this.gl.hasImage(TIE_DYE_IMAGE)) {
-        this.gl.updateImage(TIE_DYE_IMAGE, picture);
+      if (this.gl.hasImage(BEAM_IMAGE)) {
+        this.gl.updateImage(BEAM_IMAGE, picture);
       } else {
-        this.gl.addImage(TIE_DYE_IMAGE, picture, { pixelRatio });
+        this.gl.addImage(BEAM_IMAGE, picture, { pixelRatio });
       }
     }
 
-    // the colors flow slowly along the borders, but only while the borders can be seen
+    // the beams travel along the borders, but only while the borders can be seen
     startTieDyeFlow() {
       let shift = 0;
       setInterval(() => {
-        const bordersShowing = this.gl.getLayer(BORDER_LINE_LAYER) && this.gl.getZoom() < BORDERS_GONE_AT_ZOOM;
+        const bordersShowing = this.gl.getLayer(BORDER_BEAM_LAYER) && this.gl.getZoom() < BORDERS_GONE_AT_ZOOM;
         if (!bordersShowing || document.hidden) {
           return;
         }
-        shift = (shift + TIE_DYE_FLOW_STEP) % 1;
+        shift = (shift + BEAM_STEP) % 1;
         try {
-          this.drawTieDye(shift);
+          this.drawBeams(shift);
         } catch (error) {
           // the map's look is reloading: try again next time
         }
-      }, TIE_DYE_FLOW_EVERY_MS);
+      }, BEAM_MOVE_EVERY_MS);
     }
 
     /* 3D trees (Mapbox only). They show:

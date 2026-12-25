@@ -2744,7 +2744,6 @@
       ${see ? `<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
     </div>
     ${see ? `<div class="grid">${posts.map(postTile).join('') || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
-    ${me ? `<div class="prof liked-under-pins">${likedPlacesHtml()}</div>` : ''}
     ${me ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : (S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : '')}`;
     }
     const lastStat = (st, id) => st.last ?
@@ -4326,6 +4325,71 @@
       return { menu, close };
     }
 
+    /* ---------- reporting ----------
+       Report a pin, a post on a city board, or a person. First: what you're reporting (the pin
+       itself, or the person who posted it). Then: why. The report is saved (S.reports), and later
+       it goes to the people who look at reports. city-page.js uses this too (window.PinsReport). */
+    const REPORT_REASONS = [
+      ['spam', 'Spam or scam'],
+      ['harassment', 'Bullying or harassment'],
+      ['hate', 'Hate speech or symbols'],
+      ['nudity', 'Nudity or sexual content'],
+      ['violence', 'Violence or dangerous acts'],
+      ['false', 'False information'],
+      ['privacy', 'Shares someone’s private info or location'],
+      ['other', 'Something else']
+    ];
+
+    // what: the word for the thing ('pin', 'post'...); who: the person's name (or null);
+    // onReported: runs once the report is sent (for example, to hide the thing)
+    function openReportMenu({ what, who, onReported }) {
+      if (!who) {
+        askWhyReporting(what, null, onReported);
+        return;
+      }
+      const choices = `
+        <p class="leave-question"><b>What do you want to report?</b></p>
+        <button type="button" class="photo-menu-remove" data-report-target="thing">Report this ${esc(what)}</button>
+        <button type="button" class="photo-menu-remove" data-report-target="person">Report ${esc(who)}</button>
+        <button type="button" data-report-target="cancel">Cancel</button>`;
+      const { menu, close } = openSlideUpMenu(choices, 'Report');
+      menu.addEventListener('click', event => {
+        const choice = event.target.closest('[data-report-target]');
+        if (!choice) return;
+        close();
+        const target = choice.dataset.reportTarget;
+        if (target === 'thing') askWhyReporting(what, who, onReported);
+        if (target === 'person') askWhyReporting('person', who, onReported);
+      });
+    }
+
+    function askWhyReporting(what, who, onReported) {
+      const aboutWords = what === 'person' ? esc(who) : `this ${esc(what)}`;
+      const reasons = REPORT_REASONS.map(([key, label]) =>
+        `<button type="button" data-report-reason="${key}">${label}</button>`).join('');
+      const choices = `
+        <p class="leave-question"><b>Why are you reporting ${aboutWords}?</b>
+          <small>Your report is private. They won’t know it was you.</small></p>
+        ${reasons}
+        <button type="button" data-report-reason="cancel">Cancel</button>`;
+      const { menu, close } = openSlideUpMenu(choices, 'Why are you reporting this?');
+      menu.addEventListener('click', event => {
+        const choice = event.target.closest('[data-report-reason]');
+        if (!choice) return;
+        close();
+        const reason = choice.dataset.reportReason;
+        if (reason === 'cancel') return;
+        if (!S.reports) S.reports = [];
+        S.reports.push({ what, who: who || '', reason, at: Date.now() });
+        save();
+        toast(what === 'person'
+          ? `Thanks for reporting ${who}. We’ll take a look.`
+          : `Thanks for reporting. We’ll take a look at this ${what}.`);
+        if (onReported) onReported(what);
+      });
+    }
+    window.PinsReport = { open: openReportMenu };
+
     // a post's ⋯ menu: what you can do with it
     function openPostMenu(pid) {
       const p = postById(pid);
@@ -4342,7 +4406,7 @@
         ['share', 'Share'],
         ['copylink', 'Copy link'],
         ['map', 'Show on map'],
-        ['report', 'Report post', true]
+        ['report', 'Report pin', true]
       ];
       const buttons = choices.map(([key, label, red]) =>
         `<button type="button" class="${red ? 'photo-menu-remove' : ''}" data-post-choice="${key}">${label}</button>`).join('');
@@ -4381,7 +4445,8 @@
           refresh();
           toast('Post deleted');
         } else if (key === 'report') {
-          toast('Thanks. We’ll take a look at this post.');
+          const who = anon(p) ? null : '@' + U(p.userId).handle;
+          openReportMenu({ what: 'pin', who });
         }
       });
     }
@@ -4734,10 +4799,10 @@
       const posts = mode === 'list' ? viewList : mode === 'explore' ? (exList.some(x => x.id === pid) ? exList :
         explorePosts()) : postsOf(p.userId);
       $('#viewerTitle').innerHTML = mode === 'list' ?
-        `<b>${esc(viewTitle)}</b><small>${posts.length} ${posts.length === 1 ? 'post' : 'posts'}</small>` : mode ===
+        `<b>${esc(viewTitle)}</b><small>${posts.length} ${posts.length === 1 ? 'pin' : 'pins'}</small>` : mode ===
         'explore' ?
         `<b>${exMode === 'trending' ? 'Trending' : 'Explore'}</b><small>${exMode === 'trending' ? 'Hot pins near you and worldwide' : 'Pins from around the world'}</small>` :
-        `<b>${p.userId === 'me' ? 'Your pins' : `${esc(first(p.userId))}'s pins`}</b><small>${posts.length} ${posts.length === 1 ? 'post' : 'posts'}</small>`;
+        `<b>${p.userId === 'me' ? 'Your pins' : `${esc(first(p.userId))}'s pins`}</b><small>${posts.length} ${posts.length === 1 ? 'pin' : 'pins'}</small>`;
       viewerBody.innerHTML = posts.map(bigPost).join('');
       viewer.classList.remove('closing');
       viewer.hidden = false;
@@ -4773,15 +4838,32 @@
       viewer.dataset.at = pid;
       glideTo([p.lat, p.lng]);
     }
+    /* Scrolling through posts:
+         - the song switches the moment the next post reaches the middle (checked once per frame)
+         - the map glides over to that post's spot once you stop scrolling (moving the map while
+           you're still scrolling would make the scrolling stutter) */
+    const MAP_FOLLOWS_AFTER_MS = 350;
+    let scrollCheckWaiting = false;
+    function postInTheMiddle() {
+      const mid = viewerBody.getBoundingClientRect().top + viewerBody.clientHeight / 2;
+      return [...viewerBody.querySelectorAll('.vpost')].find(a => a.getBoundingClientRect().bottom > mid);
+    }
     viewerBody.addEventListener('scroll', () => {
+      if (!scrollCheckWaiting) {
+        scrollCheckWaiting = true;
+        requestAnimationFrame(() => {
+          scrollCheckWaiting = false;
+          if (!viewing) return;
+          const cur = postInTheMiddle();
+          if (cur) syncPostMusic(cur.id.slice(3));
+        });
+      }
       clearTimeout(followPost.t);
       followPost.t = setTimeout(() => {
         if (!viewing) return;
-        const mid = viewerBody.getBoundingClientRect().top + viewerBody.clientHeight / 2;
-        const cur = [...viewerBody.querySelectorAll('.vpost')].find(a => a.getBoundingClientRect().bottom >
-        mid);
+        const cur = postInTheMiddle();
         if (cur) followPost(cur.id.slice(3));
-      }, 220);
+      }, MAP_FOLLOWS_AFTER_MS);
     }, {
       passive: true
     });
@@ -5846,7 +5928,7 @@
           return {
             title: 'Settings and activity',
             html: `<h3 class="ex-h">Your activity</h3>
-      ${row('activity', 'Your activity', `${liked} ${liked === 1 ? 'like' : 'likes'} · ${myComments().length} comments · ${S.shares.length} shares`)}
+      ${row('activity', 'Your activity', `${liked} ${liked === 1 ? 'like' : 'likes'} · ${likedPlacesList().length} liked ${likedPlacesList().length === 1 ? 'place' : 'places'} · ${myComments().length} comments`)}
       ${row('archive', 'Archive', arch ? `${arch} archived ${arch === 1 ? 'pin' : 'pins'}` : 'Pins you hide from your profile')}
       ${row('comments', 'Comments', 'Everything you’ve commented')}${row('shares', 'Shares', 'Posts you’ve sent or shared')}
       ${row('mentions', 'Mentions', 'Comments that tag you')}${row('replies', 'Messages and story replies', 'Replies you’ve sent to stories')}
@@ -5892,7 +5974,8 @@
             p && shown(p));
           return {
             title: 'Your activity',
-            html: `<div class="act-sum"><span><b>${liked.length}</b>Likes</span><span><b>${myComments().length}</b>Comments</span><span><b>${S.shares.length}</b>Shares</span></div><h3 class="ex-h">Posts you've liked</h3>${tileList(liked, 'Liked') || emptyP('Double-tap a post or reel to like it.')}`
+            html: `<div class="act-sum"><span><b>${liked.length}</b>Likes</span><span><b>${myComments().length}</b>Comments</span><span><b>${S.shares.length}</b>Shares</span></div><h3 class="ex-h">Pins you've liked</h3>${tileList(liked, 'Liked') || emptyP('Double-tap a pin or reel to like it.')}
+              <div class="prof liked-in-activity">${likedPlacesHtml() || '<h3>Places you liked</h3><p class="muted">Give a restaurant or place a 👍 on the map and it shows up here.</p>'}</div>`
           };
         },
         comments() {
@@ -8987,20 +9070,37 @@
   let musicMuted = false;         // tap a post's song to turn its sound off or on
   const songPlayer = new Audio();
   songPlayer.loop = true;
+  songPlayer.preload = 'auto';
   let songOn = null;              // the song playing right now
+  const SONG_FADE_IN_MS = 450;    // a new song comes in gently (where the device lets a page change the volume)
 
   function playSong(song) {
     if (!song || !song.preview || musicMuted) return;
     const sameSong = songOn && songOn.preview === song.preview;
     songOn = song;
     if (!sameSong) {
-      songPlayer.src = song.preview;
-      // start from the part of the song that was picked
+      // "#t=" asks for the picked part of the song straight away, so it starts there
+      // (instead of playing the beginning for a moment and then jumping)
+      const start = song.start || 0;
+      songPlayer.src = start ? `${song.preview}#t=${start}` : song.preview;
       songPlayer.addEventListener('loadedmetadata', () => {
-        songPlayer.currentTime = song.start || 0;
+        if (Math.abs(songPlayer.currentTime - start) > 1) songPlayer.currentTime = start;
       }, { once: true });
+      fadeSongIn();
     }
     songPlayer.play().catch(() => {});
+  }
+
+  // the volume rises from quiet to full (phones that don't let pages change the volume just play it)
+  function fadeSongIn() {
+    const startedAt = performance.now();
+    songPlayer.volume = 0;
+    function louder() {
+      const share = Math.min(1, (performance.now() - startedAt) / SONG_FADE_IN_MS);
+      songPlayer.volume = share;
+      if (share < 1) requestAnimationFrame(louder);
+    }
+    requestAnimationFrame(louder);
   }
 
   function stopSong() {
@@ -10088,9 +10188,9 @@
     return `<div class="map-visibility">
         <b>Who sees you on the map</b>
         <div class="vis-choice" role="radiogroup" aria-label="Who can see you on the map">
-          ${button('mapvisible', 'friends', '👥 All friends')}
-          ${button('mapexcept', 'except', '🙈 Friends except…')}
-          ${button('mapinvisible', 'invisible', '👻 Invisible')}
+          ${button('mapvisible', 'friends', 'All friends')}
+          ${button('mapexcept', 'except', 'Friends except…')}
+          ${button('mapinvisible', 'invisible', 'Invisible')}
         </div>
         <small>${note}</small>
       </div>`;

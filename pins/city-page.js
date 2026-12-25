@@ -1199,13 +1199,16 @@
       }
     });
 
-    // report: the post goes away for you, and (later) gets looked at
+    // report the post, or the person who posted it (app.js's report window: what, then why).
+    // Once it's reported, the post goes away for you while it's looked at.
     card.querySelector('.cp-report').addEventListener('click', () => {
-      const reportedNow = new Set(readSaved(city.name, 'reported', []));
-      reportedNow.add(post.id);
-      writeSaved(city.name, 'reported', [...reportedNow]);
-      card.remove();
-      showMessage('Thanks for reporting. That post is hidden for you while we take a look.');
+      const hidePost = () => {
+        const reportedNow = new Set(readSaved(city.name, 'reported', []));
+        reportedNow.add(post.id);
+        writeSaved(city.name, 'reported', [...reportedNow]);
+        card.remove();
+      };
+      reportSomething('post', post.name, hidePost);
     });
     return card;
   }
@@ -1581,7 +1584,8 @@
           : '') +
       '</div>' +
       `<button type="button" class="cp-full-reel-like${pin.youLikedIt ? ' on' : ''}" aria-pressed="${pin.youLikedIt}">` +
-        `${HEART_ICON}<span>${pin.likes.toLocaleString()}</span></button>`;
+        `${HEART_ICON}<span>${pin.likes.toLocaleString()}</span></button>` +
+      `<button type="button" class="cp-full-reel-report" aria-label="Report this pin">${FLAG_ICON}<span>Report</span></button>`;
 
     // tap a video: pause or play it
     const video = fullReel.querySelector('video');
@@ -1617,7 +1621,26 @@
       button.setAttribute('aria-pressed', String(pin.youLikedIt));
       button.querySelector('span').textContent = pin.likes.toLocaleString();
     });
+
+    // report the pin, or the person who posted it
+    fullReel.querySelector('.cp-full-reel-report').addEventListener('click', () => {
+      reportSomething('pin', pin.name, null);
+    });
     return fullReel;
+  }
+
+  /* Report something on the page: the thing itself or the person who posted it, then why
+     (the report window is app.js's, window.PinsReport). onReported runs once it's sent. */
+  function reportSomething(what, who, onReported) {
+    if (window.PinsReport) {
+      window.PinsReport.open({ what, who, onReported });
+      return;
+    }
+    // (app.js not there: just take the report)
+    showMessage('Thanks for reporting. We’ll take a look.');
+    if (onReported) {
+      onReported();
+    }
   }
 
   /* ---------- the red dots: something new you haven't looked at yet ----------

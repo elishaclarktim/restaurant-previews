@@ -11946,3 +11946,46 @@ body.map-moving .region-switcher {
 .covered-up * {
   pointer-events: none !important
 }
+
+/* ---------- a top pin's Report button, above its like button (city-page.js) ---------- */
+.cp-full-reel-report {
+  position: absolute;
+  right: max(18px, calc(50% - min(50%, 100cqh * 9 / 32) + 18px));
+  bottom: 118px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 700 11.5px var(--font);
+  cursor: pointer
+}
+
+.cp-full-reel-report svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5))
+}
+
+/* ---------- when a pin was posted ("2 days ago · 10:54 PM"): on the right, under the photo ---------- */
+.vp-when {
+  text-align: right
+}
+
+/* ---------- "Places you liked", in Settings and activity › Your activity ---------- */
+.liked-in-activity {
+  padding: 8px 0 0
+}
+
+/* ---------- the post viewer: posts far off the screen aren't drawn until you scroll near them,
+   so scrolling through a lot of pins stays smooth ---------- */
+.vpost {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px
+}
