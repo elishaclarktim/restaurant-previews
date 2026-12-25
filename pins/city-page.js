@@ -1480,9 +1480,12 @@
   // the page carries on off the right side of the screen, then closes
   function slideAway(fromX) {
     closeThread(true);
+    // opened from the side bar's City button: the swipe tucks it back into the button,
+    // just like tapping the button again does
     if (pageButton) {
-      pageButton.classList.remove('on');
-      pageButton = null;
+      backdrop.style.opacity = '';
+      tuckIntoButton(fromX);
+      return;
     }
     const pinsMap = document.getElementById('map').pinsMap;
     if (pinsMap) {
@@ -1760,8 +1763,9 @@
     };
   }
 
-  // closing a page that came out of the City button: it shrinks back into the button
-  function tuckIntoButton() {
+  // closing a page that came out of the City button: it shrinks back into the button.
+  // fromX: how far it had already been swiped to the right (0 or left out: not swiped)
+  function tuckIntoButton(fromX = 0) {
     const button = pageButton;
     pageButton = null;
     button.classList.remove('on');
@@ -1771,12 +1775,13 @@
     }
     stopPageTimers();
     closeReelPlayer(true);
+    page.style.transform = ''; // measured where it sits unswiped
     const bigBox = page.getBoundingClientRect();
     const buttonBox = button.getBoundingClientRect();
     page.style.transformOrigin = '0 0';
     closing = page.animate(
       [
-        { transform: 'none', opacity: 1, borderRadius: '26px' },
+        { transform: 'translateX(' + fromX + 'px)', opacity: 1, borderRadius: '26px' },
         { transform: shrunkOnto(bigBox, buttonBox), opacity: 0, borderRadius: '50%' }
       ],
       { duration: SHRINK_MS, easing: SHRINK_EASING }

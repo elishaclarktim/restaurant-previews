@@ -377,7 +377,8 @@
         }
         pinsMap.gl.triggerRepaint();
       } else {
-        openBigWindow(item);
+        // the second tap: the events feed opens, right at this event in its city's list
+        openFeedAtEvent(item);
       }
     });
 
@@ -1445,7 +1446,45 @@
     document.documentElement.classList.toggle('city-pins-up', up);
   }
 
-  function openFeed(cameraBefore) {
+  // opens the events feed (as if Events was pressed) at this event's place in the list.
+  // An event that isn't near any city in the feed opens its own big window instead.
+  function openFeedAtEvent(item) {
+    const inTheFeed = feedCities().cities.some(city => city.groups.includes(item.group));
+    if (!inTheFeed) {
+      openBigWindow(item);
+      return;
+    }
+    item.choice = null; // its preview folds back down behind the feed
+    setEventsOnly(true, false, item.group);
+  }
+
+  // shows the city with this place in it, scrolled to the place's first event
+  function jumpToPlace(group) {
+    const cityIndex = feed.cities.findIndex(city => city.groups.includes(group));
+    if (cityIndex < 0) {
+      return;
+    }
+    showCity(cityIndex, 0);
+    const eventIndex = feed.items.findIndex(item => item.group === group);
+    if (eventIndex < 0) {
+      return;
+    }
+    // draw the slides down to it, then scroll there without the swipe animation
+    while (feed.drawn <= eventIndex && feed.drawn < feed.items.length) {
+      drawMoreSlides(FEED_MORE_SLIDES);
+    }
+    const scrollThere = () => {
+      if (!feed) {
+        return;
+      }
+      const slideHeight = feed.list.clientHeight || 1;
+      feed.list.scrollTo({ top: eventIndex * slideHeight, behavior: 'instant' });
+    };
+    scrollThere();
+    requestAnimationFrame(scrollThere); // once more after the first layout, so it lands exactly
+  }
+
+  function openFeed(cameraBefore, startAtPlace) {
     if (feed) {
       return;
     }
@@ -1471,7 +1510,11 @@
       cameraBefore,
       mapMayMove: false, // the map waits until the window is all the way up
     };
-    showCity(0, 0);
+    if (startAtPlace) {
+      jumpToPlace(startAtPlace);
+    } else {
+      showCity(0, 0);
+    }
     followSidewaysSwipes();
     followLongPresses();
     // near the end of what's there: add the next few
@@ -1935,8 +1978,9 @@
     }
   });
 
-  // turnOn: show only events (and open the feed). goBack: when turning off, return the map to where it was
-  function setEventsOnly(turnOn, goBack) {
+  // turnOn: show only events (and open the feed). goBack: when turning off, return the map to where it was.
+  // startAtPlace (optional): a place whose event the feed opens at, instead of the closest one
+  function setEventsOnly(turnOn, goBack, startAtPlace) {
     if (eventsOnly === turnOn) {
       return;
     }
@@ -1953,7 +1997,7 @@
       clearTimeout(feedTimer);
       feedTimer = setTimeout(() => {
         if (eventsOnly) {
-          openFeed(cameraBefore);
+          openFeed(cameraBefore, startAtPlace);
         }
       }, FEED_SHOWS_AFTER_MS);
     } else {
