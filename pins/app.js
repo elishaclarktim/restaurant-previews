@@ -1053,6 +1053,7 @@
     S.shares = S.shares || [];
     S.follows = S.follows || [];
     S.notifSeen = S.notifSeen || 0; // people you follow (one way), and when you last opened notifications
+    S.scheduled = S.scheduled || []; // pins waiting to post later (see "scheduling a pin for later")
     const isBlocked = id => S.blocked.includes(id);
     const shown = p => !p.archived && !isBlocked(p.userId);
     const postsOf = id => S.posts.filter(p => p.userId === id && shown(p)).sort((a, b) => b.ts - a.ts);
@@ -1383,6 +1384,8 @@
           openPop(id);
         }).addTo(pinLayer);
         if (off && m.getElement()) m.getElement().classList.add('away');
+        // invisible on the map: only you see your pin, faded, so you know nobody else can
+        if (id === 'me' && iAmInvisible() && m.getElement()) m.getElement().classList.add('me-invisible');
         markers.set(id, m);
       }
       updateMyName();
@@ -2730,8 +2733,9 @@
       ${see ? linkChips(u) : ''}
       ${see ? `<div class="stats">${statBtn('pins', id, st.n, 'Pins')}${socialStats(id)}</div>` : ''}
       ${me && pop && pop.statList ? statListHtml(pop.statList) : ''}
-      ${me ? `<label class="switch"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''}>
-          <span><b>Live pin</b><small>${u.live ? 'On. Your friends can see your pin move with you.' : 'Off. Turn on to let friends see where you are right now.'}</small></span></label>
+      ${me ? `${mapVisibilityHtml()}
+        <label class="switch${iAmInvisible() ? ' switch-off' : ''}"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''} ${iAmInvisible() ? 'disabled' : ''}>
+          <span><b>Live pin</b><small>${iAmInvisible() ? "Off while you're invisible on the map." : u.live ? `On ${liveUntilText()}. Your friends can see your pin move with you.` : 'Off. Turn on to share where you are right now, for as long as you pick.'}</small></span></label>
         ${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
         <div class="reqs">${S.incoming.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button>
           <button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button></div>`).join('')}
@@ -7350,8 +7354,10 @@
         </div>
         <div class="compose-music" id="composeMusic"></div>
         <label>Caption<textarea name="caption" maxlength="300" rows="3" placeholder="What's happening?"></textarea></label>
-        <button class="btn primary big">Pin in here</button>
-      </form>`;
+        ${whenToPostHtml()}
+        <button class="btn primary big" id="pinInButton">Pin in here</button>
+      </form>
+      ${scheduledListHtml()}`;
     },
 
     trending() {
@@ -7688,6 +7694,7 @@
       bringBackSavedDraft();
       drawDraftMusic();
       suggest();
+      setUpWhenToPost();
     };
     // first your pin pops up and slams onto your spot, then the window comes up
     const slam = () => {
@@ -8616,6 +8623,293 @@
       }
     });
   }
+
+  /* ---------- scheduling a pin for later ----------
+     Not everyone wants to drop a pin while they're still there. In Pin in, "Later" shows a time
+     dial: scroll the day, hour, minutes and AM/PM to when the pin should post. The pin is saved
+     where you are now, and posts by itself at that time (with that time on it).
+     FOR NOW, with no server, a scheduled pin posts the next time the app is open at or after
+     its time. Your scheduled pins are listed under the Pin in form, where you can cancel them. */
+  const DIAL_ROW_HEIGHT = 40;           // pixels: one row of the dial (matches style.css)
+  const DAYS_AHEAD = 7;                 // you can schedule up to a week ahead
+  const MINUTE_STEP = 5;                // minutes go 00, 05, 10 ... 55
+  const SOONEST_MINUTES = 5;            // a scheduled pin is at least this far in the future
+  const CHECK_SCHEDULED_EVERY_MS = 30 * 1000;
+
+  // the choices on each wheel of the dial
+  function dialDays() {
+    const days = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (let ahead = 0; ahead <= DAYS_AHEAD; ahead++) {
+      const day = new Date(today);
+      day.setDate(today.getDate() + ahead);
+      let label = day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      if (ahead === 0) label = 'Today';
+      if (ahead === 1) label = 'Tomorrow';
+      days.push({ label, value: day.getTime() });
+    }
+    return days;
+  }
+
+  function dialHours() {
+    const hours = [];
+    for (let hour = 1; hour <= 12; hour++) {
+      hours.push({ label: String(hour), value: hour });
+    }
+    return hours;
+  }
+
+  function dialMinutes() {
+    const minutes = [];
+    for (let minute = 0; minute < 60; minute += MINUTE_STEP) {
+      minutes.push({ label: String(minute).padStart(2, '0'), value: minute });
+    }
+    return minutes;
+  }
+
+  function dialHalves() {
+    return [{ label: 'AM', value: 'AM' }, { label: 'PM', value: 'PM' }];
+  }
+
+  function wheelHtml(name, choices, label) {
+    const rows = choices.map((choice, index) =>
+      `<div class="dial-row" data-index="${index}">${esc(choice.label)}</div>`).join('');
+    return `<div class="dial-wheel" data-wheel="${name}" tabindex="0" role="listbox" aria-label="${label}">${rows}</div>`;
+  }
+
+  // Now / Later, and the dial (hidden until Later is picked)
+  function whenToPostHtml() {
+    return `<div class="when-to-post">
+      <div class="when-choice" role="radiogroup" aria-label="When to post">
+        <button type="button" class="when-btn on" data-when="now" role="radio" aria-checked="true">Now</button>
+        <button type="button" class="when-btn" data-when="later" role="radio" aria-checked="false">Later</button>
+      </div>
+      <div class="time-dial" id="timeDial" hidden>
+        <div class="dial-wheels">
+          ${wheelHtml('day', dialDays(), 'Day')}
+          ${wheelHtml('hour', dialHours(), 'Hour')}
+          ${wheelHtml('minute', dialMinutes(), 'Minutes')}
+          ${wheelHtml('half', dialHalves(), 'AM or PM')}
+          <div class="dial-band" aria-hidden="true"></div>
+        </div>
+        <p class="dial-summary" id="dialSummary"></p>
+      </div>
+    </div>`;
+  }
+
+  // which row each wheel is on, and the time that makes
+  const dialPicked = { day: 0, hour: 0, minute: 0, half: 0 };
+
+  function pickedTime() {
+    const day = dialDays()[dialPicked.day].value;
+    const hour12 = dialHours()[dialPicked.hour].value;
+    const minute = dialMinutes()[dialPicked.minute].value;
+    const isPM = dialHalves()[dialPicked.half].value === 'PM';
+    // 12 AM is midnight (0), 12 PM is noon (12)
+    let hour24 = hour12 % 12;
+    if (isPM) hour24 += 12;
+    const time = new Date(day);
+    time.setHours(hour24, minute, 0, 0);
+    return time.getTime();
+  }
+
+  // "Tomorrow at 7:30 PM", "Today at 9:05 AM", "Sat, Dec 27 at 8:00 PM"
+  function whenText(time) {
+    const moment = new Date(time);
+    const clock = moment.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const thatDay = new Date(moment);
+    thatDay.setHours(0, 0, 0, 0);
+    const daysAway = Math.round((thatDay - today) / (24 * 60 * 60 * 1000));
+    let day = moment.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    if (daysAway === 0) day = 'Today';
+    if (daysAway === 1) day = 'Tomorrow';
+    return `${day} at ${clock}`;
+  }
+
+  function showDialSummary() {
+    const summary = $('#dialSummary');
+    if (!summary) return;
+    const time = pickedTime();
+    const tooSoon = time < Date.now() + SOONEST_MINUTES * 60 * 1000;
+    summary.textContent = tooSoon
+      ? `Pick a time at least ${SOONEST_MINUTES} minutes from now.`
+      : `Your pin posts ${whenText(time)}.`;
+    summary.classList.toggle('too-soon', tooSoon);
+  }
+
+  // turn a wheel to a row (smoothly, or at once)
+  function turnWheel(wheel, index, smoothly) {
+    const rows = wheel.querySelectorAll('.dial-row');
+    const safeIndex = Math.max(0, Math.min(rows.length - 1, index));
+    wheel.scrollTo({ top: safeIndex * DIAL_ROW_HEIGHT, behavior: smoothly ? 'smooth' : 'auto' });
+    settleWheel(wheel, safeIndex);
+  }
+
+  // a wheel has stopped on a row: remember it, and light it up
+  function settleWheel(wheel, index) {
+    dialPicked[wheel.dataset.wheel] = index;
+    wheel.querySelectorAll('.dial-row').forEach((row, rowIndex) => {
+      row.classList.toggle('picked', rowIndex === index);
+    });
+    showDialSummary();
+  }
+
+  // the dial starts about an hour from now, on the next 5 minutes
+  function startDialAnHourFromNow(dial) {
+    const start = new Date(Date.now() + 60 * 60 * 1000);
+    const roundedMinutes = Math.ceil(start.getMinutes() / MINUTE_STEP) * MINUTE_STEP;
+    start.setMinutes(roundedMinutes, 0, 0); // (60 minutes rolls over to the next hour by itself)
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startDay = new Date(start);
+    startDay.setHours(0, 0, 0, 0);
+    const dayIndex = Math.round((startDay - today) / (24 * 60 * 60 * 1000));
+    const hour24 = start.getHours();
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    const starting = {
+      day: dayIndex,
+      hour: hour12 - 1,
+      minute: start.getMinutes() / MINUTE_STEP,
+      half: hour24 >= 12 ? 1 : 0
+    };
+    for (const wheel of dial.querySelectorAll('.dial-wheel')) {
+      turnWheel(wheel, starting[wheel.dataset.wheel], false);
+    }
+  }
+
+  function setUpWhenToPost() {
+    const form = $('#composeForm');
+    const dial = $('#timeDial');
+    if (!form || !dial) return;
+    form.dataset.when = 'now';
+
+    // Now / Later
+    for (const button of form.querySelectorAll('.when-btn')) {
+      button.addEventListener('click', () => {
+        const later = button.dataset.when === 'later';
+        form.dataset.when = later ? 'later' : 'now';
+        for (const other of form.querySelectorAll('.when-btn')) {
+          const isThisOne = other === button;
+          other.classList.toggle('on', isThisOne);
+          other.setAttribute('aria-checked', String(isThisOne));
+        }
+        dial.hidden = !later;
+        $('#pinInButton').textContent = later ? 'Schedule pin' : 'Pin in here';
+        if (later) startDialAnHourFromNow(dial);
+      });
+    }
+
+    for (const wheel of dial.querySelectorAll('.dial-wheel')) {
+      // scrolling: once the wheel stops, it settles on the row in the middle
+      let stopTimer = null;
+      wheel.addEventListener('scroll', () => {
+        clearTimeout(stopTimer);
+        stopTimer = setTimeout(() => {
+          const index = Math.round(wheel.scrollTop / DIAL_ROW_HEIGHT);
+          settleWheel(wheel, index);
+        }, 120);
+      });
+      // tapping a row turns the wheel to it
+      wheel.addEventListener('click', event => {
+        const row = event.target.closest('.dial-row');
+        if (row) turnWheel(wheel, Number(row.dataset.index), true);
+      });
+      // arrow keys turn it one row at a time
+      wheel.addEventListener('keydown', event => {
+        const current = dialPicked[wheel.dataset.wheel];
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          turnWheel(wheel, current + 1, true);
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          turnWheel(wheel, current - 1, true);
+        }
+      });
+    }
+  }
+
+  // "Schedule pin": the pin waits until its time
+  function schedulePin(form, place) {
+    const time = pickedTime();
+    if (time < Date.now() + SOONEST_MINUTES * 60 * 1000) {
+      toast(`Pick a time at least ${SOONEST_MINUTES} minutes from now.`);
+      return;
+    }
+    const ll = draft.getLatLng();
+    const waiting = {
+      id: uid(),
+      userId: 'me',
+      place,
+      lat: ll.lat,
+      lng: ll.lng,
+      caption: form.get('caption').trim(),
+      photos: draftPhotos.slice(),
+      music: draftMusic,
+      ts: time,
+      scheduledFor: time
+    };
+    S.scheduled.push(waiting);
+    const savedDraftBefore = S.pinDraft;
+    delete S.pinDraft; // scheduled: the saved draft isn't needed anymore
+    if (!save()) {
+      S.scheduled.pop();
+      S.pinDraft = savedDraftBefore;
+      return;
+    }
+    stopSong();
+    tuckPin();
+    toast(`Scheduled: your pin at ${place} posts ${whenText(time)}.`);
+  }
+
+  // your scheduled pins, under the Pin in form
+  function scheduledListHtml() {
+    const waiting = (S.scheduled || []).slice().sort((a, b) => a.scheduledFor - b.scheduledFor);
+    if (waiting.length === 0) return '';
+    const rows = waiting.map(pin => `<li class="sched-row">
+        <span class="sched-clock" aria-hidden="true">🕒</span>
+        <span class="sched-words"><b>${esc(pin.place)}</b><small>Posts ${esc(whenText(pin.scheduledFor))}</small></span>
+        <button type="button" class="btn sched-cancel" data-act="cancelscheduled" data-id="${esc(pin.id)}">Cancel</button>
+      </li>`).join('');
+    return `<section class="scheduled-pins"><h3>Scheduled pins</h3><ul>${rows}</ul></section>`;
+  }
+
+  function cancelScheduledPin(id) {
+    S.scheduled = S.scheduled.filter(pin => pin.id !== id);
+    save();
+    const row = document.querySelector(`.sched-cancel[data-id="${CSS.escape(id)}"]`);
+    const list = row && row.closest('.scheduled-pins');
+    if (row) row.closest('.sched-row').remove();
+    if (list && !list.querySelector('.sched-row')) list.remove();
+    toast('Scheduled pin canceled.');
+  }
+
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-act="cancelscheduled"]');
+    if (button) cancelScheduledPin(button.dataset.id);
+  });
+
+  // pins whose time has come get posted
+  function postScheduledPins() {
+    if (!S.me || !S.scheduled || S.scheduled.length === 0) return;
+    const now = Date.now();
+    const due = S.scheduled.filter(pin => pin.scheduledFor <= now);
+    if (due.length === 0) return;
+    S.scheduled = S.scheduled.filter(pin => pin.scheduledFor > now);
+    for (const pin of due) {
+      const post = { ...pin };
+      delete post.scheduledFor;
+      S.posts.push(post);
+    }
+    refresh();
+    const names = due.map(pin => pin.place).join(', ');
+    toast(due.length === 1 ? `Your scheduled pin at ${names} just posted.` : `Your scheduled pins just posted: ${names}.`);
+  }
+  setInterval(postScheduledPins, CHECK_SCHEDULED_EVERY_MS);
+  setTimeout(postScheduledPins, 1500); // and soon after the app opens
 
   /* ---------- leaving Pin in: save a draft, discard, or keep editing ---------- */
   // is there anything in the Pin in window worth keeping?
@@ -9586,6 +9880,19 @@
       case 'share':
         sharePost(b.dataset.pid);
         break;
+      case 'mapvisible':
+        if (iAmInvisible()) {
+          becomeVisible(false);
+        } else if (friendsHiddenFrom().length > 0) {
+          hideMySpotFrom([]);
+        }
+        break;
+      case 'mapexcept':
+        openHideFromMenu();
+        break;
+      case 'mapinvisible':
+        if (!iAmInvisible()) openInvisibleMenu();
+        break;
       case 'rwopen':
         openReelFull(b.dataset.pid, b);
         break;
@@ -9703,8 +10010,15 @@
   }
 
   // turns your live pin on (friends see you move) or off (they see your last pin)
-  function setMyLivePin(turnOn) {
+  // hours: how long to share (a number), or null/undefined for "until I turn it off"
+  function setMyLivePin(turnOn, hours) {
+    if (turnOn && iAmInvisible()) {
+      toast("Turn off Invisible first, so friends can see your live pin.");
+      refresh();
+      return;
+    }
     S.me.live = turnOn;
+    S.me.liveUntil = turnOn && hours ? Date.now() + hours * 60 * 60 * 1000 : null;
     if (turnOn) {
       startWatch();
     } else {
@@ -9713,6 +10027,250 @@
     }
     refresh();
   }
+
+  /* ---------- who sees you on the map: friends only, friends except some, or invisible ----------
+     Your spot on the map is only ever shared with friends (people you aren't friends with never
+     see it). On your profile, "On the map" has three choices:
+       All friends:      every friend can see your pin on the map (the way it's always been)
+       Friends except…:  pick friends who can't see you; everyone else in your friends can
+                         (S.me.hiddenFrom is the list of friends you've picked)
+       Invisible:        nobody can see you on the map, not even your friends. You can still see
+                         everyone else, and still post. Your live pin turns off while you're invisible.
+     Going invisible asks for how long: 3 hours, 24 hours, or until you turn it off.
+     When the time is up, you're visible again by yourself.
+     (S.me.invisible is true while you're invisible; S.me.invisibleUntil is when it ends,
+     or null for "until I turn it off".) */
+  const INVISIBLE_CHECK_EVERY_MS = 60 * 1000;
+
+  function iAmInvisible() {
+    if (!S.me || !S.me.invisible) return false;
+    const until = S.me.invisibleUntil;
+    return !until || until > Date.now();
+  }
+
+  // "until 9:30 PM", "until tomorrow at 9:30 PM", or "until you turn it off"
+  function invisibleUntilText() {
+    const until = S.me.invisibleUntil;
+    if (!until) return 'until you turn it off';
+    const end = new Date(until);
+    const clock = end.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const endsToday = end.toDateString() === new Date().toDateString();
+    return endsToday ? `until ${clock}` : `until tomorrow at ${clock}`;
+  }
+
+  // the friends you've picked not to share your spot with (only ones who are still friends)
+  function friendsHiddenFrom() {
+    return (S.me.hiddenFrom || []).filter(id => isFriend(id));
+  }
+
+  // 'friends', 'except' or 'invisible'
+  function mapSharingChoice() {
+    if (iAmInvisible()) return 'invisible';
+    if (friendsHiddenFrom().length > 0) return 'except';
+    return 'friends';
+  }
+
+  function mapVisibilityHtml() {
+    const choice = mapSharingChoice();
+    const hiddenCount = friendsHiddenFrom().length;
+    let note = 'Only your friends can see you on the map. Nobody else can.';
+    if (choice === 'except') {
+      const friendWord = hiddenCount === 1 ? 'friend' : 'friends';
+      note = `Your friends can see you on the map, except ${hiddenCount} ${friendWord} you picked. ` +
+        '<button type="button" class="link" data-act="mapexcept">Change</button>';
+    }
+    if (choice === 'invisible') {
+      note = `Nobody can see you on the map, not even friends, ${invisibleUntilText()}.`;
+    }
+    const button = (act, value, label) =>
+      `<button type="button" class="vis-btn${choice === value ? ' on' : ''}" data-act="${act}" role="radio" aria-checked="${choice === value}">${label}</button>`;
+    return `<div class="map-visibility">
+        <b>Who sees you on the map</b>
+        <div class="vis-choice" role="radiogroup" aria-label="Who can see you on the map">
+          ${button('mapvisible', 'friends', '👥 All friends')}
+          ${button('mapexcept', 'except', '🙈 Friends except…')}
+          ${button('mapinvisible', 'invisible', '👻 Invisible')}
+        </div>
+        <small>${note}</small>
+      </div>`;
+  }
+
+  // "Friends except…": a list of your friends; tick the ones who shouldn't see you
+  function openHideFromMenu() {
+    const friends = S.friends.filter(id => U(id) && !isBlocked(id));
+    if (friends.length === 0) {
+      toast("You don't have any friends on Pins yet.");
+      return;
+    }
+    const hiddenNow = new Set(friendsHiddenFrom());
+    const rows = friends.map(id => `<label class="hide-from-row">
+        ${avatar(U(id), 36)}
+        <span><b>@${esc(U(id).handle)}</b><small>${esc(nameOf(U(id)))}</small></span>
+        <input type="checkbox" value="${esc(id)}" ${hiddenNow.has(id) ? 'checked' : ''} aria-label="Hide from @${esc(U(id).handle)}">
+      </label>`).join('');
+    const menu = document.createElement('div');
+    menu.className = 'photo-menu';
+    menu.innerHTML = `
+      <div class="photo-menu-panel hide-from-panel" role="dialog" aria-modal="true" aria-label="Hide your spot from friends">
+        <p class="live-menu-title">🙈 Hide your spot from…</p>
+        <p class="photo-menu-note">Tick the friends who shouldn't see you on the map. Your other friends still can.</p>
+        <div class="hide-from-list">${rows}</div>
+        <button type="button" class="hide-from-done" data-hide-from="done">Done</button>
+        <button type="button" data-hide-from="cancel">Cancel</button>
+      </div>`;
+    document.body.appendChild(menu);
+    const closeMenu = () => {
+      menu.classList.add('closing');
+      setTimeout(() => menu.remove(), 220);
+    };
+    menu.addEventListener('click', event => {
+      if (event.target === menu) {
+        closeMenu();
+        return;
+      }
+      const choice = event.target.closest('[data-hide-from]');
+      if (!choice) return;
+      if (choice.dataset.hideFrom === 'done') {
+        const picked = [...menu.querySelectorAll('.hide-from-list input:checked')].map(box => box.value);
+        hideMySpotFrom(picked);
+      }
+      closeMenu();
+    });
+  }
+
+  function hideMySpotFrom(friendIds) {
+    S.me.hiddenFrom = friendIds;
+    // picking who to hide from means you're on the map again (not invisible)
+    S.me.invisible = false;
+    S.me.invisibleUntil = null;
+    refresh();
+    if (friendIds.length === 0) {
+      toast('All your friends can see you on the map.');
+    } else {
+      const friendWord = friendIds.length === 1 ? 'friend' : 'friends';
+      toast(`Hidden from ${friendIds.length} ${friendWord}. Your other friends can still see you.`);
+    }
+  }
+
+  // how long to stay invisible: a small menu slides up
+  function openInvisibleMenu() {
+    const menu = document.createElement('div');
+    menu.className = 'photo-menu';
+    menu.innerHTML = `
+      <div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="Go invisible">
+        <p class="live-menu-title">👻 Go invisible</p>
+        <button type="button" data-invisible-hours="3">For 3 hours</button>
+        <button type="button" data-invisible-hours="24">For 24 hours</button>
+        <button type="button" data-invisible-hours="forever">Until I turn it off</button>
+        <button type="button" data-invisible-hours="cancel">Cancel</button>
+        <p class="photo-menu-note">Nobody will see you on the map, not even your friends. You can still see them.</p>
+      </div>`;
+    document.body.appendChild(menu);
+    const closeMenu = () => {
+      menu.classList.add('closing');
+      setTimeout(() => menu.remove(), 220);
+    };
+    menu.addEventListener('click', event => {
+      if (event.target === menu) {
+        closeMenu();
+        return;
+      }
+      const choice = event.target.closest('[data-invisible-hours]');
+      if (!choice) return;
+      const hours = choice.dataset.invisibleHours;
+      if (hours === 'forever') goInvisible(null);
+      else if (hours !== 'cancel') goInvisible(Number(hours));
+      closeMenu();
+    });
+  }
+
+  // hours: how long (a number), or null for "until I turn it off"
+  function goInvisible(hours) {
+    S.me.invisible = true;
+    S.me.invisibleUntil = hours ? Date.now() + hours * 60 * 60 * 1000 : null;
+    // nobody sees you, so your live pin turns off too
+    if (S.me.live) setMyLivePin(false);
+    refresh();
+    toast(`You're invisible on the map ${invisibleUntilText()}.`);
+  }
+
+  // quietly: the time ran out (a different message)
+  function becomeVisible(timeRanOut) {
+    if (!S.me || !S.me.invisible) return;
+    S.me.invisible = false;
+    S.me.invisibleUntil = null;
+    refresh();
+    toast(timeRanOut ? "You're visible on the map again." : 'Your friends can see you on the map again.');
+  }
+
+  // when the time is up, you're visible again by yourself
+  setInterval(() => {
+    const timeIsUp = S.me && S.me.invisible && S.me.invisibleUntil && S.me.invisibleUntil <= Date.now();
+    if (timeIsUp) becomeVisible(true);
+  }, INVISIBLE_CHECK_EVERY_MS);
+
+  /* ---------- sharing where you are for a while (the live pin) ----------
+     Turning on your live pin asks how long to share: 15 minutes, 1 hour, 8 hours, or until you
+     turn it off. When the time is up, it turns itself off and friends see your last pin again.
+     (S.me.liveUntil is when it ends, or null for "until I turn it off".) */
+  const LIVE_CHECK_EVERY_MS = 30 * 1000;
+
+  // "until 9:30 PM", "until tomorrow at 9:30 PM", or "until you turn it off"
+  function liveUntilText() {
+    const until = S.me && S.me.liveUntil;
+    if (!until) return 'until you turn it off';
+    const end = new Date(until);
+    const clock = end.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const endsToday = end.toDateString() === new Date().toDateString();
+    return endsToday ? `until ${clock}` : `until tomorrow at ${clock}`;
+  }
+
+  function openLiveForHowLongMenu() {
+    if (iAmInvisible()) {
+      toast("Turn off Invisible first, so friends can see your live pin.");
+      return;
+    }
+    const menu = document.createElement('div');
+    menu.className = 'photo-menu';
+    menu.innerHTML = `
+      <div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="Share your live pin">
+        <p class="live-menu-title"><span class="livetag">●</span> Share where you are</p>
+        <button type="button" data-live-hours="0.25">For 15 minutes</button>
+        <button type="button" data-live-hours="1">For 1 hour</button>
+        <button type="button" data-live-hours="8">For 8 hours</button>
+        <button type="button" data-live-hours="forever">Until I turn it off</button>
+        <button type="button" data-live-hours="cancel">Cancel</button>
+        <p class="photo-menu-note">Your friends see your pin move with you. When the time is up, it turns off by itself.</p>
+      </div>`;
+    document.body.appendChild(menu);
+    const closeMenu = () => {
+      menu.classList.add('closing');
+      setTimeout(() => menu.remove(), 220);
+    };
+    menu.addEventListener('click', event => {
+      if (event.target === menu) {
+        closeMenu();
+        return;
+      }
+      const choice = event.target.closest('[data-live-hours]');
+      if (!choice) return;
+      const hours = choice.dataset.liveHours;
+      if (hours !== 'cancel') {
+        setMyLivePin(true, hours === 'forever' ? null : Number(hours));
+        toast(`Your live pin is on ${liveUntilText()}.`);
+      }
+      closeMenu();
+    });
+  }
+
+  // when the time is up, the live pin turns itself off
+  setInterval(() => {
+    const timeIsUp = S.me && S.me.live && S.me.liveUntil && S.me.liveUntil <= Date.now();
+    if (timeIsUp) {
+      setMyLivePin(false);
+      toast("Your live pin's time is up, so it's off now.");
+    }
+  }, LIVE_CHECK_EVERY_MS);
 
   // tapping "● Live now" on your profile: a small menu slides up to turn it off
   function openLiveMenu() {
@@ -9754,7 +10312,13 @@
       return;
     }
     if (e.target.id === 'liveToggle') {
-      setMyLivePin(e.target.checked);
+      if (e.target.checked) {
+        // not on yet: first pick how long to share (the switch shows on once you've picked)
+        e.target.checked = false;
+        openLiveForHowLongMenu();
+      } else {
+        setMyLivePin(false);
+      }
     }
     if (e.target.id === 'photoIn') addPhotos(e.target.files).then(() => {
       e.target.value = '';
@@ -9965,6 +10529,11 @@
     if (e.target.id === 'composeForm' && draft) {
       const place = f.get('place').trim();
       if (!place) return;
+      // "Later" picked: the pin waits and posts by itself at the time on the dial
+      if (e.target.dataset.when === 'later') {
+        schedulePin(f, place);
+        return;
+      }
       const ll = draft.getLatLng();
       const post = {
         id: uid(),
@@ -11138,6 +11707,13 @@
     openSheet('onboard');
     map.showSpinningGlobe(CENTER, screenCoveredBySignUpWindow());
   } else {
+    // a live pin whose time ran out while the app was closed is off now
+    const liveTimeRanOut = S.me.live && S.me.liveUntil && S.me.liveUntil <= Date.now();
+    if (liveTimeRanOut) {
+      S.me.live = false;
+      S.me.liveUntil = null;
+      save();
+    }
     if (S.me.live) startWatch();
     openOnGlobeAndFlyHome();
   }

@@ -245,6 +245,27 @@
     return look.colors;
   }
 
+  /* When you tap an event, its windows (the preview and the big window) keep the color of its
+     marker: the kind tag, the main button and a soft tint across the window are in that color.
+     --kind-ink is the color of words on the main button: black on light colors (like yellow),
+     white on dark ones, so they're always easy to read. */
+  function giveKindColors(element, look) {
+    const own = rgbOf(look.color);
+    const lighter = mixed(own, [255, 255, 255], 0.55);
+    const darker = mixed(own, [0, 0, 0], 0.38);
+    // how bright the color looks to the eye (0 dark to 255 light)
+    const brightness = own[0] * 0.299 + own[1] * 0.587 + own[2] * 0.114;
+    const BRIGHT_ENOUGH_FOR_BLACK_WORDS = 160;
+    const ink = brightness > BRIGHT_ENOUGH_FOR_BLACK_WORDS ? '#000' : '#fff';
+    element.style.setProperty('--kind', look.color);
+    element.style.setProperty('--kind-light', 'rgb(' + lighter.join(',') + ')');
+    element.style.setProperty('--kind-dark', 'rgb(' + darker.join(',') + ')');
+    element.style.setProperty('--kind-tint', 'rgba(' + own.join(',') + ',.3)');
+    element.style.setProperty('--kind-edge', 'rgba(' + own.join(',') + ',.45)');
+    element.style.setProperty('--kind-ink', ink);
+    element.classList.add('kinded');
+  }
+
   // the marker: the shiny ball on top, then the glass label with the name, when, and friends going.
   // (It sits inside the event's window, which shows it instead of the small window; see style.css.)
   function markerHtml(headline, going) {
@@ -348,6 +369,7 @@
     }
     item.drawnFor = drawnFor;
     item.card.classList.toggle('marker', asMarker);
+    giveKindColors(item.card, lookFor(headline));
     let html = '';
     if (asMarker) {
       html += markerHtml(headline, going);
@@ -401,20 +423,75 @@
     return item.sizes[mode];
   }
 
-  // open up into the preview, or go back to the small window (at once, no animation)
+  /* Open up into the preview, or go back to the small window (or marker).
+     Opening, the preview widens out of the marker: it starts showing only a marker-sized piece
+     at its bottom middle, and that opening grows until the whole preview shows.
+     Closing, the preview folds back down the same way, then turns back into the marker.
+     (The piece that shows is a "clip-path", so the words inside are never squashed.) */
+  const WIDEN_MS = 380;
+  const WIDEN_EASING = 'cubic-bezier(.2, .85, .25, 1)';
+  const FOLD_MS = 300;
+  const FOLD_EASING = 'cubic-bezier(.4, 0, .6, 1)';
+  const WINDOW_CORNER = 18;            // pixels: the window's rounded corners (matches style.css)
+
   function switchMode(item, mode) {
     const card = item.card;
     const isSmallNow = card.classList.contains('short');
     const wantsSmall = mode === 'short';
-    if (isSmallNow !== wantsSmall) {
-      card.classList.toggle('short', wantsSmall);
+    if (isSmallNow === wantsSmall || item.folding) {
+      return; // already there, or still folding down
     }
+    // (skipFoldOnce: this time it goes small at once, without folding; it only counts once)
+    const skipThisFold = wantsSmall && item.skipFoldOnce;
+    item.skipFoldOnce = false;
+    const canAnimate = item.showing && card.animate && !motionIsReduced() && !skipThisFold;
+    if (!canAnimate) {
+      card.classList.toggle('short', wantsSmall);
+      return;
+    }
+    const small = sizeOf(item, 'short');
+    const full = sizeOf(item, 'full');
+    const onlyTheSmallPiece = clipToSmallPiece(small, full);
+    const wholeWindow = 'inset(0px 0px 0px 0px round ' + WINDOW_CORNER + 'px)';
+    if (wantsSmall) {
+      // fold down first, then become the small window
+      item.folding = true;
+      const folding = card.animate(
+        [{ clipPath: wholeWindow, opacity: 1 }, { clipPath: onlyTheSmallPiece, opacity: 0.5 }],
+        { duration: FOLD_MS, easing: FOLD_EASING }
+      );
+      folding.onfinish = () => {
+        item.folding = false;
+        card.classList.add('short');
+        pinsMap.gl.triggerRepaint();
+      };
+      return;
+    }
+    // widen open
+    card.classList.remove('short');
+    card.animate(
+      [{ clipPath: onlyTheSmallPiece }, { clipPath: wholeWindow }],
+      { duration: WIDEN_MS, easing: WIDEN_EASING }
+    );
+  }
+
+  // the clip that shows only a small-window-sized piece at the bottom middle of the preview
+  function clipToSmallPiece(small, full) {
+    const fromTop = Math.max(0, full.height - small.height);
+    const fromEachSide = Math.max(0, (full.width - small.width) / 2);
+    const corner = Math.min(WINDOW_CORNER, small.height / 2);
+    return 'inset(' + fromTop + 'px ' + fromEachSide + 'px 0px ' + fromEachSide + 'px round ' + corner + 'px)';
+  }
+
+  function motionIsReduced() {
+    return Boolean(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   // takes a window off the map: it fades away (style.css), still moving with the map while it
   // does. One you tapped open is small again the next time it shows.
   function hide(item) {
     item.choice = null;
+    item.skipFoldOnce = true;
     if (item.showing) {
       item.card.classList.remove('on');
       item.showing = false;
@@ -907,6 +984,7 @@
   }
 
   function fillBigWindow(group, event) {
+    giveKindColors(bigWindow, lookFor(event));
     bigBody.innerHTML = bigWindowHtml(group, event);
     const picture = event.image || mapPictureOf(group.place);
     bigCover.parentElement.hidden = !picture; // no picture at all: no empty space for one
@@ -993,8 +1071,10 @@
     const item = openItem;
     openItem = null;
 
-    // its window on the map goes back to the small one...
+    // its window on the map goes back to the small one (at once: the big window
+    // is already shrinking down into it, so the preview doesn't fold down as well)...
     item.choice = 'short';
+    item.skipFoldOnce = true;
     pinsMap.gl.triggerRepaint();
 
     // ...and the big window shrinks down into it, right away

@@ -1,6 +1,11 @@
 /* city-page.js: a city's own page, like a group page for the whole city.
-   Tapping a city pin that has a page (Norfolk, for now) opens this big page instead of the small
-   news window. It grows out of the pin and fills most of the screen. Inside, in this order:
+   Tapping a city pin opens its small window first, like a profile card (see city-news.js). In a
+   city that has a page (Norfolk, for now), the widen button there opens this big page: it grows
+   out of the small window and fills the screen the way a widened profile does (the side bar
+   stays showing). Its shrink button takes it back to the small window; its ✕ closes it into the pin.
+   At the top, under the city's name: Reels, short videos people posted around the city. Tap one
+   and it opens full screen; swipe up for the next one.
+   Then, in this order:
    - The city's local news (the same headlines as the news window, from city-news.js).
    - Top restaurants, voted by locals (one vote each a month, and you can change it).
    - The city board: posts from people who live there (questions, tips, heads-ups, events).
@@ -138,6 +143,44 @@
       likes: 3,
       replies: []
     }
+  };
+
+  /* ---------- reels from around the city (FOR NOW, samples) ----------
+     Each reel is a short video someone posted from a spot in the city. The clips are the app's
+     sample videos (from Wikimedia Commons; their credits come from place-videos.js). */
+  const SAMPLE_REELS = {
+    Norfolk: [
+      {
+        id: 'reel-1',
+        name: 'Darnell Williams',
+        neighborhood: 'Ocean View',
+        place: 'Ocean View Beach',
+        caption: 'The bay was NOT playing today 🌊',
+        src: 'img/videos/surf.webm',
+        minutesAgo: 25,
+        likes: 132
+      },
+      {
+        id: 'reel-2',
+        name: 'Priya Shah',
+        neighborhood: 'Downtown',
+        place: 'Town Point Park',
+        caption: 'Sunset over the Elizabeth River never misses',
+        src: 'img/videos/sunset.webm',
+        minutesAgo: 180,
+        likes: 245
+      },
+      {
+        id: 'reel-3',
+        name: 'Kelly Tran',
+        neighborhood: 'Willoughby Spit',
+        place: 'Willoughby Spit',
+        caption: 'Windy walk on the Spit this morning. Worth it.',
+        src: 'img/videos/waves1.webm',
+        minutesAgo: 420,
+        likes: 87
+      }
+    ]
   };
 
   /* ---------- top restaurants, voted by locals ----------
@@ -280,14 +323,62 @@
     document.body.appendChild(page);
 
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && page && !page.hidden) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      if (reelPlayer && !reelPlayer.hidden) {
+        closeReelPlayer();
+        return;
+      }
+      if (page && !page.hidden) {
         closeCityPage();
       }
     });
   }
 
-  // the page grows out of the pin it belongs to
-  function openCityPage(city, pinHead) {
+  // the shrink icon, the same one a widened profile has
+  const SHRINK_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+
+  /* Where the big page sits: the same spot as a widened profile.
+     On a phone: the whole screen but a strip on the right for the side bar.
+     On a computer: up to 1240 pixels wide, in the middle, leaving the side bar uncovered. */
+  function bigPageBox() {
+    const rootStyle = getComputedStyle(document.documentElement);
+    const notch = parseFloat(rootStyle.getPropertyValue('--sat')) || 0;
+    const homeBar = parseFloat(rootStyle.getPropertyValue('--sab')) || 0;
+    const onAPhone = innerWidth < 600;
+    if (onAPhone) {
+      const SIDE_BAR_ON_A_PHONE = 80;
+      return {
+        left: 8,
+        top: 8 + notch,
+        width: innerWidth - 8 - SIDE_BAR_ON_A_PHONE,
+        height: innerHeight - 16 - notch - homeBar
+      };
+    }
+    const SIDE_BAR_ROOM = 96;
+    const MARGIN = 16;
+    const width = Math.min(1240, innerWidth - 2 * SIDE_BAR_ROOM);
+    return {
+      left: (innerWidth - width) / 2,
+      top: MARGIN,
+      width,
+      height: innerHeight - 2 * MARGIN
+    };
+  }
+
+  // the transform that makes the page (at its big spot) look like it's sitting on a smaller box
+  function shrunkOnto(bigBox, smallBox) {
+    const moveX = smallBox.left - bigBox.left;
+    const moveY = smallBox.top - bigBox.top;
+    const scaleX = smallBox.width / bigBox.width;
+    const scaleY = smallBox.height / bigBox.height;
+    return `translate(${moveX}px, ${moveY}px) scale(${scaleX}, ${scaleY})`;
+  }
+
+  // The page grows out of the small window it was widened from (fromBox), or else out of its pin.
+  function openCityPage(city, pinHead, fromBox) {
     const cityPage = CITY_PAGES[city.name];
     if (!cityPage) {
       return false;
@@ -315,18 +406,72 @@
     page.scrollTop = 0;
     page.setAttribute('aria-label', `${cityPage.fullName}, ${city.state}`);
 
-    // grow from the pin's head
-    page.style.transformOrigin = originAtThePin();
-    page.animate(
-      [
-        { transform: 'scale(0.05)', opacity: 0, borderRadius: '50%' },
-        { transform: 'scale(1)', opacity: 1, borderRadius: '26px' }
-      ],
-      { duration: GROW_MS, easing: GROW_EASING }
-    );
+    // the same spot as a widened profile
+    const box = bigPageBox();
+    page.style.left = box.left + 'px';
+    page.style.top = box.top + 'px';
+    page.style.width = box.width + 'px';
+    page.style.height = box.height + 'px';
+
+    if (fromBox) {
+      // grow out of the small window: it starts exactly on top of it
+      page.style.transformOrigin = '0 0';
+      page.animate(
+        [
+          { transform: shrunkOnto(box, fromBox), borderRadius: '22px' },
+          { transform: 'none', borderRadius: '26px' }
+        ],
+        { duration: GROW_MS, easing: GROW_EASING }
+      );
+    } else {
+      // grow from the pin's head
+      page.style.transformOrigin = originAtThePin();
+      page.animate(
+        [
+          { transform: 'scale(0.05)', opacity: 0, borderRadius: '50%' },
+          { transform: 'scale(1)', opacity: 1, borderRadius: '26px' }
+        ],
+        { duration: GROW_MS, easing: GROW_EASING }
+      );
+    }
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GROW_MS });
     page.querySelector('.cp-close').focus({ preventScroll: true });
     return true;
+  }
+
+  // the shrink button: back to the small window on the pin (or, with no pin to go back to, closed)
+  function shrinkToSmallWindow() {
+    if (!page || page.hidden || closing) {
+      return;
+    }
+    const news = window.PinsCityNews;
+    const smallBox = news ? news.backToSmallWindow(pageCity, pagePinHead) : null;
+    if (!smallBox) {
+      closeCityPage();
+      return;
+    }
+    const pinsMap = document.getElementById('map').pinsMap;
+    if (pinsMap) {
+      pinsMap.releaseSpin('city page');
+    }
+    stopPageTimers();
+    closeReelPlayer(true);
+    const bigBox = page.getBoundingClientRect();
+    page.style.transformOrigin = '0 0';
+    closing = page.animate(
+      [
+        { transform: 'none', opacity: 1, borderRadius: '26px' },
+        { transform: shrunkOnto(bigBox, smallBox), opacity: 0, borderRadius: '22px' }
+      ],
+      { duration: SHRINK_MS, easing: SHRINK_EASING }
+    );
+    backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHRINK_MS });
+    closing.onfinish = () => {
+      closing = null;
+      page.hidden = true;
+      backdrop.hidden = true;
+      pageCity = null;
+    };
   }
 
   function closeCityPage() {
@@ -347,6 +492,7 @@
     );
     backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHRINK_MS });
     stopPageTimers();
+    closeReelPlayer(true);
     closing.onfinish = () => {
       closing = null;
       page.hidden = true;
@@ -376,7 +522,10 @@
     const viewer = whoIsLooking(cityPage);
     page.innerHTML =
       '<header class="cp-cover">' +
-        `<button class="cp-close" type="button" aria-label="Close the ${cityPage.fullName} page">${CLOSE_ICON}</button>` +
+        '<div class="cp-tools">' +
+          `<button class="cp-close cp-shrink" type="button" aria-label="Shrink back to the pin">${SHRINK_ICON}</button>` +
+          `<button class="cp-close" type="button" aria-label="Close the ${cityPage.fullName} page">${CLOSE_ICON}</button>` +
+        '</div>' +
         '<div class="cp-cover-words">' +
           '<p class="cp-kicker">City page</p>' +
           `<h2 class="cp-title">${cityPage.fullName}, ${city.state}</h2>` +
@@ -384,6 +533,11 @@
         '</div>' +
         '<div class="cp-membership"></div>' +
       '</header>' +
+      // reels: a row of tiles you can scroll sideways
+      '<section class="cp-reels">' +
+        `<h3 class="cp-reels-title">Reels <small>From around ${cityPage.fullName}</small></h3>` +
+        '<div class="cp-reel-strip"></div>' +
+      '</section>' +
       // on a phone, tabs switch between the three parts; on a wide screen they all show at once,
       // side by side in the same order. A red dot (.cp-dot) means something new in that part.
       '<nav class="cp-tabs" role="tablist">' +
@@ -397,7 +551,8 @@
         '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">City board<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
 
-    page.querySelector('.cp-close').addEventListener('click', () => closeCityPage());
+    page.querySelector('.cp-close:not(.cp-shrink)').addEventListener('click', () => closeCityPage());
+    page.querySelector('.cp-shrink').addEventListener('click', () => shrinkToSmallWindow());
     for (const tab of page.querySelectorAll('.cp-tabs button')) {
       tab.addEventListener('click', () => showPart(tab.dataset.part));
     }
@@ -407,6 +562,7 @@
     drawPosts(city, viewer);
     drawRestaurants(city, viewer);
     drawNews(city);
+    drawReelStrip(city, viewer);
     watchWhatYouLookAt();
     startPageTimers(city, viewer);
   }
@@ -731,6 +887,220 @@
       box.innerHTML = '<p class="cp-note">Couldn’t load the headlines right now. Try these local news sites:</p>';
       box.appendChild(news.makeLocalSiteLinks(city, ''));
     }
+  }
+
+  /* ---------- reels ---------- */
+
+  // the city's reels, newest first, each with when it was posted
+  function cityReels(city) {
+    const openedAt = Date.now();
+    return (SAMPLE_REELS[city.name] || []).map(reel => ({
+      ...reel,
+      postedAt: openedAt - reel.minutesAgo * 60 * 1000
+    }));
+  }
+
+  // who to credit for a sample video (from place-videos.js), or null
+  function creditFor(src) {
+    const videosByPlace = window.PLACE_VIDEOS || {};
+    for (const list of Object.values(videosByPlace)) {
+      for (const video of list) {
+        if (video.src === src) {
+          return video;
+        }
+      }
+    }
+    return null;
+  }
+
+  // the row of reel tiles: each plays quietly on its own while it's on screen
+  function drawReelStrip(city, viewer) {
+    const strip = page.querySelector('.cp-reel-strip');
+    const reels = cityReels(city);
+    strip.innerHTML = '';
+    reels.forEach((reel, index) => {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'cp-reel-tile';
+      tile.setAttribute('aria-label', `Watch ${reel.name}'s reel at ${reel.place}`);
+      tile.innerHTML =
+        `<video src="${reel.src}" muted loop playsinline preload="metadata"></video>` +
+        '<span class="cp-reel-shade"></span>' +
+        `<span class="cp-reel-words"><b>${escapeHtml(reel.name)}</b><small>📍 ${escapeHtml(reel.place)}</small></span>`;
+      tile.addEventListener('click', () => openReelPlayer(city, viewer, reels, index, tile));
+      strip.appendChild(tile);
+    });
+    // tiles play while they're on screen, and stop when they're not
+    if ('IntersectionObserver' in window) {
+      const tileWatcher = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const video = entry.target.querySelector('video');
+          if (entry.isIntersecting) {
+            video.play().catch(() => {});
+          } else {
+            video.pause();
+          }
+        }
+      }, { root: page, threshold: 0.5 });
+      for (const tile of strip.querySelectorAll('.cp-reel-tile')) {
+        tileWatcher.observe(tile);
+      }
+    }
+  }
+
+  let reelPlayer = null;      // the full-screen reel player
+  let reelWatcher = null;     // plays the reel that's on screen
+
+  function makeReelPlayer() {
+    reelPlayer = document.createElement('section');
+    reelPlayer.className = 'cp-reel-player';
+    reelPlayer.hidden = true;
+    reelPlayer.setAttribute('aria-label', 'Reels');
+    reelPlayer.innerHTML =
+      '<div class="cp-reel-feed"></div>' +
+      `<button type="button" class="cp-reel-close" aria-label="Close reels">${CLOSE_ICON}</button>`;
+    reelPlayer.querySelector('.cp-reel-close').addEventListener('click', () => closeReelPlayer());
+    document.body.appendChild(reelPlayer);
+  }
+
+  // full screen, starting at the reel you tapped; swipe (or scroll) up for the next one
+  function openReelPlayer(city, viewer, reels, startIndex, fromTile) {
+    if (!reelPlayer) {
+      makeReelPlayer();
+    }
+    // the tiles behind it stop playing
+    for (const video of page.querySelectorAll('.cp-reel-tile video')) {
+      video.pause();
+    }
+    const feed = reelPlayer.querySelector('.cp-reel-feed');
+    feed.innerHTML = '';
+    for (const reel of reels) {
+      feed.appendChild(makeFullReel(city, viewer, reel));
+    }
+    reelPlayer.hidden = false;
+    feed.scrollTop = startIndex * feed.clientHeight;
+
+    // the reel on screen plays (with sound, since you tapped to watch it); the others wait
+    if (reelWatcher) {
+      reelWatcher.disconnect();
+    }
+    reelWatcher = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const video = entry.target.querySelector('video');
+        if (entry.isIntersecting) {
+          video.currentTime = 0;
+          video.muted = false;
+          video.play().catch(() => {
+            // some browsers only allow playing without sound
+            video.muted = true;
+            video.play().catch(() => {});
+          });
+        } else {
+          video.pause();
+        }
+      }
+    }, { root: feed, threshold: 0.6 });
+    for (const fullReel of feed.querySelectorAll('.cp-full-reel')) {
+      reelWatcher.observe(fullReel);
+    }
+
+    // it grows out of the tile you tapped
+    const tileBox = fromTile.getBoundingClientRect();
+    const fromClip = 'inset(' + tileBox.top + 'px ' + (innerWidth - tileBox.right) + 'px ' +
+      (innerHeight - tileBox.bottom) + 'px ' + tileBox.left + 'px round 16px)';
+    reelPlayer.animate(
+      [{ clipPath: fromClip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }],
+      { duration: 420, easing: GROW_EASING }
+    );
+    reelPlayer.querySelector('.cp-reel-close').focus({ preventScroll: true });
+  }
+
+  function closeReelPlayer(atOnce) {
+    if (!reelPlayer || reelPlayer.hidden) {
+      return;
+    }
+    if (reelWatcher) {
+      reelWatcher.disconnect();
+      reelWatcher = null;
+    }
+    const finish = () => {
+      for (const video of reelPlayer.querySelectorAll('video')) {
+        video.pause();
+      }
+      reelPlayer.hidden = true;
+      reelPlayer.querySelector('.cp-reel-feed').innerHTML = '';
+      // the tiles on the page play again
+      if (page && !page.hidden) {
+        for (const video of page.querySelectorAll('.cp-reel-tile video')) {
+          video.play().catch(() => {});
+        }
+      }
+    };
+    if (atOnce) {
+      finish();
+      return;
+    }
+    const fading = reelPlayer.animate(
+      [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.96)' }],
+      { duration: 220, easing: SHRINK_EASING }
+    );
+    fading.onfinish = finish;
+  }
+
+  // one reel, full screen: the video, who posted it and where, and a like button
+  function makeFullReel(city, viewer, reel) {
+    const liked = new Set(readSaved(city.name, 'likedReels', []));
+    const youLikedIt = liked.has(reel.id);
+    const credit = creditFor(reel.src);
+    const fullReel = document.createElement('article');
+    fullReel.className = 'cp-full-reel';
+    fullReel.innerHTML =
+      `<video src="${reel.src}" loop playsinline preload="metadata"></video>` +
+      '<div class="cp-full-reel-shade"></div>' +
+      '<div class="cp-full-reel-info">' +
+        '<div class="cp-full-reel-who">' +
+          avatarHtml(reel.name) +
+          `<span><b>${escapeHtml(reel.name)}</b> ${LOCAL_TAG}<small>${escapeHtml(reel.neighborhood)} · ${howLongAgo(reel.postedAt)}</small></span>` +
+        '</div>' +
+        `<p>${escapeHtml(reel.caption)}</p>` +
+        `<span class="cp-full-reel-place">📍 ${escapeHtml(reel.place)}</span>` +
+        (credit
+          ? `<a class="cp-full-reel-credit" href="${credit.link}" target="_blank" rel="noopener">Video: ${escapeHtml(credit.credit)} · ${escapeHtml(credit.license)}</a>`
+          : '') +
+      '</div>' +
+      `<button type="button" class="cp-full-reel-like${youLikedIt ? ' on' : ''}" aria-pressed="${youLikedIt}">` +
+        `${HEART_ICON}<span>${(reel.likes + (youLikedIt ? 1 : 0)).toLocaleString()}</span></button>`;
+
+    // tap the video: pause or play it
+    const video = fullReel.querySelector('video');
+    video.addEventListener('click', () => {
+      if (video.paused) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+
+    // like (locals only, like the rest of the page)
+    fullReel.querySelector('.cp-full-reel-like').addEventListener('click', event => {
+      if (viewer !== 'local') {
+        showMessage('Only locals can like reels here.');
+        return;
+      }
+      const likedNow = new Set(readSaved(city.name, 'likedReels', []));
+      const button = event.currentTarget;
+      if (likedNow.has(reel.id)) {
+        likedNow.delete(reel.id);
+      } else {
+        likedNow.add(reel.id);
+      }
+      writeSaved(city.name, 'likedReels', [...likedNow]);
+      const likesNow = likedNow.has(reel.id);
+      button.classList.toggle('on', likesNow);
+      button.setAttribute('aria-pressed', String(likesNow));
+      button.querySelector('span').textContent = (reel.likes + (likesNow ? 1 : 0)).toLocaleString();
+    });
+    return fullReel;
   }
 
   /* ---------- the red dots: something new you haven't looked at yet ----------

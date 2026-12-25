@@ -223,8 +223,13 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">' +
     '<path d="M6 6l12 12M18 6L6 18"/></svg>';
 
+  // the widen icon, the same one a profile card has
+  const GROW_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+
   let pinsMap = null;
   let newsWindow = null;
+  let openCity = null;                 // the city (or place) whose window is open
   let openCityName = null;
   const savedNews = new Map(); // city name → { headlines, savedAt }
 
@@ -333,17 +338,17 @@
     });
   }
 
-  // A city with its own big page (Norfolk, see city-page.js) opens that page.
-  // Every other pin opens the small news window.
+  // Every city and place pin opens its small window first, the way a profile does: at the top
+  // middle of the screen, pointing down at the pin. A city with its own big page (Norfolk, see
+  // city-page.js) has a widen button there that opens the big page.
   function openPin(city, pinHead) {
-    const cityPage = window.PinsCityPage;
-    const hasItsOwnPage = !city.isLandmark && cityPage && cityPage.hasPage(city);
-    if (hasItsOwnPage) {
-      closeNews();
-      cityPage.open(city, pinHead);
-      return;
-    }
     openNews(city, pinHead);
+  }
+
+  // true when a city has its own big page (city-page.js)
+  function hasBigPage(city) {
+    const cityPage = window.PinsCityPage;
+    return Boolean(!city.isLandmark && cityPage && cityPage.hasPage(city));
   }
 
   /* ---------- drawing the pins ---------- */
@@ -751,12 +756,16 @@
       '<header class="cn-top">' +
         `<span class="cn-icon">${PLACE_ICON}</span>` +
         '<div class="cn-titles"><h2 class="cn-title"></h2><p class="cn-sub"></p></div>' +
+        `<button class="cn-close cn-grow" aria-label="Widen to the city page" hidden>${GROW_ICON}</button>` +
         `<button class="cn-close" aria-label="Close the news">${CLOSE_ICON}</button>` +
       '</header>' +
+      '<button type="button" class="cn-open-page" hidden></button>' +
       '<div class="cn-body"></div>';
     document.body.appendChild(newsWindow);
 
-    newsWindow.querySelector('.cn-close').addEventListener('click', () => closeNews());
+    newsWindow.querySelector('.cn-close:not(.cn-grow)').addEventListener('click', () => closeNews());
+    newsWindow.querySelector('.cn-grow').addEventListener('click', () => widenToCityPage());
+    newsWindow.querySelector('.cn-open-page').addEventListener('click', () => widenToCityPage());
 
     // A tap anywhere outside the window sends it back into its pin. Dragging the map doesn't count,
     // and neither does tapping a news pin (that opens that pin's news instead).
@@ -793,14 +802,25 @@
   let shrinking = null;                // the animation while the window shrinks back into its pin
 
   // the window grows out of the pin, from the tip of its sharp point
-  function openNews(city, pinHead) {
+  // noGrowing: show it at once (coming back from the big city page, which shrinks into it)
+  function openNews(city, pinHead, noGrowing) {
     // a window still shrinking into another pin: finish that first
     if (shrinking) {
       shrinking.cancel();
       shrinking = null;
     }
     openCityName = city.name;
+    openCity = city;
     openPinHead = pinHead;
+
+    // a city with its own big page: the widen button, and a row that opens the page
+    const bigPage = hasBigPage(city);
+    newsWindow.querySelector('.cn-grow').hidden = !bigPage;
+    const openPageRow = newsWindow.querySelector('.cn-open-page');
+    openPageRow.hidden = !bigPage;
+    if (bigPage) {
+      openPageRow.innerHTML = `<b>Open the ${city.name} page</b><small>Reels, top restaurants and the city board</small><span aria-hidden="true">›</span>`;
+    }
 
     // the globe holds still while you read (it turns again when the window closes)
     pinsMap.holdSpin('news');
@@ -816,6 +836,9 @@
     }
     placeNewsWindow();
     slidePinIntoPlace();
+    if (noGrowing) {
+      return;
+    }
 
     newsWindow.animate(
       [
@@ -826,11 +849,40 @@
     );
   }
 
+  // the widen button: the big city page grows out of this window
+  function widenToCityPage() {
+    if (!openCity || !hasBigPage(openCity)) {
+      return;
+    }
+    const city = openCity;
+    const head = openPinHead;
+    const windowBox = newsWindow.getBoundingClientRect();
+    // the small window goes away at once (the big page takes its place)
+    openCityName = null;
+    openCity = null;
+    stopUpdatingBySelf();
+    newsWindow.hidden = true;
+    pinsMap.releaseSpin('news'); // (the big page holds the globe still itself)
+    window.PinsCityPage.open(city, head, windowBox);
+  }
+
+  // the big city page's shrink button: back to the small window on the pin
+  // (returns the window's box, for the page to shrink into, or null)
+  function backToSmallWindow(city, pinHead) {
+    const pinIsThere = pinHead && pinHead.isConnected && pinHead.getClientRects().length > 0;
+    if (!pinIsThere) {
+      return null;
+    }
+    openNews(city, pinHead, true);
+    return newsWindow.getBoundingClientRect();
+  }
+
   function closeNews() {
     if (!newsWindow || newsWindow.hidden || shrinking) {
       return;
     }
     openCityName = null;
+    openCity = null;
     stopUpdatingBySelf();
 
     // the globe carries on turning (if you're looking at the whole world)
@@ -858,14 +910,14 @@
     };
   }
 
-  /* The window comes straight out of the pin, like a speech bubble: beside the pin's head,
-     on its left (or its right, when there's no room on the left), with a sharp point aimed at the pin.
-     On a screen too narrow for that (a phone), it goes above or under the pin instead.
-     It moves with the pin when the map moves, and it always stays inside the clear part of the
-     screen: never over the side bar, the buttons along the right edge, or the location switcher. */
+  /* The window comes straight out of the pin, like a profile card: above the pin, with a sharp
+     point aimed down at it. When it opens, the map slides the pin to just under the top middle of
+     the screen (see slidePinIntoPlace). It moves with the pin when the map moves, and it always
+     stays inside the clear part of the screen: never over the side bar, the buttons along the
+     right edge, or the location switcher. */
   const POINTER_SIZE = 10;             // how far the sharp point sticks out of the window
-  const MOST_WINDOW_HEIGHT = 560;
-  const MOST_WINDOW_WIDTH = 380;
+  const MOST_WINDOW_HEIGHT = 440;      // (leaves room under it for the pin, like a profile card)
+  const MOST_WINDOW_WIDTH = 330;
   const SMALLEST_WINDOW_HEIGHT = 120;
   const SMALLEST_POINTER_INSET = 22;   // the point stays this far in from the window's corners
   const GAP_FROM_CONTROLS = 8;         // pixels between the window and the app's buttons
@@ -937,25 +989,12 @@
       middleY: headBox.top + headBox.height / 2
     };
 
-    // which side of the pin: left, right, or (when neither fits) above or under it
-    const roomOnTheLeft = head.left - POINTER_SIZE - area.left;
-    const roomOnTheRight = area.right - head.right - POINTER_SIZE;
-    let side;
-    if (roomOnTheLeft >= windowWidth) {
-      side = 'left';
-    } else if (roomOnTheRight >= windowWidth) {
-      side = 'right';
-    } else {
-      const roomAbove = head.top - POINTER_SIZE - area.top;
-      const roomBelow = area.bottom - groundBox.top - POINTER_SIZE;
-      side = roomAbove >= roomBelow ? 'above' : 'below';
-    }
-
-    if (side === 'right' || side === 'left') {
-      placeBesideThePin(side, head, windowWidth, area);
-    } else {
-      placeAboveOrUnderThePin(side, head, groundBox.top, windowWidth, area);
-    }
+    // Above the pin, like a profile card (the map slides the pin under the top middle of the
+    // screen when it opens, see slidePinIntoPlace). Only when there's really no room above
+    // (the pin is near the top of the screen) does it go under the pin.
+    const roomAbove = head.top - POINTER_SIZE - area.top;
+    const side = roomAbove >= SMALLEST_WINDOW_HEIGHT ? 'above' : 'below';
+    placeAboveOrUnderThePin(side, head, groundBox.top, windowWidth, area);
   }
 
   // a number kept between a smallest and a largest value
@@ -963,38 +1002,12 @@
     return Math.max(smallest, Math.min(largest, value));
   }
 
-  // to the left or right of the pin's head, the point aimed at the middle of the head
-  function placeBesideThePin(side, head, windowWidth, area) {
-    newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top) + 'px';
-    const windowHeight = newsWindow.offsetHeight;
-
-    let left;
-    if (side === 'right') {
-      left = head.right + POINTER_SIZE;
-    } else {
-      left = head.left - POINTER_SIZE - windowWidth;
-    }
-
-    // level with the head, but kept inside the clear part of the screen
-    const top = keepBetween(head.middleY - windowHeight / 2, area.top, area.bottom - windowHeight);
-    const pointerY = keepBetween(head.middleY - top, SMALLEST_POINTER_INSET, windowHeight - SMALLEST_POINTER_INSET);
-
-    newsWindow.dataset.side = side;
-    newsWindow.style.left = left + 'px';
-    newsWindow.style.top = top + 'px';
-    newsWindow.style.setProperty('--pointer-y', pointerY + 'px');
-
-    // it grows out of (and shrinks into) the tip of its point
-    const tipX = side === 'right' ? -POINTER_SIZE : windowWidth + POINTER_SIZE;
-    newsWindow.style.transformOrigin = `${tipX}px ${pointerY}px`;
-  }
-
   // above the pin or under it (narrow screens like phones), the point aimed at the pin
   function placeAboveOrUnderThePin(side, head, groundY, windowWidth, area) {
     const roomAbove = head.top - POINTER_SIZE - area.top;
     const roomBelow = area.bottom - groundY - POINTER_SIZE;
     const room = side === 'above' ? roomAbove : roomBelow;
-    const height = keepBetween(room, SMALLEST_WINDOW_HEIGHT, Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top));
+    const height = keepBetween(room, SMALLEST_WINDOW_HEIGHT, Math.min(cardHeight(), area.bottom - area.top));
     newsWindow.style.maxHeight = height + 'px';
     const windowHeight = newsWindow.offsetHeight;
 
@@ -1030,27 +1043,49 @@
     return Math.min(headBox.top, label.getBoundingClientRect().top);
   }
 
-  /* On a phone, when the news opens, the map slides so the pin sits low in the middle of the screen,
-     with the window filling the space above it. (On a computer the map stays where it is.) */
-  const PIN_HEIGHT_ON_A_PHONE = 0.78;  // the pin's head sits this far down a phone's screen (0 = top, 1 = bottom)
+  /* When a window opens, the map slides (on a phone and a computer alike) so the pin sits just
+     under the top middle of the screen, with the window right above it: the same as a profile card. */
   const SLIDE_SECONDS = 0.65;
+  const ROOM_FOR_PIN = 150;            // the window never gets so tall there's no room left for the pin
+
+  // how tall the window is: as tall as it needs (a landmark's), or a set height for a city's
+  // news, so it doesn't jump while the stories load
+  function cardHeight() {
+    const area = clearArea();
+    const most = Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top - ROOM_FOR_PIN);
+    return Math.max(SMALLEST_WINDOW_HEIGHT, most);
+  }
+
+  // How tall the window will be once it's filled in: a city's news fills the whole card height
+  // (it's still loading when the map slides); a landmark's window is only as tall as its words.
+  function plannedWindowHeight() {
+    const isACity = openCity && !openCity.isLandmark;
+    if (isACity) {
+      return cardHeight();
+    }
+    const maxHeightBefore = newsWindow.style.maxHeight;
+    newsWindow.style.maxHeight = 'none';
+    const fullHeight = newsWindow.offsetHeight;
+    newsWindow.style.maxHeight = maxHeightBefore;
+    return Math.min(fullHeight, cardHeight());
+  }
 
   function slidePinIntoPlace() {
     const pinIsThere = openPinHead && openPinHead.isConnected && openPinHead.getClientRects().length > 0;
     if (!pinIsThere) {
       return;
     }
-    const onAPhone = innerWidth < 600;
-    if (!onAPhone) {
-      return;
-    }
-    // the middle of the clear part of the screen (left of the side bar and its buttons)
+    // the middle of the clear part of the screen (left of the side bar and its buttons),
+    // just under where the window sits at the top
     const area = clearArea();
     const headBox = openPinHead.getBoundingClientRect();
+    const pinTop = topOfThePin(headBox);
     const headX = headBox.left + headBox.width / 2;
     const headY = headBox.top + headBox.height / 2;
+    const windowHeight = plannedWindowHeight();
     const targetX = (area.left + area.right) / 2;
-    const targetY = innerHeight * PIN_HEIGHT_ON_A_PHONE;
+    const GAP_UNDER_WINDOW = 6;
+    const targetY = area.top + windowHeight + POINTER_SIZE + GAP_UNDER_WINDOW + (headY - pinTop);
 
     const slideX = headX - targetX;
     const slideY = headY - targetY;
@@ -1438,7 +1473,8 @@
   window.PinsCityNews = {
     loadHeadlines,
     makeHeadlineRow,
-    makeLocalSiteLinks
+    makeLocalSiteLinks,
+    backToSmallWindow
   };
 
   waitForMap();
