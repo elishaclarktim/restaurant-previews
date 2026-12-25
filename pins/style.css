@@ -13739,3 +13739,43 @@ html.focus-city .region-switcher {
 .cp-eat .cp-part-title {
   display: block
 }
+
+/* the city's name slides with the events when swiping between cities, the next one coming in beside it */
+.ef-city-name {
+  position: relative;
+  overflow: hidden
+}
+
+.ef-city-now,
+.ef-city-next {
+  will-change: transform, opacity
+}
+
+.ef-city-next {
+  position: absolute;
+  inset: 0;
+  opacity: 0
+}
+
+.ef-city-now b,
+.ef-city-next b {
+  display: block;
+  overflow: hidden;
+  color: var(--white);
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis
+}
+
+.ef-city-next small {
+  display: block;
+  margin-top: 2px;
+  color: rgba(255, 255, 255, .55);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: .02em;
+  white-space: nowrap
+}

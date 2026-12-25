@@ -1600,8 +1600,7 @@
     let html = '';
     html += '<button type="button" class="ef-city-step" data-city-step="-1"' + (previous ? '' : ' disabled') +
       ' aria-label="' + (previous ? 'Back to ' + safeAttribute(previous.label) : 'No city before this one') + '">‹</button>';
-    html += '<div class="ef-city-name"><b>' + safe(city.label) + '</b>';
-    html += '<small>' + feed.cityItems.length + (feed.cityItems.length === 1 ? ' event' : ' events') + '</small></div>';
+    html += '<div class="ef-city-name"><div class="ef-city-now">' + cityNameHtml(city.label, feed.cityItems.length) + '</div></div>';
     html += '<button type="button" class="ef-city-step" data-city-step="1"' + (next ? '' : ' disabled') +
       ' aria-label="' + (next ? 'Next city: ' + safeAttribute(next.label) : 'No more cities') + '">›</button>';
     html += '<div class="ef-city-dots" aria-hidden="true">' +
@@ -1612,6 +1611,11 @@
     if (chosen) {
       chosen.scrollIntoView({ inline: 'center', block: 'nearest' });
     }
+  }
+
+  // a city's name with how many events it has under it
+  function cityNameHtml(label, eventCount) {
+    return '<b>' + safe(label) + '</b><small>' + eventCount + (eventCount === 1 ? ' event' : ' events') + '</small>';
   }
 
   // the type buttons: All, then each type this city has (most events first), with how many
@@ -1956,6 +1960,10 @@
         swipe.peek.remove();
         swipe.peek = null;
       }
+      if (swipe && swipe.peekName) {
+        swipe.peekName.remove();
+        swipe.peekName = null;
+      }
     }
 
     // builds the event that slides in from the side, for the city one step that way
@@ -1977,19 +1985,49 @@
       }
       wrap.appendChild(peek);
       swipe.peek = peek;
+      // the next city's name, coming in beside this one
+      const nameHolder = feed.cityBar.querySelector('.ef-city-name');
+      if (nameHolder) {
+        const peekName = document.createElement('div');
+        peekName.className = 'ef-city-next';
+        peekName.innerHTML = cityNameHtml(city.label, feedItems(city, feed.me).length);
+        nameHolder.appendChild(peekName);
+        swipe.peekName = peekName;
+      }
     }
 
-    // puts the event on screen and the one sliding in where the finger has them
+    // puts the event on screen and the one sliding in where the finger has them,
+    // and the city names above them the same way (the same share of their own, narrower width)
     function place(across) {
       const width = feed.list.offsetWidth;
+      const side = swipe.peekStep > 0 ? 1 : -1;
       feed.list.style.transform = 'translateX(' + across + 'px)';
       if (swipe.peek) {
-        const peekFrom = swipe.peekStep > 0 ? width : -width;
-        swipe.peek.style.transform = 'translateX(' + (peekFrom + across) + 'px)';
+        swipe.peek.style.transform = 'translateX(' + (side * width + across) + 'px)';
+      }
+      const nameNow = feed.cityBar.querySelector('.ef-city-now');
+      const nameHolder = feed.cityBar.querySelector('.ef-city-name');
+      if (!nameNow || !nameHolder) {
+        return;
+      }
+      const nameWidth = nameHolder.offsetWidth;
+      const nameAcross = across * (nameWidth / Math.max(1, width));
+      const share = Math.min(1, Math.abs(across) / Math.max(1, width));
+      nameNow.style.transform = 'translateX(' + nameAcross + 'px)';
+      nameNow.style.opacity = String(1 - share);
+      if (swipe.peekName) {
+        swipe.peekName.style.transform = 'translateX(' + (side * nameWidth + nameAcross) + 'px)';
+        swipe.peekName.style.opacity = String(share);
       }
     }
 
     function finish() {
+      const nameNow = feed.cityBar.querySelector('.ef-city-now');
+      if (nameNow) {
+        nameNow.style.transform = '';
+        nameNow.style.transition = '';
+        nameNow.style.opacity = '';
+      }
       feed.list.style.transform = '';
       feed.list.style.transition = '';
       feed.list.style.overflowY = '';
@@ -2060,6 +2098,15 @@
       feed.list.style.transition = easing;
       if (swipe.peek) {
         swipe.peek.style.transition = easing;
+      }
+      // the names glide the rest of the way too, fading as they go
+      const nameEasing = easing + ', opacity ' + SIDEWAYS_SETTLE_MS + 'ms ease';
+      const nameNow = feed.cityBar.querySelector('.ef-city-now');
+      if (nameNow) {
+        nameNow.style.transition = nameEasing;
+      }
+      if (swipe.peekName) {
+        swipe.peekName.style.transition = nameEasing;
       }
       place(goOn ? -step * width : 0);
       setTimeout(() => {
