@@ -18,8 +18,8 @@
      - they stay on their spot: drag the map away and they slide off the screen with it
      - the closest windows win: if two would cover each other, the farther one waits
      - only a few show at a time, so the map never fills up
-     - they fade in gently when they show up and fade out when they go. While the map is
-       moving no new ones show up and the ones showing stay, so nothing pops in and out
+     - they fade in gently when they show up and fade out when they go. They show up right away,
+       even while the map is still moving, and the ones showing stay while it moves
 
    Event markers (the new look: newLook in map-settings.js, Virginia for now): inside its regions,
    the small window is a marker instead: a shiny ball in the color of its kind of event (music,
@@ -354,6 +354,7 @@
           }
         }
         item.choice = 'full';
+        flyToItIfFar(item);
         pinsMap.gl.triggerRepaint();
       } else {
         openBigWindow(item);
@@ -362,6 +363,35 @@
 
     holder.appendChild(card);
     return item;
+  }
+
+  /* Tap an event that's far away: the map flies over to it, so you're looking right at it
+     (its preview opens as it gets there). An event that's already close stays put. */
+  const FAR_EVENT_METERS = 800;        // farther than this from the middle of the map counts as far
+  const FAR_EVENT_SIZE = 0.8;          // ...and so does one drawn smaller than this (far off in the distance)
+  const CLOSE_EVENT_ZOOM = 15.5;       // map-engine zoom the map comes down to, at least
+  const FLY_TO_EVENT_SECONDS = 1.2;
+
+  function flyToItIfFar(item) {
+    const engine = pinsMap.gl;
+    const place = item.group.place;
+    const middle = engine.getCenter();
+    const metersAway = metersApart(middle.lat, middle.lng, place.lat, place.lng);
+    const drawnSmall = Boolean(item.lastSpot && item.lastSpot.sizeWhenSmall < FAR_EVENT_SIZE);
+    if (metersAway < FAR_EVENT_METERS && !drawnSmall) {
+      return;
+    }
+    // the event's spot ends up a little below the middle, so its window above it has room
+    const screenHeight = engine.getCanvas().clientHeight;
+    engine.flyTo({
+      center: [place.lng, place.lat],
+      zoom: Math.max(engine.getZoom(), CLOSE_EVENT_ZOOM),
+      pitch: engine.getPitch(),
+      bearing: engine.getBearing(),
+      offset: [0, Math.round(screenHeight * 0.18)],
+      duration: FLY_TO_EVENT_SECONDS * 1000,
+      essential: true
+    });
   }
 
   // redraw a window's insides when what it shows has changed (a new event is next, say).
@@ -687,8 +717,8 @@
     }
     candidates.sort((a, b) => turnFor(a) - turnFor(b) || a.nearness - b.nearness);
 
-    // while the map is moving, no new windows show up (they wait until it stops), and the ones
-    // showing stay where they are, even if they come to cover each other for a moment
+    // while the map is moving, the windows showing stay where they are (even if they come to cover
+    // each other for a moment). New ones still show up right away, as soon as there's room for them.
     const mapIsMoving = engine.isMoving();
 
     const taken = [];
@@ -703,7 +733,7 @@
       // a window that isn't on the map, and has no chance of a place this frame, is skipped
       // (so places that never show never cost anything)
       const noRoomLeft = taken.length >= mostWindows;
-      const couldShow = !noRoomLeft && !mapIsMoving;
+      const couldShow = !noRoomLeft;
       if (!isShowing && !isFading && !couldShow) {
         continue;
       }
@@ -779,9 +809,8 @@
         continue;
       }
       const covers = taken.some(other => boxesOverlap(box, other));
-      const wouldPopIn = !isShowing && mapIsMoving;
       const noRoomForIt = (covers || noRoomLeft) && !staysWhileMoving;
-      const gets = !wouldPopIn && !noRoomForIt;
+      const gets = !noRoomForIt;
 
       if (gets) {
         taken.push(box);

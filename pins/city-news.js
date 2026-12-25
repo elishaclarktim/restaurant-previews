@@ -285,7 +285,7 @@
     // Everything is drawn from the spot where the needle goes into the ground,
     // so the pin can lean any way. The pieces are moved into place by drawPin below.
     const pinHtml =
-      `<div class="news-pin" role="button" tabindex="0" aria-label="${pinName}" title="${pinName}">` +
+      `<div class="news-pin${city.isLandmark ? ' landmark-pin' : ''}" role="button" tabindex="0" aria-label="${pinName}" title="${pinName}">` +
         '<span class="np-cover">' +
           '<span class="np-shadow"></span>' +
           '<span class="np-cast"><span class="np-cast-needle"></span><span class="np-cast-head"></span></span>' +
@@ -1506,21 +1506,74 @@
     return row;
   }
 
+  // Tap a headline: its story drops down smoothly under it (and any other open story folds back up).
+  // Tap it again: it folds back up.
+  const STORY_DROP_MS = 340;
+  const STORY_EASING = 'cubic-bezier(.2, .8, .2, 1)';
+
   function toggleStory(row, button, link) {
     const wasOpen = row.classList.contains('open');
     for (const otherRow of row.parentElement.querySelectorAll('.cn-row.open')) {
-      otherRow.classList.remove('open');
-      otherRow.querySelector('.cn-story').setAttribute('aria-expanded', 'false');
+      foldStoryUp(otherRow);
     }
     if (wasOpen) {
       openStoryLink = null;
     } else {
-      row.classList.add('open');
-      button.setAttribute('aria-expanded', 'true');
+      dropStoryDown(row, button);
       openStoryLink = link;
     }
-    // the window got taller or shorter: keep it beside its pin
-    keepWindowOnPin();
+    keepWindowOnPinWhileItChanges();
+  }
+
+  // the story grows from nothing to its full height, and its words slide down into place
+  function dropStoryDown(row, button) {
+    row.classList.remove('closing');
+    row.classList.add('open');
+    button.setAttribute('aria-expanded', 'true');
+    const summary = row.querySelector('.cn-summary');
+    if (!summary) {
+      return;
+    }
+    const fullHeight = summary.scrollHeight;
+    summary.animate(
+      [
+        { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 },
+        { height: fullHeight + 'px', opacity: 1 }
+      ],
+      { duration: STORY_DROP_MS, easing: STORY_EASING }
+    );
+  }
+
+  // the story shrinks back up into its headline, then hides
+  function foldStoryUp(row) {
+    row.classList.remove('open');
+    row.querySelector('.cn-story').setAttribute('aria-expanded', 'false');
+    const summary = row.querySelector('.cn-summary');
+    if (!summary) {
+      return;
+    }
+    row.classList.add('closing'); // keeps it showing while it folds (style.css)
+    const fullHeight = summary.scrollHeight;
+    const folding = summary.animate(
+      [
+        { height: fullHeight + 'px', opacity: 1 },
+        { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }
+      ],
+      { duration: STORY_DROP_MS, easing: STORY_EASING }
+    );
+    folding.onfinish = () => row.classList.remove('closing');
+  }
+
+  // the window gets taller or shorter as a story drops down or folds up: keep it on its pin the whole time
+  function keepWindowOnPinWhileItChanges() {
+    const until = performance.now() + STORY_DROP_MS + 50;
+    function followOneFrame() {
+      keepWindowOnPin();
+      if (performance.now() < until) {
+        requestAnimationFrame(followOneFrame);
+      }
+    }
+    followOneFrame();
   }
 
   function drawLocalSites(body, city, message) {

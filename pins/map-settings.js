@@ -91,7 +91,7 @@ window.PINS_SETTINGS = {
 
   /* ---------- extras ---------- */
   skyLife: true,            // birds, clouds and planes over the buildings when zoomed in and tilted
-  eventWindows: 4,          // most event windows floating over the map at once
+  eventWindows: 8,          // most event windows floating over the map at once
 
   /* ---------- checking speed ---------- */
   // A small box in the corner with the frame rate and how many pins are drawn.

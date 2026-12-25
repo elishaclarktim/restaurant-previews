@@ -9908,10 +9908,15 @@ body.map-moving .region-switcher {
   transition: opacity .5s ease
 }
 
-/* hidden while the map loads, while only events show, and while checking speed without pins */
+/* hidden while the map loads, and while checking speed without pins */
 .map-loading .news-pin-layer,
-.events-only .news-pin-layer,
 .checking-without-pins .news-pin-layer {
+  opacity: 0;
+  pointer-events: none
+}
+
+/* while only events show, the city pins stay (they always show); the landmark pins step aside */
+.events-only .news-pin.landmark-pin {
   opacity: 0;
   pointer-events: none
 }
@@ -10313,20 +10318,32 @@ body.map-moving .region-switcher {
   vertical-align: 1px
 }
 
-/* the summary: hidden until its headline is tapped */
+/* the summary: hidden until its headline is tapped, then it drops down (toggleStory in city-news.js) */
 .cn-summary {
   display: none;
+  overflow: hidden;
   padding: 2px 10px 12px
 }
 
-.cn-row.open .cn-summary {
-  display: block;
-  animation: cn-summary-open .22s var(--ease)
+.cn-row.open .cn-summary,
+.cn-row.closing .cn-summary {
+  display: block
 }
 
-@keyframes cn-summary-open {
-  from { opacity: 0; transform: translateY(-4px) }
+/* the words slide down into place as the story drops open */
+.cn-row.open .cn-summary > * {
+  animation: cn-words-drop .4s cubic-bezier(.2, .8, .2, 1) both
+}
+
+@keyframes cn-words-drop {
+  from { opacity: 0; transform: translateY(-12px) }
   to { opacity: 1; transform: none }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-row.open .cn-summary > * {
+    animation: none
+  }
 }
 
 .cn-picture {
@@ -11669,17 +11686,26 @@ body.map-moving .region-switcher {
   right: calc(14px + env(safe-area-inset-right));
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px 5px 8px;
-  border-radius: 999px;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  border: 1px solid var(--line-soft);
+  gap: 6px;
+  padding: 6px 10px;
   color: #fff;
-  font: 700 13px var(--font);
+  /* a crisp, tight font for "60°F" */
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  /* no box behind it: just a soft dark fade, so it reads over a light map */
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .28), rgba(0, 0, 0, 0));
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
   pointer-events: none;               /* just to look at: taps go to the map underneath */
+  transition: opacity .35s ease;
   animation: fadein .4s ease
+}
+
+/* while the map moves, it dims out of the way */
+.weather-corner.dimmed {
+  opacity: .35
 }
 
 .weather-corner[hidden] {
@@ -11688,13 +11714,14 @@ body.map-moving .region-switcher {
 
 .wc-icon {
   display: grid;
-  color: #fff
+  color: #fff;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .4))
 }
 
 /* the little white weather icon */
 .wc-icon svg {
-  width: 16px;
-  height: 16px
+  width: 18px;
+  height: 18px
 }
 
 /* the welcome screen and the city page cover it */

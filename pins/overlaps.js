@@ -7,9 +7,10 @@
    style.css). It fades back in as soon as there's room again.
 
    Who wins, most important first:
-     1. an event marker (or the event you tapped open)
-     2. a friend bubble ("5 friends here") or a friend's pin
-     3. a city news pin
+     1. a city pin (Norfolk News...): always shows, never fades
+     2. an event marker (or the event you tapped open)
+     3. a friend bubble ("5 friends here") or a friend's pin
+     4. a landmark pin
    Your own pin, and the pin whose profile is open, are never faded. */
 (() => {
   const FADED_CLASS = 'covered-up';  // style.css fades anything with this class
@@ -17,12 +18,28 @@
   const CHECK_EVERY_MS = 500;        // also checks now and then while the map is still
 
   // what takes part, most important first
+  // a news pin's round head, and its name when it shows
+  function newsPinBoxes(element) {
+    const boxes = [element.querySelector('.np-head').getBoundingClientRect()];
+    const label = element.querySelector('.np-label');
+    if (label && label.style.opacity !== '0') {
+      boxes.push(label.getBoundingClientRect());
+    }
+    return boxes;
+  }
+
   const LAYERS = [
+    {
+      // the city pins: always showing
+      find: () => document.querySelectorAll('.news-pin:not(.landmark-pin)'),
+      measure: newsPinBoxes,
+      canFade: false
+    },
     {
       // event markers and previews that are on the map right now
       find: () => document.querySelectorAll('.explore-window.on'),
       measure: element => [element.getBoundingClientRect()],
-      canFade: false
+      canFade: true
     },
     {
       // friend bubbles, and other people's pins (not yours, and not the one whose profile is open)
@@ -31,16 +48,9 @@
       canFade: true
     },
     {
-      // the city news pins: their round head and their name
-      find: () => document.querySelectorAll('.news-pin'),
-      measure: element => {
-        const boxes = [element.querySelector('.np-head').getBoundingClientRect()];
-        const label = element.querySelector('.np-label');
-        if (label && label.style.opacity !== '0') {
-          boxes.push(label.getBoundingClientRect());
-        }
-        return boxes;
-      },
+      // landmark pins
+      find: () => document.querySelectorAll('.news-pin.landmark-pin'),
+      measure: newsPinBoxes,
       canFade: true
     }
   ];

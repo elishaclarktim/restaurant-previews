@@ -2109,7 +2109,7 @@
       }
     });
 
-    /* tapping "Last pin 18 mi away" on a profile: the map flies to that pin and its post preview pops up.
+    /* tapping "Last pin was at …" on a profile: the map flies to that pin and its post preview pops up.
        If the big profile is open, it shrinks back to the small card first so the map can be seen. */
     function goToTheirPin(id) {
       const live = showsLive(id);
@@ -2878,30 +2878,30 @@
       return null;
     }
 
-    // the "how far away" words for someone's profile, or '' when it doesn't apply
+    /* The "where they are" line on someone's profile (yours too), or '' when there's nothing to say:
+         - a friend sharing their live pin: how far away they are right now
+         - otherwise: "Last pin was at Waterside District · 2h ago"
+         - a private account you can't see: only roughly how far away their last pin was */
     function distanceWords(id) {
-      if (id === 'me') {
-        return '';
-      }
       const myPosition = myPositionNow();
-      if (!myPosition) {
-        return '';
-      }
       // a friend sharing their live pin: how far they are right now
-      if (showsLive(id)) {
+      if (id !== 'me' && showsLive(id) && myPosition) {
         const metersAway = metersBetween(myPosition, livePos(id));
         return `<span class="livetag">●</span> <b>${readableDistance(metersAway)}</b> away right now`;
       }
-      // everyone else: how far their last pin was
       const lastPost = postsOf(id)[0];
       if (!lastPost) {
         return '';
       }
-      const metersAway = metersBetween(myPosition, [lastPost.lat, lastPost.lng]);
+      // a private account: no place, just roughly how far
       if (!canSee(id)) {
+        if (!myPosition) {
+          return '';
+        }
+        const metersAway = metersBetween(myPosition, [lastPost.lat, lastPost.lng]);
         return `📍 Last pinned ${distanceRange(metersAway)} away`;
       }
-      return `📍 Last pin <b>${readableDistance(metersAway)}</b> away`;
+      return `📍 Last pin was at <b>${esc(lastPost.place)}</b> · ${ago(lastPost.ts)}`;
     }
 
     // the "how far away" line on a profile. It keeps itself up to date (see refreshDistanceLines).

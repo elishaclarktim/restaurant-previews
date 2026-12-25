@@ -1,5 +1,5 @@
 /* weather.js: the weather where you are, small in the top right corner of the screen.
-   A little white icon (sunny, cloudy, raining...) and the temperature: °F in the United States,
+   A little filled-in white icon (sunny, cloudy, raining...) and the temperature: °F in the United States,
    °C everywhere else.
 
    Where: your home spot (where you made your account, see S.me.home in app.js).
@@ -20,20 +20,22 @@
     { south: 18.9, north: 22.3, west: -160.3, east: -154.7 }
   ];
 
-  /* The little white icons: simple line drawings, drawn in the text color (white). */
-  const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
-  const MOON = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
-  const CLOUD = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/>';
-  const SUN_BEHIND_CLOUD = '<path d="M8.5 5.5a3.5 3.5 0 0 1 5.6 1.4M7 2.5v1.2M2.5 7h1.2M3.8 3.8l.9.9"/>' +
-    '<path d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4-1.2A4 4 0 0 0 8 20z"/>';
-  const MOON_BEHIND_CLOUD = '<path d="M10.5 8.2A3.6 3.6 0 0 1 6 3.2 4.6 4.6 0 0 0 4 10.6"/>' +
-    '<path d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4-1.2A4 4 0 0 0 8 20z"/>';
-  const FOG = '<path d="M4 9h16M3 13h18M5 17h14"/>';
-  const DRIZZLE = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M9 18.5v1M15 18.5v1M12 20.5v1"/>';
-  const RAIN = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>';
-  const SNOW = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M8 19h.01M12 21h.01M16 19h.01M10 22h.01M14 22h.01" stroke-width="2.6"/>';
-  const STORM = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M12.5 15.5l-2 3.5h3l-2 3.5"/>';
-  const THERMOMETER = '<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>';
+  /* The little white icons: filled-in shapes, in the text color (white).
+     Rain, snow and lightning are lines under a filled cloud. */
+  const CLOUD_UP_HIGH = '<path fill="currentColor" d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/>';
+  const SUN = '<circle fill="currentColor" cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  const MOON = '<path fill="currentColor" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
+  const CLOUD = '<path fill="currentColor" d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/>';
+  const SUN_BEHIND_CLOUD = '<circle fill="currentColor" cx="8.5" cy="8" r="3.6"/><path d="M8.5 1.8v1M2.3 8h1M4.1 3.6l.7.7M12.9 3.6l-.7.7"/>' +
+    '<path fill="currentColor" stroke="none" d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4-1.2A4 4 0 0 0 8 20z"/>';
+  const MOON_BEHIND_CLOUD = '<path fill="currentColor" d="M11 8.5A4 4 0 0 1 6.3 3 5 5 0 0 0 4.5 11"/>' +
+    '<path fill="currentColor" stroke="none" d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4-1.2A4 4 0 0 0 8 20z"/>';
+  const FOG = '<path d="M4 9h16M3 13h18M5 17h14" stroke-width="2.4"/>';
+  const DRIZZLE = CLOUD_UP_HIGH + '<path d="M9 18.5v1M15 18.5v1M12 20.5v1"/>';
+  const RAIN = CLOUD_UP_HIGH + '<path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>';
+  const SNOW = CLOUD_UP_HIGH + '<path d="M8 19h.01M12 21h.01M16 19h.01M10 22h.01M14 22h.01" stroke-width="2.6"/>';
+  const STORM = CLOUD_UP_HIGH + '<path fill="currentColor" stroke="none" d="M13 15.5l-3.5 4.2h2.6l-1.6 3.3 4.4-5h-2.7l1.4-2.5z"/>';
+  const THERMOMETER = '<path fill="currentColor" d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>';
 
   /* What the sky is doing, from the weather code (the World Meteorological Organization's
      numbers that Open-Meteo uses): a word, and its icon for day or night. */
@@ -157,7 +159,20 @@
     }
   }
 
+  // while the map moves, the weather dims out of the way (see .weather-corner.dimmed in style.css)
+  function dimWhileTheMapMoves() {
+    const mapElement = document.getElementById('map');
+    const pinsMap = mapElement && mapElement.pinsMap;
+    if (!pinsMap || !pinsMap.gl) {
+      setTimeout(dimWhileTheMapMoves, 300);
+      return;
+    }
+    pinsMap.gl.on('movestart', () => corner.classList.add('dimmed'));
+    pinsMap.gl.on('moveend', () => corner.classList.remove('dimmed'));
+  }
+
   makeCorner();
+  dimWhileTheMapMoves();
   setTimeout(updateWeather, FIRST_LOOK_AFTER_MS);
   // every half hour while the app is open
   setInterval(updateWeather, UPDATE_EVERY_MINUTES * 60 * 1000);

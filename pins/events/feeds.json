@@ -46,5 +46,25 @@
   {
     "site": "https://beacheventsvb.com",
     "name": "Beach Events VB's calendar"
+  },
+  {
+    "site": "https://maymont.org",
+    "name": "Maymont's calendar",
+    "home": {
+      "venue": "Maymont",
+      "address": "1700 Hampton St, Richmond, VA 23220",
+      "lat": 37.5367,
+      "lng": -77.4757
+    }
+  },
+  {
+    "site": "https://acwm.org",
+    "name": "the American Civil War Museum's calendar",
+    "home": {
+      "venue": "American Civil War Museum",
+      "address": "480 Tredegar St, Richmond, VA 23219",
+      "lat": 37.5353,
+      "lng": -77.4459
+    }
   }
 ]
