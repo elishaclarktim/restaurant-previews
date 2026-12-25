@@ -13893,3 +13893,51 @@ html.focus-city .region-switcher {
   border: 0;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09)
 }
+
+/* ---------- the city page: red dots as glass, the temperature level with "City page",
+   and the page fading out at its top and bottom instead of a sharp edge ---------- */
+
+/* the "something new" dot: see-through red glass with a light shine, no dark ring */
+.cp-dot {
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 45%),
+    rgba(255, 51, 71, .7);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .35),
+    0 0 8px rgba(255, 51, 71, .6)
+}
+
+/* the temperature in the top right corner stays over the city page, on the same line as "City page" */
+.city-page-open .weather-corner {
+  z-index: 1205;
+  top: calc(20px + var(--sat, 0px))
+}
+
+.cp-cover {
+  padding: 8px 20px 10px
+}
+
+/* the bottom (and top) of the page fade away as it scrolls, instead of being cut off with a line */
+.city-page {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 48px), transparent)
+}
+
+/* room at the bottom, so the last things can scroll up out of the fade */
+.cp-columns {
+  padding-bottom: 56px
+}
+
+/* on the News and Town Square pills: a smaller dot, out on the pill's top right corner, clear of the word */
+.cp-tabs button {
+  position: relative;
+  overflow: visible
+}
+
+.cp-tabs .cp-dot {
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  margin: 0
+}

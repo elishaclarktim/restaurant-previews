@@ -1384,7 +1384,7 @@
   /* A hard swipe from left to right closes the city page. The page follows your finger while it's
      clearly a sideways swipe, then either slides away (far enough or fast enough) or springs back.
      Rows that scroll sideways are left alone unless they're already scrolled all the way left. */
-  const SWIPE_EXIT_DISTANCE = 120;   // pixels to the right that close the page
+  const SWIPE_EXIT_DISTANCE = 90;    // pixels sideways that close the page
   const SWIPE_EXIT_SPEED = 0.7;      // or a quick flick: pixels per millisecond
   const SWIPE_EXIT_MS = 260;
 
@@ -1408,9 +1408,9 @@
         return;
       }
       const touch = event.touches[0];
-      // a swipe over News / Top restaurants / Town square changes the part instead
-      // (except from the very left edge, which always closes the page)
-      const fromTheLeftEdge = touch.clientX < LEFT_EDGE_PIXELS;
+      // starting on the page's left or right edge: a swipe either way closes the page.
+      // Anywhere else, a swipe over News / Top Restaurants / Town Square changes the part instead.
+      const onAnEdge = touchOnPageEdge(touch.clientX);
       const overTheParts = phoneTabsShowing() && Boolean(event.target.closest('.cp-columns'));
       swipe = {
         x: touch.clientX,
@@ -1418,7 +1418,8 @@
         time: performance.now(),
         following: false,
         moved: 0,
-        overTheParts: overTheParts && !fromTheLeftEdge,
+        onAnEdge,
+        overTheParts: overTheParts && !onAnEdge,
       };
     }, { passive: true });
 
@@ -1430,12 +1431,14 @@
       const movedRight = touch.clientX - swipe.x;
       const movedUpOrDown = Math.abs(touch.clientY - swipe.y);
       if (!swipe.following) {
-        const clearlyScrolling = movedUpOrDown > 14 || movedRight < -14;
+        // from an edge, left works as well as right
+        const movedSideways = swipe.onAnEdge ? Math.abs(movedRight) : movedRight;
+        const clearlyScrolling = movedUpOrDown > 14 || movedSideways < -14;
         if (clearlyScrolling) {
           swipe = null;
           return;
         }
-        const clearlySideways = movedRight > 16 && movedRight > movedUpOrDown * 2;
+        const clearlySideways = movedSideways > 12 && movedSideways > movedUpOrDown * 1.5;
         if (!clearlySideways) {
           return;
         }
@@ -1449,9 +1452,13 @@
         swipe.x = touch.clientX; // follow from here, so the page doesn't jump
         page.classList.add('swiping-away');
       }
-      swipe.moved = Math.max(0, touch.clientX - swipe.x);
+      // from an edge it follows the finger either way; otherwise only to the right
+      const followed = touch.clientX - swipe.x;
+      swipe.moved = swipe.onAnEdge ? followed : Math.max(0, followed);
+      const share = Math.min(1, Math.abs(swipe.moved) / innerWidth);
       page.style.transform = `translateX(${swipe.moved}px)`;
-      backdrop.style.opacity = String(Math.max(0.2, 1 - swipe.moved / innerWidth));
+      page.style.opacity = String(1 - share * 0.5);
+      backdrop.style.opacity = String(Math.max(0.2, 1 - share));
     }, { passive: true });
 
     function letGo() {
@@ -1460,17 +1467,19 @@
         return;
       }
       const moved = swipe.moved;
-      const speed = moved / Math.max(1, performance.now() - swipe.time);
+      const speed = Math.abs(moved) / Math.max(1, performance.now() - swipe.time);
       swipe = null;
       page.classList.remove('swiping-away');
-      if (moved > SWIPE_EXIT_DISTANCE || speed > SWIPE_EXIT_SPEED) {
+      const startOpacity = page.style.opacity || '1';
+      page.style.opacity = '';
+      if (Math.abs(moved) > SWIPE_EXIT_DISTANCE || speed > SWIPE_EXIT_SPEED) {
         slideAway(moved);
         return;
       }
       // not hard enough: spring back
       page.animate(
-        [{ transform: `translateX(${moved}px)` }, { transform: 'translateX(0)' }],
-        { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+        [{ transform: `translateX(${moved}px)`, opacity: startOpacity }, { transform: 'translateX(0)', opacity: 1 }],
+        { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }
       );
       page.style.transform = '';
       backdrop.style.opacity = '';
@@ -1479,7 +1488,7 @@
     page.addEventListener('touchcancel', letGo);
   }
 
-  // the page carries on off the right side of the screen, then closes
+  // the page carries on off the side it was swiped toward, then closes
   function slideAway(fromX) {
     closeThread(true);
     // opened from the side bar's City button: the swipe tucks it back into the button,
@@ -1499,8 +1508,8 @@
     page.style.transform = '';
     closing = page.animate(
       [
-        { transform: `translateX(${fromX}px)`, opacity: 1 },
-        { transform: `translateX(${innerWidth}px)`, opacity: 0.6 }
+        { transform: `translateX(${fromX}px)`, opacity: 0.6 },
+        { transform: `translateX(${fromX < 0 ? -innerWidth : innerWidth}px)`, opacity: 0 }
       ],
       { duration: SWIPE_EXIT_MS, easing: 'cubic-bezier(.3, .6, .3, 1)' }
     );
@@ -1594,12 +1603,13 @@
     // a column in the middle of the screen, like the events feed (the side bar steps away)
     const EDGE = 12;
     const WIDEST = 680;
+    const TOP_GAP = 20; // a nudge down from the top, level with the temperature in the corner
     const width = Math.min(WIDEST, innerWidth - 2 * EDGE);
     return {
       left: (innerWidth - width) / 2,
-      top: EDGE + notch,
+      top: TOP_GAP + notch,
       width,
-      height: innerHeight - 2 * EDGE - notch - homeBar
+      height: innerHeight - TOP_GAP - EDGE - notch - homeBar
     };
   }
 
@@ -1870,10 +1880,7 @@
     const viewer = whoIsLooking(cityPage);
     page.innerHTML =
       `<header class="cp-cover" style="${tieDyeStyle(city.name)}">` +
-        '<div class="cp-tools">' +
-          // one button: minimizes the page all the way (back into its pin, or the City button)
-          `<button class="cp-close cp-minimize" type="button" aria-label="Minimize the ${cityPage.fullName} city page">${SHRINK_ICON}</button>` +
-        '</div>' +
+
         '<div class="cp-cover-words">' +
           '<p class="cp-kicker">City page</p>' +
           `<h2 class="cp-title">${cityPage.fullName}, ${city.state}</h2>` +
@@ -1899,7 +1906,6 @@
         '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">Town Square<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><div class="cp-kind-filter" role="group" aria-label="Show"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
 
-    page.querySelector('.cp-minimize').addEventListener('click', () => closeCityPage());
     for (const tab of page.querySelectorAll('.cp-tabs button')) {
       tab.addEventListener('click', () => showPart(tab.dataset.part));
     }
@@ -1948,7 +1954,15 @@
      - Press a tab and slide your finger along the tabs: each tab you pass over opens. */
   const PART_ORDER = ['news', 'eat', 'board'];
   const PART_SWIPE_PIXELS = 50;   // how far sideways a swipe goes to change the part
-  const LEFT_EDGE_PIXELS = 24;    // a swipe starting this close to the left edge always closes the page
+  const EDGE_GRAB_PIXELS = 30;    // a swipe starting this close to the page's left or right edge closes it
+
+  // true when a finger at this spot (across the screen) is on the page's left or right edge
+  function touchOnPageEdge(x) {
+    const box = page.getBoundingClientRect();
+    const nearLeft = x < box.left + EDGE_GRAB_PIXELS;
+    const nearRight = x > box.right - EDGE_GRAB_PIXELS;
+    return nearLeft || nearRight;
+  }
 
   // true on a phone, where the parts are tabs (style.css shows .cp-tabs below 820px wide)
   function phoneTabsShowing() {
@@ -1982,8 +1996,8 @@
         return;
       }
       const touch = event.touches[0];
-      if (touch.clientX < LEFT_EDGE_PIXELS) {
-        return;
+      if (touchOnPageEdge(touch.clientX)) {
+        return; // an edge swipe closes the page instead (followSwipeToExit)
       }
       start = { x: touch.clientX, y: touch.clientY };
     }, { passive: true });
