@@ -13941,3 +13941,28 @@ html.focus-city .region-switcher {
   height: 7px;
   margin: 0
 }
+
+/* ---------- the city page: Instagram's red dot, half on and half off the pill ---------- */
+.cp-dot,
+.cp-tabs .cp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff3040;
+  box-shadow: none
+}
+
+/* its middle right on the pill's top edge, near the right end */
+.cp-tabs .cp-dot {
+  top: -4px;
+  right: 9px
+}
+
+/* sideways swipes on the city page are the app's (to swipe the page away); up and down still scroll */
+.city-page {
+  touch-action: pan-y
+}
+
+.cp-top-strip {
+  touch-action: pan-x pan-y
+}

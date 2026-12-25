@@ -1347,7 +1347,6 @@
     page.setAttribute('aria-modal', 'true');
     document.body.appendChild(page);
     followSwipeToExit();
-    followSwipesBetweenParts();
     followDragAcrossTabs();
     // while a city page is open, the map focuses on the city pins: the events, people's pins and
     // businesses step aside (style.css: .focus-city), and come back when it closes
@@ -1384,8 +1383,8 @@
   /* A hard swipe from left to right closes the city page. The page follows your finger while it's
      clearly a sideways swipe, then either slides away (far enough or fast enough) or springs back.
      Rows that scroll sideways are left alone unless they're already scrolled all the way left. */
-  const SWIPE_EXIT_DISTANCE = 90;    // pixels sideways that close the page
-  const SWIPE_EXIT_SPEED = 0.7;      // or a quick flick: pixels per millisecond
+  const SWIPE_EXIT_DISTANCE = 70;    // pixels sideways that close the page
+  const SWIPE_EXIT_SPEED = 0.45;     // or a quick flick: pixels per millisecond
   const SWIPE_EXIT_MS = 260;
 
   // true if something under the finger can still scroll left (then the swipe belongs to it)
@@ -1404,22 +1403,20 @@
     page.addEventListener('touchstart', event => {
       swipe = null;
       const busy = closing || event.touches.length !== 1 || event.target.closest('.cp-thread, .cp-tabs');
-      if (busy || rowCanScrollLeft(event.target)) {
+      // a row that scrolls sideways by itself (like the top pins) keeps its swipes
+      if (busy || onASidewaysRow(event.target)) {
         return;
       }
       const touch = event.touches[0];
-      // starting on the page's left or right edge: a swipe either way closes the page.
-      // Anywhere else, a swipe over News / Top Restaurants / Town Square changes the part instead.
-      const onAnEdge = touchOnPageEdge(touch.clientX);
-      const overTheParts = phoneTabsShowing() && Boolean(event.target.closest('.cp-columns'));
+      // anywhere on the page, a swipe to the left or the right takes the page away (like Instagram)
       swipe = {
         x: touch.clientX,
         y: touch.clientY,
         time: performance.now(),
         following: false,
         moved: 0,
-        onAnEdge,
-        overTheParts: overTheParts && !onAnEdge,
+        onAnEdge: true,      // (either way works, from anywhere)
+        overTheParts: false, // (sideways swipes no longer change the part: the pills do that)
       };
     }, { passive: true });
 
@@ -1438,7 +1435,7 @@
           swipe = null;
           return;
         }
-        const clearlySideways = movedSideways > 12 && movedSideways > movedUpOrDown * 1.5;
+        const clearlySideways = movedSideways > 10 && movedSideways > movedUpOrDown * 1.2;
         if (!clearlySideways) {
           return;
         }
@@ -1949,11 +1946,8 @@
   }
 
   /* ---------- moving between News, Top restaurants and Town square (phones) ----------
-     - Swipe left over them: the next one. Swipe right: the one before.
-       (Swiping right on News, the first one, still closes the page; see followSwipeToExit.)
      - Press a tab and slide your finger along the tabs: each tab you pass over opens. */
   const PART_ORDER = ['news', 'eat', 'board'];
-  const PART_SWIPE_PIXELS = 50;   // how far sideways a swipe goes to change the part
   const EDGE_GRAB_PIXELS = 30;    // a swipe starting this close to the page's left or right edge closes it
 
   // true when a finger at this spot (across the screen) is on the page's left or right edge
@@ -1984,45 +1978,6 @@
       }
     }
     return false;
-  }
-
-  function followSwipesBetweenParts() {
-    let start = null;
-    page.addEventListener('touchstart', event => {
-      start = null;
-      const overTheParts = event.target.closest('.cp-columns');
-      const busy = closing || event.touches.length !== 1 || event.target.closest('.cp-thread');
-      if (!overTheParts || busy || !phoneTabsShowing() || onASidewaysRow(event.target)) {
-        return;
-      }
-      const touch = event.touches[0];
-      if (touchOnPageEdge(touch.clientX)) {
-        return; // an edge swipe closes the page instead (followSwipeToExit)
-      }
-      start = { x: touch.clientX, y: touch.clientY };
-    }, { passive: true });
-
-    page.addEventListener('touchend', event => {
-      if (!start) {
-        return;
-      }
-      const touch = event.changedTouches[0];
-      const across = touch.clientX - start.x;
-      const upOrDown = Math.abs(touch.clientY - start.y);
-      start = null;
-      const sidewaysEnough = Math.abs(across) > PART_SWIPE_PIXELS && Math.abs(across) > upOrDown * 1.5;
-      if (!sidewaysEnough) {
-        return;
-      }
-      const place = PART_ORDER.indexOf(partShowing());
-      // finger to the left: the next part comes in from the right
-      const step = across < 0 ? 1 : -1;
-      const newPlace = place + step;
-      if (newPlace < 0 || newPlace >= PART_ORDER.length) {
-        return; // (right on News is the page closing, handled by followSwipeToExit)
-      }
-      showPart(PART_ORDER[newPlace], step);
-    }, { passive: true });
   }
 
   function followDragAcrossTabs() {
