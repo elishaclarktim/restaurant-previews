@@ -5806,6 +5806,7 @@
       const id = closing.id;
       closing = null;
       pop = null;
+      profileLook(false);
       popEl.hidden = true;
       scrim.hidden = true;
       scrim.classList.remove('out');
@@ -5825,6 +5826,7 @@
     // animate: shrink the window down into the person's pin instead of just vanishing
     function closePop(animate) {
       if (!pop) return;
+      profileLook(false);
       if (pop.id === 'me') setMapFocus(null); // your profile closing: everything comes back on the map
       hidePlaces(animate !== false);
       closeViewer();
@@ -5893,6 +5895,13 @@
       if (!U(pop.id)) return closePop();
       popBody.innerHTML = pop.big ? profileFull(pop.id) : profileCard(pop.id);
       popEl.classList.toggle('big', pop.big);
+      profileLook(pop.big);
+      // the person's own color tints the glass of the whole profile (it's set on their cover)
+      const cover = popBody.querySelector('.cover');
+      const personColor = cover ? getComputedStyle(cover).getPropertyValue('--c').trim() : '';
+      if (personColor) {
+        popEl.style.setProperty('--c', personColor);
+      }
       popEl.setAttribute('aria-label', `${nameOf(U(pop.id))}'s profile`);
       scrim.hidden = !pop.big;
       growBtn.innerHTML = pop.big ? ICON_SHRINK : ICON_GROW;
@@ -5900,6 +5909,31 @@
       growBtn.hidden = pop.big ? !markers.has(pop.id) : !canSee(pop.id); // a private account has nothing more to open
       pop.dirty = true;
     }
+
+    /* ---------- a widened profile, in the events feed's and city page's style ----------
+       While a profile is widened, the side bar (and the Pin in and location buttons) glide off to
+       the right, the map behind is blurred, and the profile is a column of tinted glass in the
+       middle of the screen (style.css: .profile-open). */
+    function profileLook(on) {
+      document.documentElement.classList.toggle('profile-open', Boolean(on));
+    }
+
+    // where a side bar button will be once the side bar is back (it's away while a profile is open)
+    function measureWithTheSideBarBack(measure) {
+      const dock = $('.dock');
+      const wasAway = document.documentElement.classList.contains('profile-open');
+      if (!dock || !wasAway) {
+        return measure();
+      }
+      dock.style.transition = 'none';   // jump it back for a moment, to measure...
+      profileLook(false);
+      const answer = measure();
+      profileLook(true);                // ...and away again, unseen
+      void dock.offsetWidth;
+      dock.style.transition = '';
+      return answer;
+    }
+    window.PinsMeasureWithTheSideBarBack = measureWithTheSideBarBack;
 
     function setPopBig(big) {
       if (!pop || pop.big === big) return;
@@ -5932,24 +5966,16 @@
         const cs = getComputedStyle(document.documentElement),
           top = parseFloat(cs.getPropertyValue('--sat')) || 0,
           bot = parseFloat(cs.getPropertyValue('--sab')) || 0;
-        if (W < 600) { // phones: the same window as Messages, Search and Trending, with the side bar showing
-          const right = 80 + (parseFloat(getComputedStyle($('.dock')).getPropertyValue('--sar')) || 0);
-          return {
-            x: 8,
-            y: 8 + top,
-            w: W - 8 - right,
-            h: H - 16 - top - bot,
-            side: ''
-          };
-        }
-        const side = 96; // leave the side bar uncovered
-        const w = Math.min(1240, W - 2 * side),
-          h = H - 2 * m;
+        // a column in the middle of the screen, like the city page (the side bar steps away)
+        const EDGE = 12;
+        const WIDEST = 680;
+        const TOP_GAP = 20; // level with the temperature in the corner
+        const w = Math.min(WIDEST, W - 2 * EDGE);
         return {
           x: (W - w) / 2,
-          y: (H - h) / 2,
+          y: TOP_GAP + top,
           w,
-          h,
+          h: H - TOP_GAP - EDGE - top - bot,
           side: ''
         };
       }
@@ -12279,7 +12305,28 @@
       return;
     }
     closePop(true);
-  }; document.addEventListener('keydown', e => {
+  };
+  // a widened profile: a tap on the see-through space between its cards (where you see the map)
+  // shrinks it back, the same as a tap outside it
+  popBody.addEventListener('click', event => {
+    if (!pop || !pop.big) {
+      return;
+    }
+    const onTheMap = event.target === popBody || event.target.matches('.prof, .grid, .prof-top');
+    if (!onTheMap) {
+      return;
+    }
+    if (pop.id === 'me') {
+      tuckProfile();
+      return;
+    }
+    if (markers.has(pop.id)) {
+      setPopBig(false);
+      return;
+    }
+    closePop(true);
+  });
+  document.addEventListener('keydown', e => {
     if (story && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && document.activeElement !== $('#stIn'))
     return stStep(e.key === 'ArrowRight' ? 1 : -1);
     if (e.key !== 'Escape') return;
@@ -12311,7 +12358,11 @@
   // closing a side bar window, by its button again or its X, tucks it back into that button
   const tuckExplore = () => tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), 0, 0, () => closeExplore());
   const tuckPin = () => tuckInto($('#sheet'), $('#btnPin'), 0, 0, () => hideSheet());
-  const tuckProfile = () => tuckInto(popEl, $('#btnMe'), 0, 0, () => closePop(), scrim);
+  const tuckProfile = () => {
+    // tuckInto measures the button right away: measured with the side bar back where it will be
+    window.PinsMeasureWithTheSideBarBack(() => tuckInto(popEl, $('#btnMe'), 0, 0, () => closePop(), scrim));
+    document.documentElement.classList.remove('profile-open'); // the side bar glides back in
+  };
 
   /* ---------- what the map focuses on ----------
      Each side bar button gives the map one focus, so it never floods with everything at once:

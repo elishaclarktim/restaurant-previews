@@ -14059,3 +14059,135 @@ html.focus-city .region-switcher {
 .city-news {
   background: var(--city-hue), rgba(14, 16, 20, .55)
 }
+
+/* ======================================================================
+   A widened profile, in the events feed's and city page's style (app.js profileLook):
+   the side bar steps away, the map behind is blurred, and the profile is a column in the middle
+   of the screen with nothing behind it: tinted glass cards in the person's own color (--c).
+   ====================================================================== */
+.profile-open .dock,
+.profile-open .pin-it,
+.profile-open .locate-btn {
+  translate: 180% 0;
+  scale: .55;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: translate .55s cubic-bezier(.6, 0, .8, .4), scale .55s cubic-bezier(.6, 0, .8, .4), opacity .45s ease .1s
+}
+
+.profile-open #map {
+  filter: blur(12px)
+}
+
+html.profile-open .region-switcher {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+.profile-open .weather-corner {
+  z-index: 1205;
+  top: calc(20px + var(--sat, 0px))
+}
+
+/* the dimming behind it: hardly any, the blur does the work */
+.profile-open .scrim {
+  background: rgba(4, 6, 10, .12);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none
+}
+
+/* the window itself: see-through, no box */
+.pop.big {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none
+}
+
+/* no buttons on it: swipe it away, or tap the map, to close */
+.pop.big .pop-tools {
+  display: none
+}
+
+/* it fades out at the bottom (and a touch at the top) instead of a sharp edge */
+.pop.big .pop-body {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 48px), transparent);
+  padding-bottom: 56px;
+  scrollbar-width: none
+}
+
+.pop.big .pop-body::-webkit-scrollbar {
+  display: none
+}
+
+/* the cover: a glass banner glowing in the person's color */
+.pop.big .cover {
+  height: 120px;
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 140% at 15% 0%, color-mix(in srgb, var(--c) 55%, transparent) 0%, transparent 60%),
+    radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--c) 30%, transparent) 0%, transparent 70%),
+    rgba(14, 16, 20, .3);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), inset 0 1px 0 rgba(255, 255, 255, .14)
+}
+
+/* a cover photo stays a photo */
+.pop.big .cover.has-photo {
+  background-color: transparent
+}
+
+.pop.big .cover::after {
+  background: none
+}
+
+/* the name, bio and buttons float over the blur, like the city's name on its page */
+.pop.big .prof {
+  margin-top: -44px;
+  padding: 0 18px 6px
+}
+
+.pop.big .prof-top .av {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .22), 0 10px 30px rgba(0, 0, 0, .45)
+}
+
+/* the numbers (pins, followers...) on a glass strip tinted in their color */
+.pop.big .stats {
+  justify-content: space-around;
+  margin: 16px 0 8px;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 18px;
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--c) 16%, transparent), transparent),
+    rgba(14, 16, 20, .34);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08)
+}
+
+/* the pins they've posted: glass cards */
+.pop.big .grid {
+  padding: 0 18px 18px
+}
+
+.pop.big .grid .post {
+  border: 0;
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--c) 12%, transparent), transparent),
+    rgba(14, 16, 20, .36);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 12px 30px rgba(0, 0, 0, .25)
+}
+
+/* your settings on your own profile (live pin, map visibility, requests): glass too */
+.pop.big .switch,
+.pop.big .reqs,
+.pop.big .friends-list,
+.pop.big .locked {
+  border-color: transparent;
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--c) 10%, transparent), transparent),
+    rgba(14, 16, 20, .34);
+  border-radius: 16px
+}
