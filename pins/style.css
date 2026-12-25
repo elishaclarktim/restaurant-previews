@@ -14936,3 +14936,175 @@ body {
 .prof-name-row h2.prof-handle-editing {
   overflow: visible
 }
+
+/* ---------- editing: the cover's buttons sit in its top corners (not behind your picture),
+   below the phone's clock ---------- */
+.edit-cover-badge {
+  top: calc(14px + var(--sat, 0px));
+  bottom: auto;
+  right: 14px
+}
+
+.edit-cover-remove {
+  top: calc(14px + var(--sat, 0px));
+  bottom: auto;
+  left: 14px
+}
+
+/* a username someone already has: the line and the label turn red */
+.inline-field.taken {
+  border-bottom-color: #ff5a5f
+}
+
+.inline-field.taken::before {
+  background: #ff5a5f;
+  opacity: 1;
+  translate: 0 0
+}
+
+/* the + by your picture is a button now (it adds to your story) */
+button.st-add {
+  padding: 0;
+  font: 700 20px/1 var(--font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent
+}
+
+/* ---------- Add to your story: the window that slides up ---------- */
+.story-sheet .photo-menu-panel {
+  max-height: 82vh;
+  overflow-y: auto
+}
+
+.story-recents-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px 6px 8px
+}
+
+.story-recents-head b {
+  font-size: 15px
+}
+
+.story-recents-head small,
+.story-recents-none {
+  color: var(--muted);
+  font-size: 12px
+}
+
+.story-recents-none {
+  margin: 0 6px 12px
+}
+
+/* the photos: three across, square, like a gallery */
+.story-recents {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  margin: 0 0 12px;
+  border-radius: 14px;
+  overflow: hidden
+}
+
+.photo-menu-panel .story-recent {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #1a1c20;
+  overflow: hidden;
+  cursor: pointer
+}
+
+.story-recent img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform .2s ease
+}
+
+.story-recent:active img {
+  transform: scale(.94)
+}
+
+/* All photos and Camera: rows with an icon and a line of what they open */
+.story-source {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .07);
+  color: var(--ink);
+  cursor: pointer
+}
+
+.story-source svg {
+  flex: none;
+  width: 24px;
+  height: 24px
+}
+
+.story-source b {
+  display: block;
+  font-size: 15px
+}
+
+.story-source small {
+  color: var(--muted);
+  font-size: 12px
+}
+
+/* ---------- your profile color, much stronger ----------
+   On a profile, the profile's color now tints the whole blurred map behind it, and every glass
+   box on it (the numbers, the live pin, requests, the pins), the posts window when you look at
+   their pictures, and Settings and activity (in your own color). The map still shows through. */
+.profile-open .scrim {
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--profile-c, #ff3347) 42%, transparent), transparent 75%),
+    radial-gradient(90% 60% at 50% 100%, color-mix(in srgb, var(--profile-c, #ff3347) 30%, transparent), transparent 80%),
+    color-mix(in srgb, var(--profile-c, #ff3347) 14%, rgba(4, 6, 10, .18));
+  transition: background .4s ease
+}
+
+.pop.big .stats,
+.pop.big .switch,
+.pop.big .reqs,
+.pop.big .friends-list,
+.pop.big .locked,
+.pop.big .live-drop-panel,
+.pop.big .plink {
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--c) 34%, transparent), color-mix(in srgb, var(--c) 10%, transparent)),
+    rgba(14, 16, 20, .32)
+}
+
+.pop.big .tile {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent), 0 10px 26px color-mix(in srgb, var(--c) 22%, transparent)
+}
+
+/* their pictures: the posts window is tinted in the same color */
+.viewer {
+  background: color-mix(in srgb, var(--profile-c, #000) 16%, rgba(6, 8, 12, .3))
+}
+
+.vw-win {
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--profile-c, #ff3347) 34%, transparent), color-mix(in srgb, var(--profile-c, #ff3347) 8%, transparent) 70%),
+    rgba(14, 16, 20, .55)
+}
+
+/* Settings and activity: the window takes your color */
+.pn-win {
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--my-c, #ff3347) 30%, transparent), color-mix(in srgb, var(--my-c, #ff3347) 8%, transparent) 70%),
+    var(--pane)
+}

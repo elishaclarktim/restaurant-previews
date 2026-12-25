@@ -3146,7 +3146,7 @@
       const coverEditing = editing ?
         ` id="coverPreview" data-act="photomenu" data-kind="cover" role="button" tabindex="0" aria-label="${coverShown ? 'Change your cover photo' : 'Add a cover photo'}"` : '';
       const avatarHtml = editing ? editAvatarHtml(u) :
-        `${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}`;
+        `${storyAv(id, 96)}${me ? '<button type="button" class="st-add" data-act="storysheet" aria-label="Add to your story">+</button>' : ''}`;
       let actionsHtml = me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id);
       if (editing) {
         actionsHtml = '<button type="button" class="btn" data-act="editcancel">Cancel</button><button type="submit" class="btn primary">Done</button>';
@@ -3235,9 +3235,7 @@
     function editTileHtml(post) {
       const media = post.photos.length ? photo(post.photos[0]) :
         `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(post.place)}</div>`;
-      const count = post.photos.length;
       return `<div class="tile edit-tile" data-pid="${esc(post.id)}">${media}
-        ${vidBadge(post) || (count > 1 ? `<span class="multi">${STACK_ICON}${count}</span>` : '')}
         <span class="tile-tx"><b>📍 ${esc(post.place)}</b><small>${ago(post.ts)}</small></span>
         <button type="button" class="edit-x tile-x" data-act="editdelpin" data-pid="${esc(post.id)}" aria-label="Delete your pin at ${esc(post.place)}">✕</button>
         <span class="tile-undo"><b>Will be deleted</b><button type="button" data-act="editundelpin" data-pid="${esc(post.id)}">Undo</button></span>
@@ -4497,19 +4495,32 @@
     // your own story: a photo from your phone, kept for 24 hours
     function addStoryFile(file) {
       if (!file || !file.type.startsWith('image/')) return toast('Pick a photo for your story.');
-      const img = new Image(),
-        url = URL.createObjectURL(file);
+      const url = URL.createObjectURL(file);
+      addStoryFromPicture(url, () => URL.revokeObjectURL(url));
+    }
+
+    // makes a story out of a picture (shrunk to story size), then offers to add a song
+    function addStoryFromPicture(src, whenLoaded) {
+      const img = new Image();
+      img.crossOrigin = src.startsWith('data:') || src.startsWith('blob:') ? null : 'anonymous';
       img.onload = () => {
         const k = Math.min(1, 1080 / img.width, 1920 / img.height),
           c = document.createElement('canvas');
         c.width = Math.round(img.width * k);
         c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
+        if (whenLoaded) whenLoaded();
+        // a picture from another website can't always be copied: then the story just points to it
+        let media = src;
+        try {
+          media = c.toDataURL('image/jpeg', 0.8);
+        } catch (error) {
+          media = src;
+        }
         S.stories.push({
           id: uid(),
           userId: 'me',
-          media: c.toDataURL('image/jpeg', 0.8),
+          media,
           caption: '',
           ts: Date.now()
         });
@@ -4522,10 +4533,85 @@
         offerMusicForStory(S.stories[S.stories.length - 1]);
       };
       img.onerror = () => {
-        URL.revokeObjectURL(url);
+        if (whenLoaded) whenLoaded();
         toast("That photo couldn't be opened.");
       };
-      img.src = url;
+      img.src = src;
+    }
+
+    /* ---------- Add to your story: a window slides up from the bottom ----------
+       At the top, your recent photos (the ones you've shared on Pins: tap one and it's your story).
+       Under them: All photos (your phone's photos, with Recents, Favorites and your albums) and Camera. */
+    const MOST_RECENT_PHOTOS = 30;
+    function myRecentPhotos() {
+      const pictures = [];
+      const mine = S.posts.filter(post => post.userId === 'me').sort((a, b) => b.ts - a.ts);
+      for (const post of mine) {
+        for (const picture of post.photos) {
+          if (!isVid(picture)) pictures.push(picture);
+        }
+      }
+      const myStories = S.stories.filter(story => story.userId === 'me').sort((a, b) => b.ts - a.ts);
+      for (const story of myStories) {
+        if (story.media && !isVid(story.media)) pictures.push(story.media);
+      }
+      return [...new Set(pictures)].slice(0, MOST_RECENT_PHOTOS);
+    }
+
+    function openStorySheet() {
+      const recents = myRecentPhotos();
+      const recentTiles = recents.map((picture, index) =>
+        `<button type="button" class="story-recent" data-story-recent="${index}" aria-label="Add this photo to your story"><img src="${esc(picture)}" alt="" loading="lazy"></button>`).join('');
+      const choices = `
+        <p class="leave-question"><b>Add to your story</b></p>
+        <div class="story-recents-head"><b>Recents</b><small>Your photos on Pins</small></div>
+        ${recents.length ? `<div class="story-recents">${recentTiles}</div>` : '<p class="story-recents-none">Photos you share on Pins show up here.</p>'}
+        <label class="story-source">${CAMERA_ROLL_ICON}<span><b>All photos</b><small>Recents, Favorites and your albums</small></span>
+          <input type="file" accept="image/*" class="vh" data-story-pick></label>
+        <label class="story-source">${CAMERA_ICON}<span><b>Camera</b><small>Take a photo now</small></span>
+          <input type="file" accept="image/*" capture="environment" class="vh" data-story-pick></label>
+        <button type="button" data-story-cancel>Cancel</button>`;
+      const { menu, close } = openSlideUpMenu(choices, 'Add to your story');
+      menu.classList.add('story-sheet');
+      menu.addEventListener('click', event => {
+        const recent = event.target.closest('[data-story-recent]');
+        if (recent) {
+          close();
+          addStoryFromPicture(recents[Number(recent.dataset.storyRecent)]);
+          return;
+        }
+        if (event.target.closest('[data-story-cancel]')) close();
+      });
+      menu.addEventListener('change', event => {
+        const input = event.target.closest('[data-story-pick]');
+        if (!input || !input.files[0]) return;
+        close();
+        addStoryFile(input.files[0]);
+      });
+    }
+
+    // "Are you sure?": a small window slides up with the question, a red button to go ahead, and Cancel
+    function askToMakeSure(question, detail, yesWords, onYes) {
+      const choices = `
+        <p class="leave-question"><b>${esc(question)}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</p>
+        <button type="button" class="photo-menu-remove" data-sure="yes">${esc(yesWords)}</button>
+        <button type="button" data-sure="no">Cancel</button>`;
+      const { menu, close } = openSlideUpMenu(choices, question);
+      menu.addEventListener('click', event => {
+        const answer = event.target.closest('[data-sure]');
+        if (!answer) return;
+        close();
+        if (answer.dataset.sure === 'yes') onYes();
+      });
+    }
+
+    // a username someone else already has (another person on Pins, or another account on this phone)
+    function usernameTaken(handle) {
+      const wanted = handle.replace(/^@/, '').toLowerCase();
+      if (!wanted || (S.me && S.me.handle.toLowerCase() === wanted)) return false;
+      const someoneHasIt = S.users.some(person => person.handle && person.handle.toLowerCase() === wanted);
+      const anotherAccountHasIt = Boolean(savedAccounts()[wanted]);
+      return someoneHasIt || anotherAccountHasIt;
     }
 
     /* ---------- followers, following and friends ---------- */
@@ -6325,6 +6411,8 @@
       const personColor = cover ? getComputedStyle(cover).getPropertyValue('--c').trim() : '';
       if (personColor) {
         popEl.style.setProperty('--c', personColor);
+        // the whole screen behind the profile (the blurred map) and their pins' windows take this color too
+        document.documentElement.style.setProperty('--profile-c', personColor);
       }
       popEl.setAttribute('aria-label', `${nameOf(U(pop.id))}'s profile`);
       scrim.hidden = !pop.big;
@@ -6340,6 +6428,10 @@
        middle of the screen (style.css: .profile-open). */
     function profileLook(on) {
       document.documentElement.classList.toggle('profile-open', Boolean(on));
+      // closed: the color goes with it (posts opened from Explore aren't tinted in the last profile's color)
+      if (!on && !pop) {
+        document.documentElement.style.removeProperty('--profile-c');
+      }
     }
 
     // where a side bar button will be once the side bar is back (it's away while a profile is open)
@@ -8504,6 +8596,10 @@
 
   function refresh() {
     save();
+    // your own color, for the windows that are always yours (Settings and activity)
+    if (S.me && S.me.color) {
+      document.documentElement.style.setProperty('--my-c', S.me.color);
+    }
     drawPins();
     drawHeat();
     dmBadge();
@@ -11923,29 +12019,38 @@
         break;
       }
       case 'editlinkremove': {
-        // the chip shrinks away
+        // asks first, then the chip shrinks away
         const chip = b.closest('.edit-plink');
         if (!chip) break;
-        if (calm()) {
-          chip.remove();
-          break;
-        }
-        chip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }],
-          { duration: 180, easing: 'ease-in' }).onfinish = () => chip.remove();
+        const linkName = chip.querySelector('b').textContent;
+        askToMakeSure(`Delete your ${linkName} link?`, 'It comes off your profile when you tap Done.', 'Delete link', () => {
+          if (calm()) {
+            chip.remove();
+            return;
+          }
+          chip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }],
+            { duration: 180, easing: 'ease-in' }).onfinish = () => chip.remove();
+        });
         break;
       }
       case 'editdelpin': {
-        // crossed out: it dims with an Undo, and is deleted when you tap Done
+        // asks first; then it dims with an Undo, and is deleted when you tap Done
         const tile = b.closest('.edit-tile');
         if (!tile || tile.classList.contains('will-delete')) break;
-        tile.classList.add('will-delete');
-        const marker = document.createElement('input');
-        marker.type = 'hidden';
-        marker.name = 'delete_pin';
-        marker.value = b.dataset.pid;
-        tile.appendChild(marker);
+        const pinId = b.dataset.pid;
+        askToMakeSure('Delete this pin?', 'It will be deleted for good when you tap Done.', 'Delete pin', () => {
+          tile.classList.add('will-delete');
+          const marker = document.createElement('input');
+          marker.type = 'hidden';
+          marker.name = 'delete_pin';
+          marker.value = pinId;
+          tile.appendChild(marker);
+        });
         break;
       }
+      case 'storysheet':
+        openStorySheet();
+        break;
       case 'editundelpin': {
         const tile = b.closest('.edit-tile');
         if (!tile) break;
@@ -12736,6 +12841,12 @@
       }
       if (isNew && savedAccounts()[handle.toLowerCase()]) return toast(
         `@${handle} is already an account on this device. Sign in instead, or pick another handle.`);
+      if (!isNew && usernameTaken(handle)) {
+        toast(`@${handle} is taken. Try another username.`);
+        const handleBox = form.querySelector('[name="handle"]');
+        if (handleBox) handleBox.focus({ preventScroll: true });
+        return;
+      }
       S.me = {
         ...(S.me || {
           id: 'me',
@@ -12793,6 +12904,13 @@
       fitBioBox();
     } else if (box.matches('input.inline-edit') && box.hasAttribute('size')) {
       box.size = Math.max(box.name === 'handle' ? 3 : 6, box.value.length);
+    }
+    // your username: the label says right away if someone already has it
+    if (box.name === 'handle') {
+      const field = box.closest('.inline-field');
+      const taken = usernameTaken(box.value.trim());
+      field.dataset.what = taken ? 'Username · taken' : 'Username';
+      field.classList.toggle('taken', taken);
     }
   });
   popBody.addEventListener('submit', event => {
