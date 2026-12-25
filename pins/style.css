@@ -13779,3 +13779,117 @@ html.focus-city .region-switcher {
   letter-spacing: .02em;
   white-space: nowrap
 }
+
+/* ---------- the city page as glass: the blurred map shows through every card ---------- */
+.cp-top-pins,
+.cp-part {
+  background: rgba(14, 16, 20, .38);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .1),
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 18px 40px rgba(0, 0, 0, .25)
+}
+
+.cp-post {
+  background: rgba(255, 255, 255, .06);
+  border: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09);
+  transition: background .25s ease, box-shadow .25s ease
+}
+
+/* an open post: a little brighter, so it stands out from the rest */
+.cp-post.open {
+  background: rgba(255, 255, 255, .1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 12px 30px rgba(0, 0, 0, .25)
+}
+
+/* the heart and its number, side by side */
+.cp-like-group {
+  display: inline-flex;
+  align-items: center
+}
+
+.cp-actions .cp-like {
+  padding-right: 4px
+}
+
+.cp-actions .cp-like-count {
+  padding-left: 4px;
+  min-width: 28px
+}
+
+.cp-like-count[aria-expanded="true"],
+.cp-replies-button[aria-expanded="true"] {
+  color: #fff
+}
+
+/* what opens under a post: its thread, or who liked it */
+.cp-post-more {
+  overflow: hidden;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+  cursor: default
+}
+
+.cp-post-more .cp-thread-scroll {
+  max-height: 55vh;
+  overflow-y: auto;
+  overscroll-behavior: contain
+}
+
+.cp-post-more .cp-thread-count {
+  margin: 0 0 10px;
+  color: rgba(255, 255, 255, .6);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase
+}
+
+.cp-post-more .cp-thread-write {
+  margin-top: 10px
+}
+
+/* who liked it: a list that scrolls */
+.cp-likes-list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none
+}
+
+.cp-likes-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  color: #fff;
+  font-size: 14px
+}
+
+.cp-likes-list .cp-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 13px
+}
+
+.cp-likes-list .cp-likes-more {
+  justify-content: center;
+  color: rgba(255, 255, 255, .5);
+  font-size: 13px
+}
+
+.cp-part {
+  border: 0
+}
+
+/* the post box and "only locals can post" note: glass too */
+.cp-write,
+.cp-locked {
+  background: rgba(255, 255, 255, .06);
+  border: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09)
+}

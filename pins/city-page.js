@@ -2188,7 +2188,8 @@
       '</div>' +
       `<p class="cp-text">${escapeHtml(post.text)}</p>` +
       '<div class="cp-actions">' +
-        `<button type="button" class="cp-like${youLikedIt ? ' on' : ''}" aria-pressed="${youLikedIt}">${HEART_ICON}<span>${likeCount}</span></button>` +
+        `<span class="cp-like-group"><button type="button" class="cp-like${youLikedIt ? ' on' : ''}" aria-pressed="${youLikedIt}" aria-label="Like">${HEART_ICON}</button>` +
+        `<button type="button" class="cp-like-count" aria-expanded="false" aria-label="See who liked this">${likeCount}</button></span>` +
         `<button type="button" class="cp-replies-button" aria-expanded="false">${REPLY_ICON}<span>${repliesLabel(post.replies.length)}</span></button>` +
         `<button type="button" class="cp-report" aria-label="Report this post">${FLAG_ICON}</button>` +
       '</div>';
@@ -2206,15 +2207,26 @@
         likedNow.add(post.id);
       }
       writeSaved(city.name, 'liked', [...likedNow]);
-      card.replaceWith(makePostCard(city, post, viewer));
+      // the like count changes in place (the post stays open if it was)
+      const likedItNow = likedNow.has(post.id);
+      const heart = card.querySelector('.cp-like');
+      heart.classList.toggle('on', likedItNow);
+      heart.setAttribute('aria-pressed', String(likedItNow));
+      card.querySelector('.cp-like-count').textContent = String(post.likes + (likedItNow ? 1 : 0));
+      if (card.dataset.open === 'likes') {
+        openPostInPlace(city, post, viewer, card, 'likes', true);
+      }
     });
 
-    // tapping the post (or its replies button) opens its thread, gliding out of the post
-    card.querySelector('.cp-replies-button').addEventListener('click', () => openThread(city, post, viewer, card));
+    // the number of likes: the post grows to show who liked it
+    card.querySelector('.cp-like-count').addEventListener('click', () => openPostInPlace(city, post, viewer, card, 'likes'));
+    // tapping the post (or its replies button): the post grows to show its thread under it
+    card.querySelector('.cp-replies-button').addEventListener('click', () => openPostInPlace(city, post, viewer, card, 'replies'));
     card.addEventListener('click', event => {
       const tappedAButton = event.target.closest('button, a, input, select, textarea');
-      if (!tappedAButton) {
-        openThread(city, post, viewer, card);
+      const tappedInsideTheOpenPart = event.target.closest('.cp-post-more');
+      if (!tappedAButton && !tappedInsideTheOpenPart) {
+        openPostInPlace(city, post, viewer, card, 'replies');
       }
     });
 
@@ -2230,6 +2242,130 @@
       reportSomething('post', post.name, hidePost);
     });
     return card;
+  }
+
+  /* ---------- a post, opened in place ----------
+     Tapping a post on the town square makes that post grow, right where it is, to show its
+     thread under it (the replies, and the reply box for locals). Tapping the number of likes
+     makes it grow to show who liked it instead, in a list that scrolls. Tapping the post again
+     (or the same button) shrinks it back. One post is open at a time. */
+  const POST_GROW_MS = 320;
+  const MOST_LIKES_LISTED = 80;
+
+  // what: 'replies' or 'likes'. redraw: just refresh what's showing (no opening or closing)
+  function openPostInPlace(city, post, viewer, card, what, redraw) {
+    const alreadyShowing = card.dataset.open === what;
+    if (alreadyShowing && !redraw) {
+      closePostInPlace(card);
+      return;
+    }
+    // only one post open at a time
+    for (const other of page.querySelectorAll('.cp-post.open')) {
+      if (other !== card) {
+        closePostInPlace(other);
+      }
+    }
+    let more = card.querySelector('.cp-post-more');
+    const heightBefore = more ? more.offsetHeight : 0;
+    if (!more) {
+      more = document.createElement('div');
+      more.className = 'cp-post-more';
+      card.appendChild(more);
+    }
+    if (what === 'likes') {
+      more.innerHTML = likesHtml(city, post);
+    } else {
+      // the same insides the thread used: its count, its replies and the reply box
+      more.innerHTML =
+        '<div class="cp-thread-scroll">' +
+          '<h4 class="cp-thread-count"></h4>' +
+          '<ol class="cp-thread-replies"></ol>' +
+        '</div>' +
+        '<div class="cp-thread-write"></div>';
+      drawThreadReplies(more, post);
+      drawThreadComposer(city, post, viewer, more, card);
+    }
+    card.dataset.open = what;
+    card.classList.add('open');
+    card.querySelector('.cp-like-count').setAttribute('aria-expanded', String(what === 'likes'));
+    card.querySelector('.cp-replies-button').setAttribute('aria-expanded', String(what === 'replies'));
+    if (redraw) {
+      return;
+    }
+    // grow open smoothly, then keep the post in view
+    const heightAfter = more.scrollHeight;
+    more.animate(
+      [{ height: heightBefore + 'px', opacity: heightBefore ? 1 : 0 }, { height: heightAfter + 'px', opacity: 1 }],
+      { duration: POST_GROW_MS, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+    );
+    setTimeout(() => card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), POST_GROW_MS);
+  }
+
+  function closePostInPlace(card) {
+    const more = card.querySelector('.cp-post-more');
+    delete card.dataset.open;
+    card.classList.remove('open');
+    const countButton = card.querySelector('.cp-like-count');
+    if (countButton) {
+      countButton.setAttribute('aria-expanded', 'false');
+    }
+    const repliesButton = card.querySelector('.cp-replies-button');
+    if (repliesButton) {
+      repliesButton.setAttribute('aria-expanded', 'false');
+    }
+    if (!more) {
+      return;
+    }
+    const shrinking = more.animate(
+      [{ height: more.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }],
+      { duration: POST_GROW_MS * 0.8, easing: 'cubic-bezier(.4, 0, .2, 1)' }
+    );
+    shrinking.onfinish = () => more.remove();
+  }
+
+  /* Who liked a post. FOR NOW the sample posts only have a number of likes, so the names are
+     made up from the lists below, the same names each time for the same post. You're first if
+     you liked it. */
+  const LIKER_FIRST_NAMES = ['Ava', 'Jalen', 'Maria', 'Tyler', 'Destiny', 'Noah', 'Brianna', 'Marcus', 'Sofia', 'Andre',
+    'Hannah', 'Malik', 'Grace', 'Diego', 'Tasha', 'Owen', 'Imani', 'Lucas', 'Zoe', 'Jamal'];
+  const LIKER_LAST_NAMES = ['Brooks', 'Nguyen', 'Carter', 'Reyes', 'Bell', 'Patel', 'Howard', 'Kim', 'Watson', 'Lopez',
+    'Greene', 'Murphy', 'Ford', 'Diaz', 'Hughes', 'Price', 'Long', 'Ross', 'Ward', 'James'];
+
+  function likesHtml(city, post) {
+    const liked = new Set(readSaved(city.name, 'liked', []));
+    const youLikedIt = liked.has(post.id);
+    const total = post.likes + (youLikedIt ? 1 : 0);
+    const names = [];
+    if (youLikedIt) {
+      const person = signedInPerson();
+      names.push(person.name || person.handle || 'You');
+    }
+    // a starting point picked from the post's id, so each post has its own list
+    let seed = 0;
+    for (const letter of String(post.id)) {
+      seed += letter.charCodeAt(0);
+    }
+    const howMany = Math.min(post.likes, MOST_LIKES_LISTED);
+    for (let index = 0; index < howMany; index++) {
+      const first = LIKER_FIRST_NAMES[(seed + index) % LIKER_FIRST_NAMES.length];
+      const last = LIKER_LAST_NAMES[(seed * 3 + index * 7) % LIKER_LAST_NAMES.length];
+      names.push(first + ' ' + last);
+    }
+    let html = '<h4 class="cp-thread-count">' + total + (total === 1 ? ' like' : ' likes') + '</h4>';
+    if (total === 0) {
+      html += '<p class="cp-note">No likes yet.</p>';
+      return html;
+    }
+    html += '<ol class="cp-likes-list">';
+    for (const name of names) {
+      html += '<li>' + avatarHtml(name) + '<b>' + escapeHtml(name) + '</b> ' + LOCAL_TAG + '</li>';
+    }
+    const notListed = total - names.length;
+    if (notListed > 0) {
+      html += '<li class="cp-likes-more">and ' + notListed.toLocaleString() + ' more</li>';
+    }
+    html += '</ol>';
+    return html;
   }
 
   /* ---------- a post's thread ----------
