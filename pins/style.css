@@ -14276,3 +14276,186 @@ html,
 body {
   min-height: 100lvh
 }
+
+/* ---------- viewing a profile picture: everything behind it blurred until it's closed ---------- */
+.picture-open #map {
+  filter: blur(14px)
+}
+
+/* the temperature in the corner steps aside on profiles and their pictures */
+.profile-open .weather-corner,
+.picture-open .weather-corner {
+  display: none
+}
+
+/* ---------- your @name: a shimmer across it, like polished metal ---------- */
+.metal-name {
+  background:
+    linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .95) 45%, transparent 60%) 0 0 / 250% 100% no-repeat,
+    linear-gradient(180deg, #ffffff 0%, #d9dde3 35%, #8e959e 55%, #e9ecef 75%, #b7bcc3 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  animation: metal-shine 3.6s ease-in-out infinite
+}
+
+@keyframes metal-shine {
+  0% {
+    background-position: 120% 0, 0 0
+  }
+
+  55%,
+  100% {
+    background-position: -120% 0, 0 0
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metal-name {
+    animation: none
+  }
+}
+
+/* the @name with the Live pin drop-down level with it, on the right */
+.prof-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px
+}
+
+.prof-name-row h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+.live-drop {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(20, 22, 26, .55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+  color: #fff;
+  font: 600 13px/1 var(--font);
+  cursor: pointer
+}
+
+.live-drop small {
+  color: rgba(255, 255, 255, .55);
+  font-weight: 600
+}
+
+.live-drop-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .35)
+}
+
+.live-drop.is-live .live-drop-dot {
+  background: #3ddc97;
+  box-shadow: 0 0 8px rgba(61, 220, 151, .8)
+}
+
+.live-drop-chev {
+  width: 14px;
+  height: 14px;
+  transition: transform .25s ease
+}
+
+.live-drop.open .live-drop-chev {
+  transform: rotate(180deg)
+}
+
+/* the drop-down itself: opens under the name, pushing everything below it down */
+.live-drop-panel {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 4px;
+  padding: 12px;
+  border-radius: 18px;
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--c, #fff) 12%, transparent), transparent),
+    rgba(14, 16, 20, .42);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09);
+  overflow: hidden;
+  animation: live-drop-open .3s cubic-bezier(.2, .9, .25, 1)
+}
+
+@keyframes live-drop-open {
+  from {
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0
+  }
+
+  to {
+    max-height: 600px;
+    opacity: 1
+  }
+}
+
+.live-drop-panel .switch,
+.live-drop-panel .map-visibility {
+  margin: 0;
+  background: none
+}
+
+/* ---------- looking through someone's pins: the post window is tinted glass too ---------- */
+.viewer {
+  background: rgba(6, 8, 12, .3);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%)
+}
+
+.vw-win {
+  border: 0;
+  background:
+    linear-gradient(140deg, color-mix(in srgb, var(--c, #ff3347) 12%, transparent), transparent 60%),
+    rgba(14, 16, 20, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 24px 60px rgba(0, 0, 0, .4)
+}
+
+.vw-top {
+  border-bottom-color: rgba(255, 255, 255, .08)
+}
+
+.vpost {
+  border-bottom-color: rgba(255, 255, 255, .08)
+}
+
+/* ---------- a city pin's window open: only that pin and its window stay sharp ----------
+   The map, the other city pins, the events, people's pins and everything else on the map blur
+   and fade back, and come back the same way when the window closes: a smooth fade both ways. */
+#map canvas {
+  transition: filter .45s ease
+}
+
+.news-pin > *,
+.explore-windows,
+.pinwrap,
+.heat,
+.hz-bubble {
+  transition: filter .45s ease, opacity .45s ease
+}
+
+.city-window-open .news-pin:not(.cn-picked) > *,
+.city-window-open .explore-windows,
+.city-window-open .pinwrap,
+.city-window-open .heat,
+.city-window-open .hz-bubble {
+  filter: blur(6px);
+  opacity: .35
+}

@@ -3115,26 +3115,53 @@
       return `<div class="cover${u.cover ? ' has-photo' : ''}${dyed}" style="${coverColorStyle(u)}${coverPhoto}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
     <div class="prof">
       <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
-      <h2>@${esc(u.handle)}</h2>
+      <div class="prof-name-row"><h2 class="metal-name">@${esc(u.handle)}</h2>${me ? liveDropButtonHtml(u) : ''}</div>
+      ${me && pop && pop.liveDrop ? liveDropPanelHtml(u) : ''}
       <div class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · ' + liveTagHtml(id, 'Live now') : ''}</div>
-      ${see ? distanceLineHtml(id) : ''}
       ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
       ${see ? linkChips(u) : ''}
-      ${see ? `<div class="stats">${statBtn('pins', id, st.n, 'Pins')}${socialStats(id)}</div>` : ''}
+      ${see ? `<div class="stats">${socialStats(id)}</div>` : ''}
       ${me && pop && pop.statList ? statListHtml(pop.statList) : ''}
-      ${me ? `${mapVisibilityHtml()}
-        <label class="switch${iAmInvisible() ? ' switch-off' : ''}"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''} ${iAmInvisible() ? 'disabled' : ''}>
-          <span><b>Live pin</b><small>${iAmInvisible() ? "Off while you're invisible on the map." : u.live ? `On ${liveUntilText()}. Your friends can see your pin move with you.` : 'Off. Turn on to share where you are right now, for as long as you pick.'}</small></span></label>
-        ${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
+      ${me ? `${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
         <div class="reqs">${S.incoming.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button>
           <button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button></div>`).join('')}
           ${S.outgoing.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button><span class="muted">Requested</span></div>`).join('')}</div>` : ''}
         ${S.friends.length ? '' : '<p class="muted">No friends yet. Tap a pin on the map to send a request.</p>'}` : ''}
-      ${see ? `<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
+      ${see ? `${distanceLineHtml(id)}<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
     </div>
     ${see ? `<div class="grid">${posts.map(postTile).join('') || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
     ${me ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : (S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : '')}`;
     }
+    /* ---------- your live pin, in a drop-down next to your @name ----------
+       The "Live pin" button opens a panel right under your name (pushing the rest down) with the
+       Live pin switch and who sees your live pin: all friends, friends except some, or nobody. */
+    function liveDropButtonHtml(u) {
+      let state = u.live ? 'On' : 'Off';
+      if (iAmInvisible()) {
+        state = 'Invisible';
+      }
+      const isOpen = Boolean(pop && pop.liveDrop);
+      return `<button type="button" class="live-drop${u.live ? ' is-live' : ''}${isOpen ? ' open' : ''}" data-act="livedrop" aria-expanded="${isOpen}">
+        <span class="live-drop-dot" aria-hidden="true"></span>Live pin <small>${state}</small>
+        <svg class="live-drop-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>`;
+    }
+
+    function liveDropPanelHtml(u) {
+      let liveWords = 'Off. Turn it on to share where you are right now, for as long as you pick.';
+      if (u.live) {
+        liveWords = `On ${liveUntilText()}. Your pin moves with you.`;
+      }
+      if (iAmInvisible()) {
+        liveWords = "Off while you're invisible.";
+      }
+      return `<div class="live-drop-panel">
+        <label class="switch${iAmInvisible() ? ' switch-off' : ''}"><input type="checkbox" id="liveToggle" ${u.live ? 'checked' : ''} ${iAmInvisible() ? 'disabled' : ''}>
+          <span><b>Live pin</b><small>${liveWords}</small></span></label>
+        ${mapVisibilityHtml()}
+      </div>`;
+    }
+
     const lastStat = (st, id) => st.last ?
       `<button class="stat" data-act="stat" data-k="last" data-id="${esc(id)}"><b>${ago(st.last.ts).replace(' ago', '')}</b>Last pin</button>` :
       '';
@@ -3837,6 +3864,7 @@
       $('#stIn').placeholder = `Reply to @${u.handle}…`;
       // no story: just their profile picture, in a circle, over everything (like Instagram)
       stEl.classList.toggle('st-picture-only', !s);
+      document.documentElement.classList.toggle('picture-open', !s);
       if (!s) {
         const src = picOf(u);
         stMedia.innerHTML = `<div class="st-pp">${src ? `<img src="${esc(src)}" alt="">` : SIL}</div>`;
@@ -4052,6 +4080,7 @@
         if (story) return;
         stEl.hidden = true;
         stEl.classList.remove('st-picture-only');
+        document.documentElement.classList.remove('picture-open');
         stMedia.innerHTML = '';
         stFrame().getAnimations().forEach(a => a.cancel());
         stEl.getAnimations().forEach(a => a.cancel());
@@ -11698,6 +11727,14 @@
       case 'share':
         sharePost(b.dataset.pid);
         break;
+      case 'livedrop': {
+        // open or close the live pin drop-down, staying where you'd scrolled to
+        const scrolledTo = popBody.scrollTop;
+        pop.liveDrop = !pop.liveDrop;
+        renderPop();
+        popBody.scrollTop = scrolledTo;
+        break;
+      }
       case 'mapvisible':
         if (iAmInvisible()) {
           becomeVisible(false);
@@ -11891,20 +11928,20 @@
   function mapVisibilityHtml() {
     const choice = mapSharingChoice();
     const hiddenCount = friendsHiddenFrom().length;
-    let note = 'Only your friends can see you on the map. Nobody else can.';
+    let note = 'Only your friends can see your live pin. Nobody else can.';
     if (choice === 'except') {
       const friendWord = hiddenCount === 1 ? 'friend' : 'friends';
-      note = `Your friends can see you on the map, except ${hiddenCount} ${friendWord} you picked. ` +
+      note = `Your friends can see your live pin, except ${hiddenCount} ${friendWord} you picked. ` +
         '<button type="button" class="link" data-act="mapexcept">Change</button>';
     }
     if (choice === 'invisible') {
-      note = `Nobody can see you on the map, not even friends, ${invisibleUntilText()}.`;
+      note = `Nobody can see where you are, not even friends, ${invisibleUntilText()}.`;
     }
     const button = (act, value, label) =>
       `<button type="button" class="vis-btn${choice === value ? ' on' : ''}" data-act="${act}" role="radio" aria-checked="${choice === value}">${label}</button>`;
     return `<div class="map-visibility">
-        <b>Who sees you on the map</b>
-        <div class="vis-choice" role="radiogroup" aria-label="Who can see you on the map">
+        <b>Who sees your live pin</b>
+        <div class="vis-choice" role="radiogroup" aria-label="Who can see your live pin">
           ${button('mapvisible', 'friends', 'All friends')}
           ${button('mapexcept', 'except', 'Friends except…')}
           ${button('mapinvisible', 'invisible', 'Invisible')}

@@ -1020,6 +1020,11 @@
     // (style.css: .city-window-open; the pins themselves stay sharp)
     new MutationObserver(() => {
       document.documentElement.classList.toggle('city-window-open', !newsWindow.hidden);
+      if (newsWindow.hidden) {
+        for (const pin of document.querySelectorAll('.cn-picked')) {
+          pin.classList.remove('cn-picked');
+        }
+      }
     }).observe(newsWindow, { attributes: true, attributeFilter: ['hidden'] });
     newsWindow.innerHTML =
       '<header class="cn-top">' +
@@ -1084,6 +1089,14 @@
     openCityName = city.name;
     openCity = city;
     openPinHead = pinHead;
+    // this city's pin stays sharp while everything else on the map blurs (style.css: .city-window-open)
+    for (const other of document.querySelectorAll('.cn-picked')) {
+      other.classList.remove('cn-picked');
+    }
+    const pickedPin = pinHead && pinHead.closest ? pinHead.closest('.news-pin') : null;
+    if (pickedPin) {
+      pickedPin.classList.add('cn-picked');
+    }
 
     // a city with its own big page: the widen button, and a row that opens the page
     const bigPage = hasBigPage(city) && !onlyWhereItIs;
