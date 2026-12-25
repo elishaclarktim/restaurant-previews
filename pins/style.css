@@ -13082,3 +13082,101 @@ body.map-moving .region-switcher {
   height: 13px;
   fill: currentColor
 }
+
+/* ---------- press and hold an event: its details, wider (explore-places.js) ---------- */
+.ef-card {
+  -webkit-touch-callout: none;  /* no copy/share menu while holding */
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform .35s cubic-bezier(.2, .9, .25, 1)
+}
+
+/* while you hold, it sinks in a little */
+.ef-card.pressing {
+  transform: scale(.97);
+  transition-duration: .42s
+}
+
+.ef-details {
+  position: fixed;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 26px;
+  background: linear-gradient(170deg, var(--kind-tint), rgba(12, 13, 15, 0) 45%), rgba(12, 13, 15, .94);
+  border: 1px solid var(--kind-edge);
+  box-shadow:
+    0 0 0 1px var(--kind-edge),
+    0 0 14px 0 color-mix(in srgb, var(--kind) 50%, transparent),
+    0 0 40px 4px color-mix(in srgb, var(--kind) 24%, transparent),
+    0 24px 70px rgba(0, 0, 0, .6);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45
+}
+
+.ef-details .xw-kind {
+  background: var(--kind);
+  color: var(--kind-ink)
+}
+
+.ef-details .ew-button.ew-main {
+  background: var(--kind);
+  color: var(--kind-ink)
+}
+
+/* the location switcher (Virginia, Florida, the world) fades away while the event feed is open */
+.region-switcher {
+  transition: opacity .35s ease
+}
+
+.event-feed-open .region-switcher {
+  opacity: 0;
+  pointer-events: none
+}
+
+/* ---------- while the event feed is open: the side bar glides off to the right, shrinking as it
+   goes, and the events sit in the middle of the screen. Leaving brings it back the same way. ---------- */
+.dock {
+  translate: 0 0;
+  scale: 1;
+  /* (keeps the side bar's own transitions too) */
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .45s ease, background-color .25s,
+    translate .55s cubic-bezier(.3, .9, .3, 1), scale .55s cubic-bezier(.3, .9, .3, 1)
+}
+
+.dock.dial-mode {
+  transition: transform .45s cubic-bezier(.22, 1, .36, 1), background-color .35s ease, opacity .3s ease,
+    translate .55s cubic-bezier(.3, .9, .3, 1), scale .55s cubic-bezier(.3, .9, .3, 1)
+}
+
+.event-feed-open .dock {
+  translate: 180% 0;
+  scale: .55;
+  opacity: 0;
+  pointer-events: none;
+  transition: translate .55s cubic-bezier(.6, 0, .8, .4), scale .55s cubic-bezier(.6, 0, .8, .4), opacity .45s ease .1s
+}
+
+/* the map behind: blurred, not darkened */
+.event-feed {
+  background: rgba(4, 6, 10, .08)
+}
+
+.event-feed.open {
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%)
+}
+
+/* the events in the middle of the screen, the side bar's room no longer needed */
+.ef-column {
+  width: min(600px, calc(100vw - 24px))
+}
+
+@media (max-width: 600px) {
+  .ef-column {
+    left: 0;
+    right: 0
+  }
+}

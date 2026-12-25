@@ -1315,7 +1315,7 @@
   let feedTimer = null;
 
   /* The feed goes city by city: swipe up for the next event in this city (closest first),
-     swipe right for the next closest city. Every event belongs to the city pin it's closest to
+     swipe left for the next closest city (right goes back). Every event belongs to the city pin it's closest to
      (if one is within CITY_REACH_METERS). The first city is the one closest to where you are
      (or to where you're looking, if you're looking somewhere else). */
   const CITY_REACH_METERS = 60000;
@@ -1470,6 +1470,7 @@
     };
     showCity(0, 0);
     followSidewaysSwipes();
+    followLongPresses();
     // near the end of what's there: add the next few
     feed.list.addEventListener('scroll', () => {
       if (!feed) {
@@ -1490,6 +1491,13 @@
       const cityButton = event.target.closest('[data-city-step]');
       if (cityButton) {
         stepCity(Number(cityButton.dataset.cityStep));
+        return;
+      }
+      if (feed.details) {
+        // the details are open: a tap outside them closes just the details
+        if (!event.target.closest('.ef-details')) {
+          closeDetails();
+        }
         return;
       }
       const typeButton = event.target.closest('[data-event-type]');
@@ -1520,7 +1528,7 @@
     html += '<div class="ef-city-name"><b>' + safe(city.label) + '</b>';
     html += '<small>' + feed.cityItems.length + (feed.cityItems.length === 1 ? ' event' : ' events');
     if (next) {
-      html += ' · swipe right for ' + safe(next.label);
+      html += ' · swipe left for ' + safe(next.label);
     }
     html += '</small></div>';
     html += '<button type="button" class="ef-city-step" data-city-step="1"' + (next ? '' : ' disabled') +
@@ -1620,7 +1628,141 @@
     showCity(index, step);
   }
 
-  // a sideways swipe on the events: to the right for the next city, to the left to go back
+  /* ---------- press and hold an event: it opens wider, with all its details ----------
+     Holding an event for a moment gives the phone's little "buzz" and the window grows out wider,
+     with everything: the event, what else is coming up at that place, and all about the place.
+     A tap outside it (or Escape) closes it back down into the feed. */
+  const HOLD_MS = 420;            // how long to hold
+  const HOLD_WOBBLE_PIXELS = 10;  // moving the finger more than this is a swipe, not a hold
+
+  // the phone's little buzz. Android: the vibrate command. iPhone (which has no vibrate command
+  // for websites): Safari gives a tap of feedback when a switch is flipped, so a hidden one is flipped.
+  function buzz() {
+    if (navigator.vibrate) {
+      navigator.vibrate(12);
+      return;
+    }
+    const label = document.createElement('label');
+    label.setAttribute('aria-hidden', 'true');
+    label.style.display = 'none';
+    const hiddenSwitch = document.createElement('input');
+    hiddenSwitch.type = 'checkbox';
+    hiddenSwitch.setAttribute('switch', '');
+    label.appendChild(hiddenSwitch);
+    document.body.appendChild(label);
+    label.click();
+    label.remove();
+  }
+
+  function followLongPresses() {
+    let hold = null;
+    const cancelHold = () => {
+      if (hold) {
+        clearTimeout(hold.timer);
+        hold.card.classList.remove('pressing');
+        hold = null;
+      }
+    };
+    feed.list.addEventListener('pointerdown', event => {
+      const card = event.target.closest('.ef-card');
+      if (!card || card.classList.contains('ef-empty') || feed.details) {
+        return;
+      }
+      cancelHold();
+      card.classList.add('pressing'); // it sinks in a little while you hold
+      hold = {
+        card,
+        x: event.clientX,
+        y: event.clientY,
+        timer: setTimeout(() => {
+          const slide = card.closest('.ef-slide');
+          cancelHold();
+          buzz();
+          // the tap that ends the hold mustn't also press a button inside the card
+          // (only the tap right after letting go: a phone doesn't always send one)
+          const swallowClick = stop => {
+            stop.stopPropagation();
+            stop.preventDefault();
+          };
+          feed.overlay.addEventListener('click', swallowClick, { capture: true, once: true });
+          setTimeout(() => feed && feed.overlay.removeEventListener('click', swallowClick, { capture: true }), 700);
+          openDetails(Number(slide.dataset.index), card);
+        }, HOLD_MS),
+      };
+    });
+    feed.list.addEventListener('pointermove', event => {
+      if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > HOLD_WOBBLE_PIXELS) {
+        cancelHold();
+      }
+    });
+    feed.list.addEventListener('pointerup', cancelHold);
+    feed.list.addEventListener('pointercancel', cancelHold);
+    feed.list.addEventListener('scroll', cancelHold, { passive: true });
+    // no copy/share menu popping up while holding
+    feed.list.addEventListener('contextmenu', event => event.preventDefault());
+  }
+
+  function openDetails(index, card) {
+    const item = feed.items[index];
+    if (!item || feed.details) {
+      return;
+    }
+    const details = document.createElement('div');
+    details.className = 'ef-details';
+    details.setAttribute('role', 'dialog');
+    details.setAttribute('aria-label', 'Event details. Tap outside to close.');
+    const picture = item.event.image || mapPictureOf(item.group.place);
+    details.innerHTML = '<div class="ew-scroll">' +
+      (picture ? '<div class="ew-cover"><img alt="" src="' + safeAttribute(picture) + '"></div>' : '') +
+      '<div class="ew-body' + (picture ? '' : ' ef-body no-picture') + '">' + bigWindowHtml(item.group, item.event) + '</div></div>';
+    giveKindColors(details, lookFor(item.event));
+    // the middle of the screen (the side bar is away while the feed is open)
+    const EDGE = 8;
+    const WIDEST = 760;
+    const width = Math.min(WIDEST, innerWidth - 2 * EDGE);
+    const plainBox = bigWindowBox();
+    const box = { left: (innerWidth - width) / 2, top: plainBox.top, width, height: plainBox.height };
+    details.style.left = box.left + 'px';
+    details.style.top = box.top + 'px';
+    details.style.width = box.width + 'px';
+    details.style.height = box.height + 'px';
+    feed.overlay.appendChild(details);
+    feed.details = details;
+    // grow out of the event's window
+    const from = card.getBoundingClientRect();
+    details.style.transformOrigin = '0 0';
+    details.animate(
+      [{ transform: shrunkInto(box, from), opacity: 0.6 }, { transform: 'none', opacity: 1 }],
+      { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.02)' }
+    );
+    // another event at this place: tapping it shows that one
+    details.addEventListener('click', event => {
+      const other = event.target.closest('[data-event]');
+      if (!other) {
+        return;
+      }
+      const otherEvent = upcomingAt(item.group).find(candidate => candidate.id === other.dataset.event);
+      if (otherEvent) {
+        details.querySelector('.ew-body').innerHTML = bigWindowHtml(item.group, otherEvent);
+        details.querySelector('.ew-scroll').scrollTop = 0;
+      }
+    });
+  }
+
+  function closeDetails() {
+    if (!feed || !feed.details) {
+      return;
+    }
+    const details = feed.details;
+    feed.details = null;
+    const fading = details.animate(
+      [{ transform: 'none', opacity: 1 }, { transform: 'scale(.94)', opacity: 0 }],
+      { duration: 220, easing: 'ease-in' }
+    );
+    fading.onfinish = () => details.remove();
+  }
+
+  // a sideways swipe on the events: to the left for the next city, to the right to go back
   function followSidewaysSwipes() {
     let start = null;
     feed.overlay.addEventListener('touchstart', event => {
@@ -1632,7 +1774,8 @@
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }, { passive: true });
     feed.overlay.addEventListener('touchend', event => {
-      if (!start || !feed) {
+      if (!start || !feed || feed.details) {
+        start = null;
         return;
       }
       const touch = event.changedTouches[0];
@@ -1641,7 +1784,7 @@
       start = null;
       const clearlySideways = Math.abs(across) > SIDEWAYS_SWIPE_PIXELS && Math.abs(across) > Math.abs(down) * 1.5;
       if (clearlySideways) {
-        stepCity(across > 0 ? 1 : -1);
+        stepCity(across < 0 ? 1 : -1); // swipe left: the next city. Swipe right: back
       }
     }, { passive: true });
   }
@@ -1688,7 +1831,11 @@
       return;
     }
     if (event.key === 'Escape') {
-      setEventsOnly(false, true);
+      if (feed.details) {
+        closeDetails();
+      } else {
+        setEventsOnly(false, true);
+      }
     }
     // the arrow keys change the city on a computer
     if (event.key === 'ArrowRight') {
