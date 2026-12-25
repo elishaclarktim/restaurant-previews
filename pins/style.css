@@ -15196,3 +15196,47 @@ button.st-add {
 .picture-open #panel {
   transition: filter .4s ease, opacity .4s ease
 }
+
+/* ---------- a post's photos: full quality while swiping, and no black bar under them ----------
+   - Each photo is no longer lifted onto its own graphics layer: iPhones draw those at a lower
+     quality while they move, so the photo looked softer mid-swipe.
+   - The little dots float over the bottom of the photo (like Instagram) instead of sitting in a
+     dark strip under it, so the photo goes right to the window's edges. */
+.vp-photos .ph {
+  transform: none;
+  backface-visibility: visible
+}
+
+.vp-photos {
+  will-change: auto
+}
+
+.vp-media {
+  background: none
+}
+
+.vp-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  z-index: 2;
+  padding: 0;
+  background: none;
+  pointer-events: none
+}
+
+.vp-dots button {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, .5);
+  box-shadow: 0 0 3px rgba(0, 0, 0, .45)
+}
+
+.vp-dots button.on {
+  background: #fff
+}
+
+/* the mute button sits a little higher when there are dots, so they don't touch */
+.vp-media:has(.vp-dots) .media-mute {
+  bottom: 12px
+}

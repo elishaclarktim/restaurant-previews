@@ -9890,7 +9890,10 @@
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * s);
         c.height = Math.round(img.height * s);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const drawing = c.getContext('2d');
+        drawing.imageSmoothingEnabled = true;
+        drawing.imageSmoothingQuality = 'high'; // the sharpest way to make a big photo smaller
+        drawing.drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
         const JPEG_QUALITY = 0.9;
         res(c.toDataURL('image/jpeg', JPEG_QUALITY));
