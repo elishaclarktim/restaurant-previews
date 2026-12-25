@@ -13433,17 +13433,25 @@
     closeAllWindows();
     startCompose();
   }
+  /* a tap on the Pin in button brings out the two choices ("Pin in" and "Pin story"); nothing is
+     pinned until you pick "Pin in". Tapping the button again puts the choices away. */
   $('#btnPin').onclick = () => {
     if (pinChoices.justChose) {
       pinChoices.justChose = false; // the hold menu already did something: this click is the finger lifting
       return;
     }
-    pinInTapped();
+    if (!S.me) return openSheet('onboard');
+    if (view && view.v === 'compose') return tuckPin();
+    if (pinChoices.open) {
+      closePinChoices();
+      return;
+    }
+    openPinChoices();
   };
 
   /* ---------- holding Pin in down: "Pin in" or "Pin story" ----------
-     Hold the Pin in button and two choices come out of its left side in a V, each on a thin stick,
-     like a pin sticking out of the ground. Slide your finger onto one and let go to pick it.
+     Tap or hold the Pin in button and two choices come out of its left side in a V, each on a thin
+     stick, like a pin sticking out of the ground. Holding: slide your finger onto one and let go to pick it.
      Let go anywhere else and they stay out, so you can tap one; a tap anywhere else puts them away. */
   const HOLD_MS = 320;            // how long a press counts as a hold
   const MOVE_CANCELS_HOLD = 14;   // moving this far before the hold starts is a scroll, not a hold
