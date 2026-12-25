@@ -12031,3 +12031,140 @@ body.map-moving .region-switcher {
   inset: -14px;
   border-radius: 50%;
 }
+
+/* ---------- the town square's filter buttons (see drawKindFilter in city-page.js) ---------- */
+.cp-kind-filter {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cp-kind-filter::-webkit-scrollbar {
+  display: none;
+}
+.cp-kind-filter button {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 700 13px var(--font);
+  cursor: pointer;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.cp-kind-filter button[aria-pressed="true"] {
+  background: #fff;
+  border-color: #fff;
+  color: #0b0b0c;
+}
+
+/* a post can be tapped to open its thread */
+.cp-post {
+  cursor: pointer;
+}
+
+/* ---------- a post's thread (see "a post's thread" in city-page.js) ----------
+   Glides up out of the post it belongs to, over the city page. */
+.cp-thread {
+  position: fixed;
+  z-index: 1215;                     /* over the city page */
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .65);
+  overflow: hidden;
+  transform-origin: 0 0;
+  font-family: var(--font);
+}
+.cp-thread-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.cp-thread-top b {
+  font-size: 17px;
+  margin-right: auto;
+}
+.cp-thread-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card);
+  color: #fff;
+  cursor: pointer;
+}
+.cp-thread-back svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cp-thread-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+.cp-thread-post .cp-text {
+  font-size: 17px;
+}
+.cp-thread-count {
+  margin: 18px 0 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+/* the replies hang off a thread line running down the left */
+.cp-thread-replies {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 20px;
+  border-left: 2px solid var(--line);
+  margin-left: 19px;
+}
+.cp-thread-replies .cp-reply {
+  position: relative;
+  padding: 10px 0;
+}
+.cp-thread-replies .cp-reply::before {
+  content: '';
+  position: absolute;
+  left: -20px;
+  top: 25px;
+  width: 16px;
+  border-top: 2px solid var(--line);
+}
+.cp-thread-replies .cp-reply p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.cp-thread-write {
+  padding: 10px 14px calc(12px + var(--sab, 0px));
+  border-top: 1px solid var(--line-soft);
+}
+.cp-thread-write .cp-locked {
+  margin: 0;
+}
+.cp-thread-write .cp-reply-write {
+  margin: 0;
+}
+.cp-thread-write .cp-reply-write input {
+  padding: 11px 14px;
+  font-size: 15px;
+}

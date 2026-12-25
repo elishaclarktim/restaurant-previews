@@ -81,12 +81,14 @@
   };
 
   // the kinds of posts, with the color of their tag
+  // the town square's kinds of posts (plural: the name on its filter button)
   const POST_KINDS = {
-    question: { label: 'Question', color: '#4d9fff' },
-    tip: { label: 'Recommendation', color: '#3ddc97' },
-    headsUp: { label: 'Heads up', color: '#ffb020' },
-    event: { label: 'Event', color: '#b45cff' },
-    lostFound: { label: 'Lost & found', color: '#ff5c7a' }
+    question: { label: 'Question', plural: 'Questions', color: '#4d9fff' },
+    tip: { label: 'Recommendation', plural: 'Recommendations', color: '#3ddc97' },
+    headsUp: { label: 'Announcement', plural: 'Announcements', color: '#ffb020' },
+    event: { label: 'Upcoming event', plural: 'Events', color: '#b45cff' },
+    lostFound: { label: 'Lost & found', plural: 'Lost & found', color: '#ff5c7a' },
+    discussion: { label: 'Discussion', plural: 'Discussions', color: '#2ec5d3' }
   };
 
   /* ---------- sample posts (FOR NOW, so the page looks lived in) ----------
@@ -713,6 +715,10 @@
         closeReelPlayer();
         return;
       }
+      if (threadWindow) {
+        closeThread(false);
+        return;
+      }
       if (page && !page.hidden) {
         closeCityPage();
       }
@@ -873,6 +879,7 @@
     if (!page || page.hidden || closing) {
       return;
     }
+    closeThread(true);
     // opened from the side bar: it tucks back into the City button
     if (pageButton) {
       tuckIntoButton();
@@ -1001,12 +1008,12 @@
       '<nav class="cp-tabs" role="tablist">' +
         '<button type="button" role="tab" data-part="news" aria-selected="true">News<span class="cp-dot" hidden></span></button>' +
         '<button type="button" role="tab" data-part="eat" aria-selected="false">Top restaurants</button>' +
-        '<button type="button" role="tab" data-part="board" aria-selected="false">Board<span class="cp-dot" hidden></span></button>' +
+        '<button type="button" role="tab" data-part="board" aria-selected="false">Town square<span class="cp-dot" hidden></span></button>' +
       '</nav>' +
       '<div class="cp-columns" data-showing="news">' +
         '<section class="cp-part cp-news" data-part="news"><h3 class="cp-part-title">Local news<span class="cp-dot" hidden></span></h3><div class="cp-news-list"><p class="cp-note">Loading the news…</p></div></section>' +
         `<section class="cp-part cp-eat" data-part="eat"><h3 class="cp-part-title">Top restaurants <small>Voted by locals · ${monthName()}</small></h3><ol class="cp-restaurants"></ol></section>` +
-        '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">City board<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><ol class="cp-posts"></ol></section>' +
+        '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">Town square<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><div class="cp-kind-filter" role="group" aria-label="Show"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
 
     page.querySelector('.cp-close:not(.cp-shrink)').addEventListener('click', () => closeCityPage());
@@ -1017,6 +1024,8 @@
 
     drawMembership(cityPage, viewer);
     drawComposer(city, cityPage, viewer);
+    kindShowing = 'all'; // a freshly opened town square shows everything
+    drawKindFilter(city, viewer);
     drawPosts(city, viewer);
     drawRestaurants(city, viewer);
     drawNews(city);
@@ -1125,6 +1134,23 @@
     return posts;
   }
 
+  /* the filter buttons over the town square: All, Questions, Recommendations, Announcements... */
+  let kindShowing = 'all';
+  function drawKindFilter(city, viewer) {
+    const box = page.querySelector('.cp-kind-filter');
+    const choices = [['all', 'All'], ...Object.entries(POST_KINDS).map(([kind, info]) => [kind, info.plural])];
+    box.innerHTML = choices
+      .map(([kind, name]) => `<button type="button" data-kind="${kind}" aria-pressed="${kind === kindShowing}">${name}</button>`)
+      .join('');
+    for (const button of box.querySelectorAll('button')) {
+      button.addEventListener('click', () => {
+        kindShowing = button.dataset.kind;
+        drawKindFilter(city, viewer);
+        drawPosts(city, viewer);
+      });
+    }
+  }
+
   function drawPosts(city, viewer) {
     const list = page.querySelector('.cp-posts');
     list.innerHTML = '';
@@ -1134,13 +1160,19 @@
       if (reported.has(post.id)) {
         continue;
       }
+      const otherKind = kindShowing !== 'all' && post.kind !== kindShowing;
+      if (otherKind) {
+        continue;
+      }
       showingPosts.push(post);
       list.appendChild(makePostCard(city, post, viewer));
     }
     if (showingPosts.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'cp-empty';
-      empty.textContent = 'No posts yet. Locals, be the first to post here.';
+      empty.textContent = kindShowing === 'all'
+        ? 'No posts yet. Locals, be the first to post here.'
+        : 'Nothing here yet.';
       list.appendChild(empty);
     }
     updateDots(city);
@@ -1168,8 +1200,7 @@
         `<button type="button" class="cp-like${youLikedIt ? ' on' : ''}" aria-pressed="${youLikedIt}">${HEART_ICON}<span>${likeCount}</span></button>` +
         `<button type="button" class="cp-replies-button" aria-expanded="false">${REPLY_ICON}<span>${repliesLabel(post.replies.length)}</span></button>` +
         `<button type="button" class="cp-report" aria-label="Report this post">${FLAG_ICON}</button>` +
-      '</div>' +
-      '<div class="cp-replies" hidden></div>';
+      '</div>';
 
     // like (locals only)
     card.querySelector('.cp-like').addEventListener('click', () => {
@@ -1187,15 +1218,12 @@
       card.replaceWith(makePostCard(city, post, viewer));
     });
 
-    // replies open under the post
-    const repliesButton = card.querySelector('.cp-replies-button');
-    const repliesBox = card.querySelector('.cp-replies');
-    repliesButton.addEventListener('click', () => {
-      const opening = repliesBox.hidden;
-      repliesBox.hidden = !opening;
-      repliesButton.setAttribute('aria-expanded', String(opening));
-      if (opening) {
-        drawReplies(city, post, viewer, repliesBox, repliesButton);
+    // tapping the post (or its replies button) opens its thread, gliding out of the post
+    card.querySelector('.cp-replies-button').addEventListener('click', () => openThread(city, post, viewer, card));
+    card.addEventListener('click', event => {
+      const tappedAButton = event.target.closest('button, a, input, select, textarea');
+      if (!tappedAButton) {
+        openThread(city, post, viewer, card);
       }
     });
 
@@ -1213,10 +1241,130 @@
     return card;
   }
 
-  function drawReplies(city, post, viewer, box, button) {
-    box.innerHTML = '';
+  /* ---------- a post's thread ----------
+     Tapping a post on the town square opens its thread: a window that glides up and out of the
+     post itself. The post sits at the top, the replies run down under it along a thread line,
+     and locals can add to the discussion at the bottom. Closing it glides back into the post. */
+  const THREAD_GLIDE_MS = 380;
+  const THREAD_EASING = 'cubic-bezier(.22, 1, .36, 1)';
+  let threadWindow = null;   // the open thread, or null
+  let threadCard = null;     // the post on the town square it came out of
+
+  // where the thread window sits: over the city page, a little inside its edges
+  function threadBox() {
+    const pageBox = page.getBoundingClientRect();
+    const INSET = 10;
+    return {
+      left: pageBox.left + INSET,
+      top: pageBox.top + INSET,
+      width: pageBox.width - INSET * 2,
+      height: pageBox.height - INSET * 2
+    };
+  }
+
+  // the move that makes the window look like it's sitting exactly on the post
+  function sittingOn(windowBox, cardBox) {
+    const moveX = cardBox.left - windowBox.left;
+    const moveY = cardBox.top - windowBox.top;
+    const scaleX = cardBox.width / windowBox.width;
+    const scaleY = cardBox.height / windowBox.height;
+    return `translate(${moveX}px, ${moveY}px) scale(${scaleX}, ${scaleY})`;
+  }
+
+  function openThread(city, post, viewer, card) {
+    closeThread(true);
+    threadCard = card;
+    const kind = POST_KINDS[post.kind] || POST_KINDS.tip;
+    const win = document.createElement('section');
+    win.className = 'cp-thread';
+    win.setAttribute('role', 'dialog');
+    win.setAttribute('aria-label', `Thread: ${post.name}'s post`);
+    win.innerHTML =
+      '<header class="cp-thread-top">' +
+        '<button type="button" class="cp-thread-back" aria-label="Back to the town square">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' +
+        '<b>Thread</b>' +
+        `<span class="cp-kind" style="--kind-color:${kind.color}">${kind.label}</span>` +
+      '</header>' +
+      '<div class="cp-thread-scroll">' +
+        '<article class="cp-thread-post">' +
+          '<div class="cp-post-top">' +
+            avatarHtml(post.name) +
+            '<div class="cp-who">' +
+              `<b>${escapeHtml(post.name)}</b> ${LOCAL_TAG}` +
+              `<small>${escapeHtml(post.neighborhood)} · ${howLongAgo(post.postedAt)}</small>` +
+            '</div>' +
+          '</div>' +
+          `<p class="cp-text">${escapeHtml(post.text)}</p>` +
+        '</article>' +
+        '<h4 class="cp-thread-count"></h4>' +
+        '<ol class="cp-thread-replies"></ol>' +
+      '</div>' +
+      '<div class="cp-thread-write"></div>';
+    document.body.appendChild(win);
+    threadWindow = win;
+
+    const box = threadBox();
+    win.style.left = box.left + 'px';
+    win.style.top = box.top + 'px';
+    win.style.width = box.width + 'px';
+    win.style.height = box.height + 'px';
+    drawThreadReplies(win, post);
+    drawThreadComposer(city, post, viewer, win, card);
+    win.querySelector('.cp-thread-back').addEventListener('click', () => closeThread(false));
+
+    // glide up and out of the post
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion) {
+      const from = sittingOn(box, card.getBoundingClientRect());
+      win.animate([
+        { transform: from, opacity: 0.5, borderRadius: '18px' },
+        { transform: 'none', opacity: 1, borderRadius: '22px' }
+      ], { duration: THREAD_GLIDE_MS, easing: THREAD_EASING });
+      // the insides fade in as it opens, so the words are never seen squashed
+      for (const part of win.children) {
+        part.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }],
+          { duration: THREAD_GLIDE_MS, easing: 'ease-out' });
+      }
+    }
+  }
+
+  // atOnce: just take it away (another thread is opening, or the page is closing)
+  function closeThread(atOnce) {
+    const win = threadWindow;
+    if (!win) {
+      return;
+    }
+    threadWindow = null;
+    const card = threadCard;
+    threadCard = null;
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cardStillThere = card && card.isConnected && card.getBoundingClientRect().height > 0;
+    if (atOnce || reduceMotion || !cardStillThere) {
+      win.remove();
+      return;
+    }
+    // glide back down into the post it came from
+    const to = sittingOn(threadBox(), card.getBoundingClientRect());
+    for (const part of win.children) {
+      part.animate([{ opacity: 1 }, { opacity: 0 }], { duration: THREAD_GLIDE_MS * 0.4, fill: 'forwards' });
+    }
+    const glide = win.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: to, opacity: 0.4 }
+    ], { duration: THREAD_GLIDE_MS, easing: THREAD_EASING, fill: 'forwards' });
+    glide.onfinish = () => win.remove();
+  }
+
+  function drawThreadReplies(win, post) {
+    const count = post.replies.length;
+    win.querySelector('.cp-thread-count').textContent = count === 0
+      ? 'No replies yet. Start the discussion.'
+      : repliesLabel(count);
+    const list = win.querySelector('.cp-thread-replies');
+    list.innerHTML = '';
     for (const reply of post.replies) {
-      const row = document.createElement('div');
+      const row = document.createElement('li');
       row.className = 'cp-reply';
       row.innerHTML =
         avatarHtml(reply.name) +
@@ -1224,16 +1372,21 @@
           `<b>${escapeHtml(reply.name)}</b> ${LOCAL_TAG} <small>${escapeHtml(reply.neighborhood)} · ${howLongAgo(reply.postedAt)}</small>` +
           `<p>${escapeHtml(reply.text)}</p>` +
         '</div>';
-      box.appendChild(row);
+      list.appendChild(row);
     }
+  }
+
+  // the reply box at the bottom of the thread (locals only)
+  function drawThreadComposer(city, post, viewer, win, card) {
+    const box = win.querySelector('.cp-thread-write');
     if (viewer !== 'local') {
+      box.innerHTML = `<p class="cp-locked">${LOCK_ICON}<span>Only locals can reply.</span></p>`;
       return;
     }
-    // locals can reply
     const form = document.createElement('form');
     form.className = 'cp-reply-write';
     form.innerHTML =
-      '<input name="text" maxlength="300" placeholder="Write a reply…" autocomplete="off" required>' +
+      '<input name="text" maxlength="300" placeholder="Add to the discussion…" autocomplete="off" required>' +
       '<button type="submit">Reply</button>';
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -1252,12 +1405,20 @@
       yourReplies[post.id] = [...(yourReplies[post.id] || []), reply];
       writeSaved(city.name, 'replies', yourReplies);
       post.replies = [...post.replies, reply];
-      button.querySelector('span').textContent = repliesLabel(post.replies.length);
-      drawReplies(city, post, viewer, box, button);
-      box.querySelector('input').focus();
+      // the post on the town square shows the new count too
+      const countOnCard = card.querySelector('.cp-replies-button span');
+      if (countOnCard) {
+        countOnCard.textContent = repliesLabel(post.replies.length);
+      }
+      drawThreadReplies(win, post);
+      form.reset();
+      // scroll down to the new reply
+      const scroller = win.querySelector('.cp-thread-scroll');
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     });
     box.appendChild(form);
   }
+
 
   function repliesLabel(count) {
     if (count === 0) {
