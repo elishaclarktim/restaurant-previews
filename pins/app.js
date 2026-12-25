@@ -3129,26 +3129,48 @@
 
     /* ---------- profile: widened view ---------- */
     function profileFull(id) {
-      // Edit profile: your profile, looking the same, but every part can be changed right where it is
-      if (id === 'me' && pop && pop.editing) {
-        return profileEditingHtml();
-      }
       const u = U(id),
         me = id === 'me',
         see = canSee(id),
         st = stats(id),
         posts = postsOf(id);
+      // Edit profile: the same profile, the same layout, but its parts can be changed right where they are
+      // (see "Edit profile, right on your profile")
+      const editing = me && pop && pop.editing;
       // your own cover photo if you've added one, otherwise a glow in your color
-      const coverPhoto = u.cover ? `;background-image:url('${esc(u.cover)}')` : '';
+      const coverShown = editing && pendingCover !== undefined ? pendingCover : (u.cover || '');
+      const coverPhoto = coverShown ? `;background-image:url('${esc(coverShown)}')` : '';
       const dyed = u.dye && u.dye.length >= 2 ? ' dyed' : '';
-      return `<div class="cover${u.cover ? ' has-photo' : ''}${dyed}" style="${coverColorStyle(u)}${coverPhoto}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
+      const coverInside = editing ? editCoverBadgesHtml(coverShown) :
+        (me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : '');
+      const coverEditing = editing ?
+        ` id="coverPreview" data-act="photomenu" data-kind="cover" role="button" tabindex="0" aria-label="${coverShown ? 'Change your cover photo' : 'Add a cover photo'}"` : '';
+      const avatarHtml = editing ? editAvatarHtml(u) :
+        `${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}`;
+      let actionsHtml = me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id);
+      if (editing) {
+        actionsHtml = '<button type="button" class="btn" data-act="editcancel">Cancel</button><button type="submit" class="btn primary">Done</button>';
+      }
+      const handleHtml = editing ?
+        `<label class="inline-field" data-what="Username"><span class="inline-at">@</span><input class="inline-edit inline-handle" name="handle" required maxlength="24" pattern="@?[A-Za-z0-9._]+" value="${esc(u.handle)}" size="${Math.max(3, u.handle.length)}" autocapitalize="off" spellcheck="false" aria-label="Username"></label>` :
+        `@${esc(u.handle)}`;
+      const nameHtml = editing ?
+        `<label class="inline-field" data-what="Name"><input class="inline-edit inline-name" name="name" required maxlength="40" value="${esc(nameOf(u))}" autocomplete="name" aria-label="Name"></label>` :
+        esc(nameOf(u));
+      let bioHtml = see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : '';
+      if (editing) {
+        bioHtml = `<label class="inline-field bio" data-what="Bio"><textarea class="inline-edit inline-bio" name="bio" maxlength="120" rows="1" placeholder="Add a bio" aria-label="Bio">${esc(u.bio || '')}</textarea></label>` +
+          `<input type="hidden" name="gender" value="${esc(u.gender || '')}">`;
+      }
+      const tilesHtml = editing ? posts.map(editTileHtml).join('') : posts.map(postTile).join('');
+      const page = `<div class="cover${coverShown ? ' has-photo' : ''}${dyed}" style="${coverColorStyle(u)}${coverPhoto}"${coverEditing}>${coverInside}</div>
     <div class="prof">
-      <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
-      <div class="prof-name-row"><h2 class="metal-name">@${esc(u.handle)}</h2>${me ? liveDropButtonHtml(u) : ''}</div>
+      <div class="prof-top"><span class="st-wrap">${avatarHtml}</span><div class="actions">${actionsHtml}</div></div>
+      <div class="prof-name-row"><h2 class="${editing ? 'prof-handle-editing' : 'metal-name'}">${handleHtml}</h2>${me ? liveDropButtonHtml(u) : ''}</div>
       ${me && pop && pop.liveDrop ? liveDropPanelHtml(u) : ''}
-      <div class="muted">${esc(nameOf(u))}${showsLive(id) ? ' · ' + liveTagHtml(id, 'Live now') : ''}</div>
-      ${see && u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}
-      ${see ? linkChips(u) : ''}
+      <div class="muted">${nameHtml}${showsLive(id) ? ' · ' + liveTagHtml(id, 'Live now') : ''}</div>
+      ${bioHtml}
+      ${editing ? editLinkChipsHtml(u) : (see ? linkChips(u) : '')}
       ${see ? `<div class="stats">${socialStats(id)}</div>` : ''}
       ${me && pop && pop.statList ? statListHtml(pop.statList) : ''}
       ${me ? `${S.incoming.length || S.outgoing.length ? `<h3>Friend requests${S.incoming.length ? ` <span class="count">${S.incoming.length}</span>` : ''}</h3>
@@ -3158,8 +3180,10 @@
         ${S.friends.length ? '' : '<p class="muted">No friends yet. Tap a pin on the map to send a request.</p>'}` : ''}
       ${see ? `${distanceLineHtml(id)}<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
     </div>
-    ${see ? `<div class="grid">${posts.map(postTile).join('') || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
-    ${me ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : (S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : '')}`;
+    ${see ? `<div class="grid">${tilesHtml || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
+    ${me && !editing ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : ''}${!me && S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : ''}`;
+      // editing: the whole profile is one form, saved by Done
+      return editing ? `<form id="profileForm" class="prof-editing" data-in-place="1">${page}</form>` : page;
     }
     /* ---------- Edit profile, right on your profile ----------
        Tapping Edit profile doesn't open another window: your profile stays where it is and each part
@@ -3169,61 +3193,31 @@
          - your links: ✕ removes one, "+ Instagram" and the others add one
          - your pins: ✕ deletes one (Undo brings it back until you tap Done)
        Done saves everything at once; Cancel puts it all back. The ☰ menu is hidden meanwhile. */
-    function profileEditingHtml() {
-      const u = S.me;
+    // on the cover while editing: a little camera badge (tap the cover to change it), and Remove
+    function editCoverBadgesHtml(coverShown) {
+      return `<span class="edit-badge edit-cover-badge" aria-hidden="true">${CAMERA_ROLL_ICON}<span id="coverPickText">${coverShown ? 'Change cover' : 'Add cover'}</span></span>` +
+        `<button type="button" class="edit-badge edit-cover-remove" data-act="coverremove" id="coverRemove"${coverShown ? '' : ' hidden'}>Remove</button>`;
+    }
+
+    // your profile picture while editing: the same circle, with a camera badge; tap it to pick a new one,
+    // and a new one can be dragged and pinched right in the circle
+    function editAvatarHtml(u) {
+      const inside = hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`;
+      return `<span class="edit-avatar-circle">
+          <span class="av-crop edit-av-crop" id="avCrop" data-act="photomenu" data-kind="avatar" tabindex="0"
+            aria-label="Your profile picture. Tap to change it.">${inside}</span>
+        </span>
+        <span class="edit-badge edit-avatar-badge" aria-hidden="true">${CAMERA_ROLL_ICON}</span>
+        <button type="button" id="avRemove" class="edit-hidden" data-act="avremove" tabindex="-1">Remove photo</button>
+        <small id="avHint" class="vh"></small>`;
+    }
+
+    // your links while editing: the same chips, each one typed over in place with ✕ to remove it,
+    // and "+ Add link" at the end
+    function editLinkChipsHtml(u) {
       const links = u.links || {};
-      // the cover: a new one picked but not saved yet shows instead
-      const coverShown = pendingCover !== undefined ? pendingCover : (u.cover || '');
-      const coverPhoto = coverShown ? `;background-image:url('${esc(coverShown)}')` : '';
-      const dyed = u.dye && u.dye.length >= 2 ? ' dyed' : '';
-      const coverWords = coverShown ? 'Change cover photo' : 'Add a cover photo';
-      const avatarInside = hasPhoto(u) ? `<img src="${esc(u.photo)}" alt="">` : `<span class="av-ph">${SIL}</span>`;
-      const linkChipsHtml = LINKS.filter(([k]) => links[k]).map(([k, label]) => editLinkChipHtml(k, label, links[k])).join('');
-      const addLinkButtons = LINKS.map(([k, label]) =>
-        `<button type="button" class="edit-add-link" data-act="editlinkadd" data-k="${k}" data-label="${esc(label)}"${links[k] ? ' hidden' : ''}>+ ${label}</button>`).join('');
-      const tiles = postsOf('me').map(editTileHtml).join('');
-      return `<form id="profileForm" class="prof-editing" data-in-place="1">
-      <div class="edit-bar">
-        <button type="button" class="edit-bar-btn" data-act="editcancel">Cancel</button>
-        <span class="edit-bar-title"><b>Edit profile</b><small>Tap anything to change it</small></span>
-        <button type="submit" class="edit-bar-btn edit-done">Done</button>
-      </div>
-      <div class="cover edit-cover${coverShown ? ' has-photo' : ''}${dyed}" id="coverPreview" style="${coverColorStyle(u)}${coverPhoto}"
-        data-act="photomenu" data-kind="cover" role="button" tabindex="0" aria-label="${coverWords}">
-        <span class="edit-tag edit-cover-tag">${CAMERA_ROLL_ICON}<span id="coverPickText">${coverWords}</span></span>
-        <button type="button" class="edit-tag edit-cover-remove" data-act="coverremove" id="coverRemove"${coverShown ? '' : ' hidden'}>Remove</button>
-      </div>
-      <div class="prof">
-        <div class="prof-top edit-top">
-          <div class="edit-avatar">
-            <span class="edit-label">Profile photo</span>
-            <div class="edit-avatar-circle">
-              <div class="av-crop edit-av-crop" id="avCrop" data-act="photomenu" data-kind="avatar" tabindex="0"
-                aria-label="Profile photo. Tap to change it. After picking one, drag to move it and pinch to zoom.">${avatarInside}</div>
-            </div>
-            <span class="edit-tag edit-avatar-tag" aria-hidden="true">${CAMERA_ROLL_ICON}</span>
-            <button type="button" id="avRemove" data-act="avremove" hidden>Remove photo</button>
-            <small class="edit-hint" id="avHint">Tap the circle to pick a new photo.</small>
-          </div>
-        </div>
-        <label class="edit-field edit-handle"><span class="edit-label">Username</span>
-          <span class="edit-input-row"><span class="edit-at" aria-hidden="true">@</span><input name="handle" required maxlength="24" pattern="@?[A-Za-z0-9._]+"
-            value="${esc(u.handle)}" autocapitalize="off" spellcheck="false" placeholder="letters, numbers, . and _"></span></label>
-        <label class="edit-field edit-name"><span class="edit-label">Name</span>
-          <input name="name" required maxlength="40" value="${esc(nameOf(u))}" autocomplete="name"></label>
-        <label class="edit-field edit-bio"><span class="edit-label">Bio</span>
-          <textarea name="bio" maxlength="120" rows="2" placeholder="Say something about yourself">${esc(u.bio || '')}</textarea></label>
-        <div class="edit-field edit-links"><span class="edit-label">Links <small>✕ removes one</small></span>
-          <div class="plinks edit-plinks">${linkChipsHtml}</div>
-          <div class="edit-add-links">${addLinkButtons}</div>
-        </div>
-        <label class="edit-field edit-gender"><span class="edit-label">Gender <small>Only you can see this</small></span>
-          <input name="gender" list="genders" maxlength="30" value="${esc(u.gender || '')}" placeholder="Prefer not to say">
-          <datalist id="genders"><option value="Woman"><option value="Man"><option value="Non-binary"><option value="Prefer not to say"></datalist></label>
-        <h3>Pinned in <small class="edit-label-inline">Tap ✕ to delete a pin</small></h3>
-      </div>
-      <div class="grid edit-grid">${tiles || '<p class="muted">You haven\'t pinned in anywhere yet.</p>'}</div>
-    </form>`;
+      const chips = LINKS.filter(([k]) => links[k]).map(([k, label]) => editLinkChipHtml(k, label, links[k])).join('');
+      return `<div class="plinks edit-plinks">${chips}<button type="button" class="plink edit-add-link" data-act="editlinkmenu">+ Add link</button></div>`;
     }
 
     // one link while editing: what it is, its username (or web address) to type over, and ✕ to remove it
@@ -3231,8 +3225,9 @@
       const isWebsite = key === 'website';
       const placeholder = isWebsite ? 'https://…' : 'username';
       const inputMode = isWebsite ? ' inputmode="url"' : '';
-      return `<span class="plink edit-plink" data-link="${key}"><b>${label}</b>` +
-        `<input name="lk_${key}" maxlength="${isWebsite ? 120 : 40}" value="${esc(value || '')}" placeholder="${placeholder}" autocapitalize="off" spellcheck="false"${inputMode} aria-label="${label}">` +
+      const shownValue = isWebsite ? (value || '').replace(/^https?:\/\//, '').replace(/\/$/, '') : (value || '');
+      return `<span class="plink edit-plink inline-field" data-link="${key}" data-what="${label} link"><b>${label}</b>` +
+        `<input class="inline-edit" name="lk_${key}" maxlength="${isWebsite ? 120 : 40}" value="${esc(shownValue)}" size="${Math.max(6, shownValue.length)}" placeholder="${placeholder}" autocapitalize="off" spellcheck="false"${inputMode} aria-label="${label}">` +
         `<button type="button" class="edit-x" data-act="editlinkremove" data-k="${key}" aria-label="Remove your ${label} link">✕</button></span>`;
     }
 
@@ -3240,7 +3235,9 @@
     function editTileHtml(post) {
       const media = post.photos.length ? photo(post.photos[0]) :
         `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(post.place)}</div>`;
+      const count = post.photos.length;
       return `<div class="tile edit-tile" data-pid="${esc(post.id)}">${media}
+        ${vidBadge(post) || (count > 1 ? `<span class="multi">${STACK_ICON}${count}</span>` : '')}
         <span class="tile-tx"><b>📍 ${esc(post.place)}</b><small>${ago(post.ts)}</small></span>
         <button type="button" class="edit-x tile-x" data-act="editdelpin" data-pid="${esc(post.id)}" aria-label="Delete your pin at ${esc(post.place)}">✕</button>
         <span class="tile-undo"><b>Will be deleted</b><button type="button" data-act="editundelpin" data-pid="${esc(post.id)}">Undo</button></span>
@@ -3261,7 +3258,6 @@
         popBody.innerHTML = '';
         renderPop();
       });
-      popBody.scrollTop = 0;
     }
 
     // Cancel: nothing is saved, and the profile fades back to how it was
@@ -3299,14 +3295,25 @@
       const scrolledTo = popBody.scrollTop;
       change();
       popBody.scrollTop = scrolledTo;
-      if (calm()) {
-        return;
-      }
-      popBody.animate([
-        { opacity: 0.35, transform: 'scale(.99)' },
-        { opacity: 1, transform: 'none' }
-      ], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      fitBioBox();
     }
+
+    // the bio box is as tall as the bio, like the bio itself
+    function fitBioBox() {
+      const bioBox = popBody.querySelector('.inline-bio');
+      if (!bioBox) return;
+      bioBox.style.height = 'auto';
+      bioBox.style.height = bioBox.scrollHeight + 'px';
+    }
+    // typing: the bio grows with its lines, and the @name and link boxes widen with what's typed
+    popBody.addEventListener('input', event => {
+      const box = event.target;
+      if (box.classList.contains('inline-bio')) {
+        fitBioBox();
+      } else if (box.matches('input.inline-edit') && box.hasAttribute('size')) {
+        box.size = Math.max(box.name === 'handle' ? 3 : 6, box.value.length);
+      }
+    });
 
     /* ---------- your live pin, in a drop-down next to your @name ----------
        The "Live pin" button opens a panel right under your name (pushing the rest down) with the
@@ -11895,36 +11902,44 @@
       case 'editcancel':
         cancelEditingInPlace();
         break;
-      case 'editlinkadd': {
-        // a new link chip appears with its box ready to type in; its + button hides
-        const key = b.dataset.k;
+      case 'editlinkmenu': {
+        // "+ Add link": pick which one, and its chip appears right before the button, ready to type in
         const chips = popBody.querySelector('.edit-plinks');
-        if (!chips || chips.querySelector(`[data-link="${key}"]`)) break;
-        chips.insertAdjacentHTML('beforeend', editLinkChipHtml(key, b.dataset.label, ''));
-        b.hidden = true;
-        const newChip = chips.lastElementChild;
-        if (!calm()) {
-          newChip.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }],
-            { duration: 220, easing: 'cubic-bezier(.2, .9, .3, 1.2)' });
+        if (!chips) break;
+        const missing = LINKS.filter(([key]) => !chips.querySelector(`[data-link="${key}"]`));
+        if (!missing.length) {
+          toast('You already have every kind of link.');
+          break;
         }
-        newChip.querySelector('input').focus();
+        const choices = '<p class="leave-question"><b>Add a link</b></p>' +
+          missing.map(([key, label]) => `<button type="button" data-add-link="${key}">${label}</button>`).join('');
+        const { menu, close } = openSlideUpMenu(choices, 'Add a link');
+        menu.addEventListener('click', event => {
+          const choice = event.target.closest('[data-add-link]');
+          if (!choice) return;
+          close();
+          const key = choice.dataset.addLink;
+          const label = LINKS.find(([linkKey]) => linkKey === key)[1];
+          b.insertAdjacentHTML('beforebegin', editLinkChipHtml(key, label, ''));
+          const newChip = b.previousElementSibling;
+          if (!calm()) {
+            newChip.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }],
+              { duration: 220, easing: 'cubic-bezier(.2, .9, .3, 1.2)' });
+          }
+          newChip.querySelector('input').focus();
+        });
         break;
       }
       case 'editlinkremove': {
-        // the chip shrinks away and its + button comes back
-        const key = b.dataset.k;
+        // the chip shrinks away
         const chip = b.closest('.edit-plink');
-        const addButton = popBody.querySelector(`.edit-add-link[data-k="${key}"]`);
-        const removeChip = () => {
-          chip.remove();
-          if (addButton) addButton.hidden = false;
-        };
+        if (!chip) break;
         if (calm()) {
-          removeChip();
+          chip.remove();
           break;
         }
         chip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }],
-          { duration: 180, easing: 'ease-in' }).onfinish = removeChip;
+          { duration: 180, easing: 'ease-in' }).onfinish = () => chip.remove();
         break;
       }
       case 'editdelpin': {

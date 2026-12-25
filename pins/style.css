@@ -14644,101 +14644,175 @@ body {
   bottom: 170px
 }
 
-/* ---------- Edit profile, right on your profile ----------
-   Same layout as the profile. Each part you can change gets a small label above it saying what it is,
-   and a soft glass box to type in. The ☰ menu and the profile's corner buttons step aside meanwhile. */
-.pop.editing .pop-tools {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .25s ease
-}
 
+/* ---------- Edit profile, right on your profile ----------
+   Nothing moves: the profile keeps its exact layout. Edit profile and Share profile become Cancel
+   and Done, the ☰ menu steps aside, and the words become typeable right where they are, in the same
+   letters. Tapping one shows a small label above it saying what you're changing (it floats, so it
+   doesn't push anything). The cover and the picture get a little camera badge: tap to change them. */
 .prof-editing {
   display: block;
   margin: 0
 }
 
-/* the bar along the top: Cancel, what you're doing, Done */
-.edit-bar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: rgba(14, 16, 20, .72);
-  border-bottom: 1px solid rgba(255, 255, 255, .08)
+/* the typeable words look exactly like the words they replace */
+.inline-edit {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  max-width: 100%;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none
 }
 
-.edit-bar-title {
-  text-align: center;
-  line-height: 1.2
+.inline-edit:focus {
+  outline: 0
 }
 
-.edit-bar-title b {
-  display: block;
-  font-size: 15px;
+.inline-edit::placeholder {
+  color: rgba(255, 255, 255, .35)
+}
+
+/* a faint dotted line under each one says "this can be changed"; it lights up while you type */
+.inline-field {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  border-bottom: 1px dashed rgba(255, 255, 255, .22);
+  transition: border-color .2s ease
+}
+
+.inline-field:focus-within {
+  border-bottom-color: rgba(79, 163, 255, .9)
+}
+
+/* what you're changing, shown above it while you type */
+.inline-field::before {
+  content: attr(data-what);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 3px);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(79, 163, 255, .92);
+  color: #fff;
+  font: 700 10px/1.4 var(--font);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 3px;
+  pointer-events: none;
+  transition: opacity .18s ease, translate .18s ease;
+  z-index: 3
+}
+
+.inline-field:focus-within::before {
+  opacity: 1;
+  translate: 0 0
+}
+
+/* @name: white instead of the metal shimmer while it's being typed */
+.prof-handle-editing {
   color: var(--white)
 }
 
-.edit-bar-title small {
-  font-size: 11.5px;
+.inline-at {
+  pointer-events: none
+}
+
+.inline-bio {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden
+}
+
+.inline-field.bio {
+  display: flex;
+  width: 100%;
+  margin: 10px 0 0
+}
+
+/* links: the same chips; the username is typed over in place, ✕ removes it */
+.edit-plink {
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft)
+}
+
+.edit-plink:focus-within {
+  border-color: rgba(79, 163, 255, .9)
+}
+
+.edit-plink .inline-edit {
   color: var(--muted)
 }
 
-.edit-bar-btn {
-  justify-self: start;
+.edit-x {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0 -6px 0 2px;
+  padding: 0;
   border: 0;
-  background: none;
-  color: var(--ink);
-  font: 600 15px var(--font);
-  padding: 6px 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  font: 700 9px/18px var(--font);
   cursor: pointer
 }
 
-.edit-bar-btn.edit-done {
-  justify-self: end;
-  color: #4fa3ff;
-  font-weight: 750
+.edit-add-link {
+  border-style: dashed;
+  background: none;
+  color: rgba(255, 255, 255, .7);
+  font: 600 13px var(--font);
+  cursor: pointer
 }
 
-/* the cover: tap it to change it */
-.edit-cover {
+/* little badges on the cover and the picture */
+.edit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 12, 16, .62);
+  color: #fff;
+  font: 650 11.5px var(--font);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16)
+}
+
+.edit-badge svg {
+  width: 14px;
+  height: 14px
+}
+
+.prof-editing .cover {
   position: relative;
   cursor: pointer
 }
 
-.edit-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  background: rgba(10, 12, 16, .62);
-  color: #fff;
-  font: 650 12.5px var(--font);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14)
-}
-
-.edit-tag svg {
-  width: 16px;
-  height: 16px
-}
-
-.edit-cover-tag {
+.edit-cover-badge {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -70%
+  right: 14px;
+  bottom: 14px;
+  pointer-events: none
 }
 
 .edit-cover-remove {
   position: absolute;
-  right: 14px;
-  top: 58px;
-  border: 0;
+  left: 14px;
+  bottom: 14px;
   cursor: pointer
 }
 
@@ -14746,32 +14820,16 @@ body {
   display: none
 }
 
-/* the profile photo: the same circle, with a camera badge on it */
-.edit-top {
-  align-items: flex-end
-}
-
-.edit-avatar {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px
-}
-
-.edit-avatar > .edit-label {
-  order: 3
-}
-
+/* the picture: the editor's 200-pixel circle, drawn at the profile's 96 */
 .edit-avatar-circle {
+  display: block;
   width: 96px;
   height: 96px;
   border-radius: 50%;
   overflow: hidden;
-  box-shadow: 0 0 0 4px #0c0d0f, 0 10px 30px rgba(0, 0, 0, .6)
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .22), 0 10px 30px rgba(0, 0, 0, .45)
 }
 
-/* the editor's 200-pixel crop circle, drawn at the profile's size */
 .edit-av-crop {
   transform: scale(.48);
   transform-origin: 0 0;
@@ -14779,165 +14837,16 @@ body {
   cursor: pointer
 }
 
-.edit-avatar-tag {
+.edit-avatar-badge {
   position: absolute;
-  left: 66px;
-  top: 66px;
+  right: 0;
+  bottom: 0;
   padding: 6px;
   pointer-events: none
 }
 
-#avRemove {
-  order: 4;
-  border: 0;
-  background: none;
-  padding: 0;
-  color: #ff6b6b;
-  font: 600 12px var(--font);
-  cursor: pointer
-}
-
-.edit-hint {
-  order: 5;
-  font-size: 11.5px;
-  color: var(--muted);
-  max-width: 260px
-}
-
-/* the words you can change: they look like the profile, in a soft box with a label above */
-.edit-field {
-  display: block;
-  margin: 14px 0 0
-}
-
-.edit-label {
-  display: block;
-  margin: 0 0 5px 2px;
-  font: 700 10.5px var(--font);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, .5)
-}
-
-.edit-label small,
-.edit-label-inline {
-  margin-left: 6px;
-  font: 500 11px var(--font);
-  letter-spacing: 0;
-  text-transform: none;
-  color: rgba(255, 255, 255, .4)
-}
-
-.edit-field input,
-.edit-field textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, .06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
-  color: var(--ink);
-  font: 400 15px var(--font);
-  transition: box-shadow .2s ease, background-color .2s ease;
-  resize: none
-}
-
-.edit-field input:focus,
-.edit-field textarea:focus {
-  outline: 0;
-  background: rgba(255, 255, 255, .09);
-  box-shadow: inset 0 0 0 1.5px rgba(79, 163, 255, .8)
-}
-
-.edit-input-row {
-  position: relative;
-  display: block
-}
-
-.edit-at {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  translate: 0 -52%;
-  font: 650 24px var(--font);
-  color: var(--white);
-  pointer-events: none
-}
-
-/* your @name is typed as big as it shows on your profile */
-.edit-handle input {
-  padding-left: 34px;
-  font: 650 24px var(--font);
-  letter-spacing: -.03em;
-  color: var(--white)
-}
-
-.edit-name input {
-  color: var(--muted)
-}
-
-/* links: the same chips, each with a box to type in and ✕ */
-.edit-plinks {
-  margin-top: 0
-}
-
-.edit-plink {
-  align-items: center;
-  padding: 4px 6px 4px 12px
-}
-
-.edit-plink input {
-  width: 9.5em;
-  padding: 3px 4px;
-  border-radius: 8px;
-  background: none;
-  box-shadow: none;
-  font-size: 13px;
-  color: var(--muted)
-}
-
-.edit-plink input:focus {
-  box-shadow: inset 0 0 0 1px rgba(79, 163, 255, .7)
-}
-
-.edit-x {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .14);
-  color: #fff;
-  font: 700 11px var(--font);
-  line-height: 22px;
-  cursor: pointer
-}
-
-.edit-add-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px
-}
-
-.edit-add-link {
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px dashed rgba(255, 255, 255, .25);
-  background: none;
-  color: rgba(255, 255, 255, .7);
-  font: 600 12px var(--font);
-  cursor: pointer
-}
-
-.edit-add-link[hidden] {
-  display: none
-}
-
-.edit-gender input {
-  font-size: 14px
+.edit-hidden {
+  display: none !important
 }
 
 /* your pins: ✕ in each corner; a crossed-out pin dims, with Undo, until you tap Done */
@@ -14950,9 +14859,11 @@ body {
   top: 8px;
   right: 8px;
   z-index: 3;
-  width: 28px;
-  height: 28px;
-  line-height: 28px;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  font-size: 10px;
+  line-height: 26px;
   background: rgba(10, 12, 16, .7);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2)
 }
@@ -15003,4 +14914,25 @@ body {
 .edit-tile.will-delete .tile-x {
   opacity: 0;
   pointer-events: none
+}
+
+/* ---------- no hazy band at the very top of the screen (by the clock and signal bars) ----------
+   A blurred map's edges blur into the dark too, which showed as a soft smudge along the top.
+   Whenever the whole map is blurred behind something, it's made a touch bigger, so those soft
+   edges sit past the edges of the screen. */
+#map {
+  transition: filter .4s ease, scale .4s ease
+}
+
+.event-feed-open #map,
+.focus-city #map,
+.profile-open #map,
+.picture-open #map {
+  transition: filter .4s ease, scale .4s ease;
+  scale: 1.08
+}
+
+/* the @name row normally cuts off long names; while typing it lets the label above show */
+.prof-name-row h2.prof-handle-editing {
+  overflow: visible
 }
