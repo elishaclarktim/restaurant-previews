@@ -7217,7 +7217,7 @@
       bio: ''
     };
     return `${isNew ? `<div class="hero-pin" aria-hidden="true">${LOGO_SVG}</div><h2 class="hero">Welcome to <span class="hero-brand">Pins</span></h2>
-    <p>Whether you're new or native, explore your city like never before. Every place you pin in becomes a post on your profile, and only friends you accept can see it.</p>` : '<h2>Edit profile</h2>'}
+    <p>Whether you're new or native, explore your city like never before. Every place you <em>pin in</em> becomes a post on your map, and only friends you accept can see it.</p>` : '<h2>Edit profile</h2>'}
   <form id="profileForm" class="form">
     ${isNew ? '' : coverPickerHtml(u)}
     <div class="av-edit">
