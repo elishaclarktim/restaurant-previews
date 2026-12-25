@@ -1745,6 +1745,7 @@
     const cancelHold = () => {
       if (hold) {
         clearTimeout(hold.timer);
+        clearTimeout(hold.sinkTimer);
         hold.card.classList.remove('pressing');
         hold = null;
       }
@@ -1755,11 +1756,14 @@
         return;
       }
       cancelHold();
-      card.classList.add('pressing'); // it sinks in a little while you hold
+      // it sinks in a little while you hold, but only once the finger has stayed still a moment
+      // (sinking in at once made the card twitch at the start of every swipe)
+      const SINK_AFTER_MS = 150;
       hold = {
         card,
         x: event.clientX,
         y: event.clientY,
+        sinkTimer: setTimeout(() => card.classList.add('pressing'), SINK_AFTER_MS),
         timer: setTimeout(() => {
           const slide = card.closest('.ef-slide');
           cancelHold();
@@ -1817,12 +1821,18 @@
     feed.detailsBox = box;
     feed.detailsCard = card;
     followSwipeLeftToShrink(details);
-    // grow out of the event's window
+    // grow out of the event's window, evenly (stretching it made the words look squished)
     const from = card.getBoundingClientRect();
-    details.style.transformOrigin = '0 0';
+    const moveX = (from.left + from.width / 2) - (box.left + box.width / 2);
+    const moveY = (from.top + from.height / 2) - (box.top + box.height / 2);
+    const startSize = Math.min(1, from.width / box.width);
+    details.style.transformOrigin = 'center center';
     details.animate(
-      [{ transform: shrunkInto(box, from), opacity: 0.6 }, { transform: 'none', opacity: 1 }],
-      { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.02)' }
+      [
+        { transform: 'translate(' + moveX + 'px,' + moveY + 'px) scale(' + startSize + ')', opacity: 0 },
+        { transform: 'none', opacity: 1 }
+      ],
+      { duration: 340, easing: 'cubic-bezier(.2, .9, .25, 1)' }
     );
     // another event at this place: tapping it shows that one
     details.addEventListener('click', event => {
@@ -1901,9 +1911,15 @@
     details.style.transform = '';
     let ending = { transform: 'scale(.94)', opacity: 0 };
     if (intoTheCard && card && document.body.contains(card)) {
-      ending = { transform: shrunkInto(feed.detailsBox, card.getBoundingClientRect()), opacity: 0.4 };
+      // back down into the card, evenly (no stretching), fading as it goes
+      const box = feed.detailsBox;
+      const into = card.getBoundingClientRect();
+      const moveX = (into.left + into.width / 2) - (box.left + box.width / 2);
+      const moveY = (into.top + into.height / 2) - (box.top + box.height / 2);
+      const endSize = Math.min(1, into.width / box.width);
+      ending = { transform: 'translate(' + moveX + 'px,' + moveY + 'px) scale(' + endSize + ')', opacity: 0 };
     }
-    details.style.transformOrigin = '0 0';
+    details.style.transformOrigin = 'center center';
     const fading = details.animate(
       [{ transform: startTransform, opacity: 1 }, ending],
       { duration: 300, easing: 'cubic-bezier(.4, 0, .2, 1)' }

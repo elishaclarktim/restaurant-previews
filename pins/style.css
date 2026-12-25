@@ -13581,3 +13581,161 @@ html.focus-city .region-switcher {
   opacity: 0;
   pointer-events: none
 }
+
+/* the map's blur switches on at once: animating a blur over the 3D map made the phone stutter */
+#map,
+.event-feed-open #map,
+.focus-city #map {
+  transition: none
+}
+
+/* ======================================================================
+   The city page, redesigned in the events feed's style: a column in the middle of the screen
+   over the blurred map, with nothing behind it. The city's name floats at the top, the parts
+   (News, Top Restaurants, Town Square) are pill buttons like the event types, and each part sits
+   on its own dark glass card. The side bar steps away while it's open.
+   ====================================================================== */
+
+/* the side bar, Pin in and the location button glide off to the right (and back) */
+.city-page-open .dock,
+.city-page-open .pin-it,
+.city-page-open .locate-btn {
+  translate: 180% 0;
+  scale: .55;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: translate .55s cubic-bezier(.6, 0, .8, .4), scale .55s cubic-bezier(.6, 0, .8, .4), opacity .45s ease .1s
+}
+
+/* the page itself: see-through, no box */
+.city-page {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  scrollbar-width: none
+}
+
+.city-page::-webkit-scrollbar {
+  display: none
+}
+
+/* the top: the city's name floating over the blur, like the city in the events feed */
+.cp-cover {
+  padding: 6px 56px 10px;
+  text-align: center;
+  background: none
+}
+
+.cp-kicker {
+  margin: 0 0 2px;
+  color: rgba(255, 255, 255, .5);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em
+}
+
+.cp-title {
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.15
+}
+
+.cp-stats {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, .55);
+  font-size: 12px;
+  font-weight: 550
+}
+
+.cp-membership {
+  margin-top: 10px
+}
+
+.cp-badge {
+  padding: 6px 11px;
+  background: rgba(255, 255, 255, .08);
+  font-size: 12px;
+  font-weight: 600
+}
+
+/* the minimize button: a small glass circle, top right */
+.cp-tools {
+  top: 4px;
+  right: 4px
+}
+
+.cp-close {
+  width: 38px;
+  height: 38px;
+  background: rgba(20, 22, 26, .6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14)
+}
+
+.cp-close:hover {
+  background: rgba(20, 22, 26, .8)
+}
+
+/* each part on its own dark glass card, with a soft glow */
+.cp-top-pins,
+.cp-part {
+  margin: 0 0 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(12, 13, 15, .82);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 22px rgba(255, 255, 255, .05),
+    0 18px 40px rgba(0, 0, 0, .35)
+}
+
+/* the parts: pill buttons, one part showing at a time (on a computer too) */
+.cp-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 0;
+  border: 0;
+  background: none
+}
+
+.cp-tabs button {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(20, 22, 26, .72);
+  color: rgba(255, 255, 255, .85);
+  font: 600 13px/1 var(--font);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08)
+}
+
+.cp-tabs button[aria-selected="true"] {
+  background: #fff;
+  color: #000;
+  box-shadow: none
+}
+
+.cp-columns {
+  display: block;
+  padding: 0 0 24px
+}
+
+.cp-part {
+  display: none
+}
+
+.cp-columns[data-showing="board"] .cp-board,
+.cp-columns[data-showing="eat"] .cp-eat,
+.cp-columns[data-showing="news"] .cp-news {
+  display: block
+}
+
+.cp-part-title {
+  display: none
+}
+
+.cp-eat .cp-part-title {
+  display: block
+}

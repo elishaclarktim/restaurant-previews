@@ -1354,6 +1354,8 @@
     new MutationObserver(() => {
       const open = !page.hidden;
       document.documentElement.classList.toggle('focus-city', open);
+      // (closing brings it back sooner, as the page starts to shrink; this is just in case)
+      sideBarAway(open);
       const pinsMap = document.getElementById('map').pinsMap;
       const lookingAtOnePerson = document.documentElement.classList.contains('one-person-map');
       if (pinsMap && pinsMap.setBusinessesVisible) {
@@ -1487,6 +1489,7 @@
       tuckIntoButton(fromX);
       return;
     }
+    sideBarAway(false);
     const pinsMap = document.getElementById('map').pinsMap;
     if (pinsMap) {
       pinsMap.releaseSpin('city page');
@@ -1588,24 +1591,15 @@
     const rootStyle = getComputedStyle(document.documentElement);
     const notch = parseFloat(rootStyle.getPropertyValue('--sat')) || 0;
     const homeBar = parseFloat(rootStyle.getPropertyValue('--sab')) || 0;
-    const onAPhone = innerWidth < 600;
-    if (onAPhone) {
-      const SIDE_BAR_ON_A_PHONE = 80;
-      return {
-        left: 8,
-        top: 8 + notch,
-        width: innerWidth - 8 - SIDE_BAR_ON_A_PHONE,
-        height: innerHeight - 16 - notch - homeBar
-      };
-    }
-    const SIDE_BAR_ROOM = 96;
-    const MARGIN = 16;
-    const width = Math.min(1240, innerWidth - 2 * SIDE_BAR_ROOM);
+    // a column in the middle of the screen, like the events feed (the side bar steps away)
+    const EDGE = 12;
+    const WIDEST = 680;
+    const width = Math.min(WIDEST, innerWidth - 2 * EDGE);
     return {
       left: (innerWidth - width) / 2,
-      top: MARGIN,
+      top: EDGE + notch,
       width,
-      height: innerHeight - 2 * MARGIN
+      height: innerHeight - 2 * EDGE - notch - homeBar
     };
   }
 
@@ -1726,6 +1720,27 @@
     };
   }
 
+  /* While a city page is open, the side bar (and the Pin in and location buttons) glide off to the
+     right, like in the events feed (style.css: .city-page-open), and come back as it closes. */
+  function sideBarAway(away) {
+    document.documentElement.classList.toggle('city-page-open', away);
+  }
+
+  // where a side bar button will be once the side bar is back (it's away while the page is open)
+  function boxOnceTheSideBarIsBack(button) {
+    const dock = button.closest('.dock');
+    if (!dock) {
+      return button.getBoundingClientRect();
+    }
+    dock.style.transition = 'none';       // jump it back for a moment, to measure...
+    sideBarAway(false);
+    const box = button.getBoundingClientRect();
+    sideBarAway(true);                    // ...and away again, unseen
+    void dock.offsetWidth;
+    dock.style.transition = '';
+    return box;
+  }
+
   function closeCityPage() {
     if (!page || page.hidden || closing) {
       return;
@@ -1736,6 +1751,7 @@
       tuckIntoButton();
       return;
     }
+    sideBarAway(false);
     const pinsMap = document.getElementById('map').pinsMap;
     if (pinsMap) {
       pinsMap.releaseSpin('city page');
@@ -1776,7 +1792,8 @@
     closeReelPlayer(true);
     page.style.transform = ''; // measured where it sits unswiped
     const bigBox = page.getBoundingClientRect();
-    const buttonBox = button.getBoundingClientRect();
+    const buttonBox = boxOnceTheSideBarIsBack(button);
+    sideBarAway(false); // the side bar glides back in as the page shrinks into its button
     page.style.transformOrigin = '0 0';
     closing = page.animate(
       [
