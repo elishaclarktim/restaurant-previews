@@ -1346,6 +1346,7 @@
     page.setAttribute('role', 'dialog');
     page.setAttribute('aria-modal', 'true');
     document.body.appendChild(page);
+    followSwipeToExit();
 
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') {
@@ -1363,6 +1364,122 @@
         closeCityPage();
       }
     });
+  }
+
+  /* A hard swipe from left to right closes the city page. The page follows your finger while it's
+     clearly a sideways swipe, then either slides away (far enough or fast enough) or springs back.
+     Rows that scroll sideways are left alone unless they're already scrolled all the way left. */
+  const SWIPE_EXIT_DISTANCE = 120;   // pixels to the right that close the page
+  const SWIPE_EXIT_SPEED = 0.7;      // or a quick flick: pixels per millisecond
+  const SWIPE_EXIT_MS = 260;
+
+  // true if something under the finger can still scroll left (then the swipe belongs to it)
+  function rowCanScrollLeft(element) {
+    for (let node = element; node && node !== page; node = node.parentElement) {
+      const scrollsSideways = node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).overflowX !== 'visible';
+      if (scrollsSideways && node.scrollLeft > 2) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function followSwipeToExit() {
+    let swipe = null;
+    page.addEventListener('touchstart', event => {
+      swipe = null;
+      const busy = closing || event.touches.length !== 1 || event.target.closest('.cp-thread');
+      if (busy || rowCanScrollLeft(event.target)) {
+        return;
+      }
+      const touch = event.touches[0];
+      swipe = { x: touch.clientX, y: touch.clientY, time: performance.now(), following: false, moved: 0 };
+    }, { passive: true });
+
+    page.addEventListener('touchmove', event => {
+      if (!swipe) {
+        return;
+      }
+      const touch = event.touches[0];
+      const movedRight = touch.clientX - swipe.x;
+      const movedUpOrDown = Math.abs(touch.clientY - swipe.y);
+      if (!swipe.following) {
+        const clearlyScrolling = movedUpOrDown > 14 || movedRight < -14;
+        if (clearlyScrolling) {
+          swipe = null;
+          return;
+        }
+        const clearlySideways = movedRight > 16 && movedRight > movedUpOrDown * 2;
+        if (!clearlySideways) {
+          return;
+        }
+        swipe.following = true;
+        swipe.x = touch.clientX; // follow from here, so the page doesn't jump
+        page.classList.add('swiping-away');
+      }
+      swipe.moved = Math.max(0, touch.clientX - swipe.x);
+      page.style.transform = `translateX(${swipe.moved}px)`;
+      backdrop.style.opacity = String(Math.max(0.2, 1 - swipe.moved / innerWidth));
+    }, { passive: true });
+
+    function letGo() {
+      if (!swipe || !swipe.following) {
+        swipe = null;
+        return;
+      }
+      const moved = swipe.moved;
+      const speed = moved / Math.max(1, performance.now() - swipe.time);
+      swipe = null;
+      page.classList.remove('swiping-away');
+      if (moved > SWIPE_EXIT_DISTANCE || speed > SWIPE_EXIT_SPEED) {
+        slideAway(moved);
+        return;
+      }
+      // not hard enough: spring back
+      page.animate(
+        [{ transform: `translateX(${moved}px)` }, { transform: 'translateX(0)' }],
+        { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }
+      );
+      page.style.transform = '';
+      backdrop.style.opacity = '';
+    }
+    page.addEventListener('touchend', letGo);
+    page.addEventListener('touchcancel', letGo);
+  }
+
+  // the page carries on off the right side of the screen, then closes
+  function slideAway(fromX) {
+    closeThread(true);
+    if (pageButton) {
+      pageButton.classList.remove('on');
+      pageButton = null;
+    }
+    const pinsMap = document.getElementById('map').pinsMap;
+    if (pinsMap) {
+      pinsMap.releaseSpin('city page');
+    }
+    stopPageTimers();
+    closeReelPlayer(true);
+    page.style.transform = '';
+    closing = page.animate(
+      [
+        { transform: `translateX(${fromX}px)`, opacity: 1 },
+        { transform: `translateX(${innerWidth}px)`, opacity: 0.6 }
+      ],
+      { duration: SWIPE_EXIT_MS, easing: 'cubic-bezier(.3, .6, .3, 1)' }
+    );
+    const backdropFrom = Number(backdrop.style.opacity || 1);
+    backdrop.style.opacity = '';
+    backdrop.animate([{ opacity: backdropFrom }, { opacity: 0 }], { duration: SWIPE_EXIT_MS });
+    closing.onfinish = () => {
+      closing = null;
+      page.hidden = true;
+      backdrop.hidden = true;
+      pageCity = null;
+      if (lastFocus && lastFocus.focus) {
+        lastFocus.focus({ preventScroll: true });
+      }
+    };
   }
 
   // the shrink icon, the same one a widened profile has

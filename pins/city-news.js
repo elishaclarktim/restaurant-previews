@@ -149,8 +149,9 @@
     {
       name: "Chesapeake",
       state: "VA",
-      lat: 36.7682,
-      lng: -76.2875,
+      // Great Bridge: Chesapeake's City Hall and historic center (well away from Norfolk)
+      lat: 36.7190,
+      lng: -76.2420,
       feeds: [
         { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/chesapeake/feed/" },
         { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Chesapeake" }
@@ -245,8 +246,9 @@
     {
       name: "Portsmouth",
       state: "VA",
-      lat: 36.8354,
-      lng: -76.2983,
+      // Churchland, on Portsmouth's west side (Olde Towne sits right across the river from downtown Norfolk)
+      lat: 36.8640,
+      lng: -76.4015,
       feeds: [
         { name: "WAVY 10", url: "https://www.wavy.com/news/local-news/portsmouth/feed/" },
         { name: "13News Now", url: "https://www.13newsnow.com/feeds/syndication/rss/news/local", onlyStoriesAbout: "Portsmouth" }
@@ -502,7 +504,7 @@
     // Everything is drawn from the spot where the needle goes into the ground,
     // so the pin can lean any way. The pieces are moved into place by drawPin below.
     const pinHtml =
-      `<div class="news-pin${city.isLandmark ? ' landmark-pin' : ''}" role="button" tabindex="0" aria-label="${pinName}" title="${pinName}">` +
+      `<div class="news-pin${city.isLandmark ? ' landmark-pin' : ''}" data-city="${city.name}" role="button" tabindex="0" aria-label="${pinName}" title="${pinName}">` +
         '<span class="np-cover">' +
           '<span class="np-shadow"></span>' +
           '<span class="np-cast"><span class="np-cast-needle"></span><span class="np-cast-head"></span></span>' +

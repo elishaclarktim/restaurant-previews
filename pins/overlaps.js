@@ -7,7 +7,9 @@
    style.css). It fades back in as soon as there's room again.
 
    Who wins, most important first:
-     1. a city pin (Norfolk, Miami...): always shows, never fades
+     1. a city pin (Norfolk, Miami...). When two cities are close together on screen (zoomed out
+        over a state), the smaller city steps aside and pops back in as you zoom in, so the map
+        isn't a pile of pins. See CITY_IMPORTANCE and CITY_ROOM.
      2. a friend bubble ("5 friends here") or a friend's pin: always shows, never fades
      3. an event marker (or the event you tapped open)
      4. a landmark pin
@@ -16,6 +18,29 @@
   const FADED_CLASS = 'covered-up';  // style.css fades anything with this class
   const GAP = 4;                     // pixels: closer than this counts as covering
   const CHECK_EVERY_MS = 500;        // also checks now and then while the map is still
+
+  // city pins: the bigger cities stay when pins crowd together. Cities not listed come after these.
+  const CITY_IMPORTANCE = [
+    'Norfolk', 'Richmond', 'Virginia Beach', 'Arlington', 'Chesapeake', 'Newport News', 'Alexandria',
+    'Hampton', 'Roanoke', 'Lynchburg', 'Portsmouth', 'Suffolk',
+    'Miami', 'Orlando', 'Tampa', 'Jacksonville', 'Tallahassee', 'Fort Lauderdale', 'St. Petersburg', 'Florida Keys'
+  ];
+  const CITY_ROOM = 26; // pixels of space each city pin keeps around its head, so close cities thin out
+
+  function cityRank(element) {
+    const rank = CITY_IMPORTANCE.indexOf(element.dataset.city);
+    return rank === -1 ? CITY_IMPORTANCE.length : rank;
+  }
+
+  // a box made bigger on every side
+  function grown(box, extra) {
+    return {
+      left: box.left - extra,
+      right: box.right + extra,
+      top: box.top - extra,
+      bottom: box.bottom + extra
+    };
+  }
 
   // what takes part, most important first
   // a news pin's round head, and its name when it shows
@@ -30,10 +55,12 @@
 
   const LAYERS = [
     {
-      // the city pins: always showing
-      find: () => document.querySelectorAll('.news-pin:not(.landmark-pin)'),
+      // the city pins, biggest city first: a smaller city too close to a bigger one steps aside
+      find: () => [...document.querySelectorAll('.news-pin:not(.landmark-pin)')].sort((a, b) => cityRank(a) - cityRank(b)),
       measure: newsPinBoxes,
-      canFade: false
+      canFade: true,
+      sortsItself: true,
+      room: CITY_ROOM
     },
     {
       // friend bubbles and people's pins: always showing too (fading them in and out made them flash)
@@ -95,11 +122,16 @@
           continue;
         }
         const boxes = layer.measure(element).filter(isOnScreen);
-        const isCovered = boxes.some(box => taken.some(other => boxesCover(box, other)));
-        const fades = layer.canFade && isCovered;
+        // a layer that sorts itself also checks against what it placed already (biggest first)
+        const othersToCheck = layer.sortsItself ? taken.concat(claimedNow) : taken;
+        const roomyBoxes = layer.room ? boxes.map(box => grown(box, layer.room / 2)) : boxes;
+        const isCovered = roomyBoxes.some(box => othersToCheck.some(other => boxesCover(box, other)));
+        // a city pin with its window open always stays
+        const isOpen = element.classList.contains('open') || element.closest('.open');
+        const fades = layer.canFade && isCovered && !isOpen;
         fadingPartOf(element).classList.toggle(FADED_CLASS, fades);
         if (!fades) {
-          claimedNow.push(...boxes);
+          claimedNow.push(...roomyBoxes);
         }
       }
       // (things in the same layer sort themselves out in their own code)

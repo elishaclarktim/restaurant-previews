@@ -12708,3 +12708,8 @@ body.map-moving .region-switcher {
   opacity: var(--fp-dark);
   pointer-events: none
 }
+
+/* the city page follows your finger while you swipe it away */
+.city-page.swiping-away {
+  transition: none !important
+}
