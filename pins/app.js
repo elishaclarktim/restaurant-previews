@@ -28,6 +28,9 @@
      friend requests, events, start, smooth zooming, trackpad, zoom bar. */
 (() => {
     'use strict';
+    // the longest side a saved photo can have, in pixels: sharp on any phone screen
+    // (Instagram uses 1080), without taking up too much of the phone's memory
+    const PHOTO_LONGEST_SIDE = 2048;
 
 
     const KEY = 'pins.v1'; // where the app saves your data in this browser (not the map key)
@@ -1192,6 +1195,7 @@
         } catch (error) {
           // the screen redraws on its own at the next change
         }
+        shrinkOldBigPhotos([...wantedIds].map(id => photoById.get(id)).filter(Boolean));
       }).catch(() => {
         photoDatabaseBroken = true;
       });
@@ -1199,6 +1203,45 @@
       if (navigator.storage && navigator.storage.persist) {
         navigator.storage.persist().catch(() => {});
       }
+    }
+
+    /* Photos saved before at up to 4096 pixels took a lot of the phone's memory (about 50 MB each
+       on screen, and iPhones close a web app that uses too much). Each one that's bigger than
+       PHOTO_LONGEST_SIDE is shrunk to that size, one at a time, and saved again in its place. */
+    const BIG_PHOTO_TEXT_LENGTH = 1500000; // a photo's saved text longer than this is probably over the size
+    function shrinkOldBigPhotos(photos) {
+      const bigOnes = photos.filter(photoData => photoData.length > BIG_PHOTO_TEXT_LENGTH);
+      let changedAny = false;
+      const shrinkNext = index => {
+        if (index >= bigOnes.length) {
+          if (changedAny) {
+            save();
+          }
+          return;
+        }
+        const oldPhoto = bigOnes[index];
+        const picture = new Image();
+        picture.onload = () => {
+          const longSide = Math.max(picture.naturalWidth, picture.naturalHeight);
+          if (longSide > PHOTO_LONGEST_SIDE) {
+            const scale = PHOTO_LONGEST_SIDE / longSide;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(picture.naturalWidth * scale);
+            canvas.height = Math.round(picture.naturalHeight * scale);
+            canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+            const JPEG_QUALITY = 0.9;
+            const newPhoto = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+            changeEveryString(S, text => (text === oldPhoto ? newPhoto : text));
+            changedAny = true;
+          }
+          setTimeout(() => shrinkNext(index + 1), 50); // a breath between photos
+        };
+        picture.onerror = () => shrinkNext(index + 1);
+        picture.src = oldPhoto;
+      };
+      // after the app has settled in
+      const START_AFTER_MS = 4000;
+      setTimeout(() => shrinkNext(0), START_AFTER_MS);
     }
 
     function save() {
@@ -1361,6 +1404,87 @@
       clearTimeout(toast.t);
       toast.t = setTimeout(() => t.classList.remove('show'), 3200);
     }
+
+    /* ---------- noticing when the app closed by itself ----------
+       While the app is on screen it keeps a short trail of the last few things you tapped (and any
+       error). Leaving the app normally (switching apps, locking the phone) marks it as closed
+       properly. If it opens again and that mark is missing, it closed by itself (the phone ran
+       out of memory, usually), so it says what you'd just done: that shows where the problem is. */
+    const CRASH_TRAIL_KEY = 'pins.trail';
+    const ON_SCREEN_KEY = 'pins.onScreen';
+    const TRAIL_LENGTH = 6;
+
+    function readTrail() {
+      try {
+        return JSON.parse(localStorage.getItem(CRASH_TRAIL_KEY)) || [];
+      } catch (badSave) {
+        return [];
+      }
+    }
+
+    function addToTrail(what) {
+      const trail = readTrail();
+      trail.push(what);
+      while (trail.length > TRAIL_LENGTH) {
+        trail.shift();
+      }
+      try {
+        localStorage.setItem(CRASH_TRAIL_KEY, JSON.stringify(trail));
+      } catch (storageFull) {
+        // nothing to do
+      }
+    }
+
+    // a short name for what was tapped: its label, or its first few words
+    function nameOfTapped(element) {
+      const thing = element.closest('button, a, [role="button"], [aria-label], .ef-card, .cp-post, .news-pin, .pinwrap, .explore-window');
+      if (!thing) {
+        return null;
+      }
+      const label = thing.getAttribute('aria-label') || thing.textContent || thing.className || '';
+      const SHORTEST = 40;
+      return String(label).replace(/\s+/g, ' ').trim().slice(0, SHORTEST);
+    }
+
+    function markOnScreen(onScreen) {
+      try {
+        localStorage.setItem(ON_SCREEN_KEY, onScreen ? '1' : '0');
+      } catch (storageFull) {
+        // nothing to do
+      }
+    }
+
+    // opening: did it close by itself last time?
+    const closedByItself = localStorage.getItem(ON_SCREEN_KEY) === '1';
+    if (closedByItself) {
+      const lastThings = readTrail().filter(Boolean);
+      const lastThing = lastThings[lastThings.length - 1];
+      const SHOW_AFTER_OPENING_MS = 3500;
+      if (lastThing) {
+        setTimeout(() => toast('Pins closed by itself last time, right after: ' + lastThing), SHOW_AFTER_OPENING_MS);
+      }
+      // kept, so it can be looked at later (window.PinsLastClose in the browser's console)
+      try {
+        localStorage.setItem('pins.lastClose', JSON.stringify({ at: Date.now(), trail: lastThings }));
+      } catch (storageFull) {
+        // nothing to do
+      }
+    }
+    window.PinsLastClose = () => JSON.parse(localStorage.getItem('pins.lastClose') || 'null');
+    localStorage.removeItem(CRASH_TRAIL_KEY);
+    markOnScreen(document.visibilityState === 'visible');
+
+    document.addEventListener('visibilitychange', () => markOnScreen(document.visibilityState === 'visible'));
+    window.addEventListener('pagehide', () => markOnScreen(false));
+    document.addEventListener('click', event => {
+      const name = nameOfTapped(event.target);
+      if (name) {
+        addToTrail(name);
+      }
+    }, { capture: true, passive: true });
+    window.addEventListener('error', event => {
+      addToTrail('error: ' + String(event.message || '').slice(0, 80));
+    });
 
     /* ---------- map ---------- */
     // the 3D map (see map3d.js): tilted, with 3D buildings. It opens at city zoom (cityZoom in
@@ -2861,7 +2985,7 @@
       if (src && src.startsWith('grad:')) return `<div class="mini" style="background:${gradOf(src)}"></div>`;
       if (src && isVid(src))
       return `<video class="mini" src="${esc(src)}" muted autoplay loop playsinline preload="metadata"></video>`;
-      if (src && isPic(src)) return `<img class="mini" src="${esc(src)}" alt="">`;
+      if (src && isPic(src)) return `<img class="mini" src="${esc(src)}" alt="" loading="lazy" decoding="async">`;
       return '<div class="mini none" aria-hidden="true">📍</div>';
     }
 
@@ -9136,12 +9260,12 @@
   }
 
   // reads a photo file into a JPEG, no longer than longestSide on its long side
-  function shrink(file, longestSide = 4096) {
+  function shrink(file, longestSide = PHOTO_LONGEST_SIDE) {
     return new Promise((res, rej) => {
       const img = new Image(),
         url = URL.createObjectURL(file);
       img.onload = () => {
-        // 4096 (the default) keeps photos at full quality: as big as a phone can draw, and most phone photos fit whole
+        // PHOTO_LONGEST_SIDE (the default) keeps photos sharp on any phone screen (Instagram uses 1080)
         const s = Math.min(1, longestSide / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * s);
@@ -10485,7 +10609,7 @@
     ['wide', '16:9', 16 / 9]
   ];
   const PREVIEW_SIZE = 720;     // the longest side of the preview while you edit (kept small so it's quick)
-  const LARGEST_SAVED_SIZE = 4096; // the most a finished photo's longest side can be (phones can't draw bigger)
+  const LARGEST_SAVED_SIZE = PHOTO_LONGEST_SIDE; // the most a finished photo's longest side can be
   const SMALLEST_CROP = 0.12;   // the crop box can't get narrower or shorter than this part of the photo
   const MOST_ZOOM = 5;
 
