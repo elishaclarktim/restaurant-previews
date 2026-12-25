@@ -3867,7 +3867,10 @@
       stEl.hidden = false;
       stEl.classList.remove('st-out', 'st-in');
       stShow();
-      if (!stGlide(from || stSource(id))) {
+      const source = from || stSource(id);
+      const pictureOnly = stEl.classList.contains('st-picture-only');
+      const glided = pictureOnly ? pictureGlide(source, false) : stGlide(source);
+      if (!glided) {
         void stEl.offsetWidth;
         stEl.classList.add('st-in');
       }
@@ -3948,8 +3951,17 @@
       const TAP_MS = 250;
       const TAP_WOBBLE = 8;
 
+      // drawn at most once a screen frame, so the zoom moves smoothly
+      let drawWaiting = false;
       const draw = () => {
-        picture.style.transform = `translate(${now.x}px, ${now.y}px) scale(${now.scale})`;
+        if (drawWaiting) {
+          return;
+        }
+        drawWaiting = true;
+        requestAnimationFrame(() => {
+          drawWaiting = false;
+          picture.style.transform = `translate(${now.x}px, ${now.y}px) scale(${now.scale})`;
+        });
       };
       const middleOf = () => {
         const points = [...fingers.values()];
@@ -4010,7 +4022,7 @@
           return;
         }
         // all fingers off: back to the middle, at its own size
-        const from = picture.style.transform;
+        const from = `translate(${now.x}px, ${now.y}px) scale(${now.scale})`;
         now = { scale: 1, x: 0, y: 0 };
         picture.style.transform = '';
         picture.animate([{ transform: from }, { transform: 'none' }],
@@ -4018,6 +4030,33 @@
       };
       picture.addEventListener('pointerup', letGo);
       picture.addEventListener('pointercancel', letGo);
+    }
+
+    /* A profile picture on its own grows out of the circle you tapped (and goes back into it when
+       it closes): the picture itself moves and grows, while the blur behind it fades in. */
+    const PICTURE_OPEN_MS = 420;
+    const PICTURE_CLOSE_MS = 340;
+    function pictureGlide(source, out) {
+      const picture = stMedia.querySelector('.st-pp');
+      const circle = source && (source.querySelector('.av') || source);
+      const from = circle && circle.getBoundingClientRect();
+      if (calm() || !picture || !from || !from.width) {
+        return null;
+      }
+      const big = picture.getBoundingClientRect();
+      const scale = from.width / big.width;
+      const moveX = (from.left + from.width / 2) - (big.left + big.width / 2);
+      const moveY = (from.top + from.height / 2) - (big.top + big.height / 2);
+      const inTheCircle = { transform: `translate(${moveX}px, ${moveY}px) scale(${scale})` };
+      const full = { transform: picture.style.transform || 'none' };
+      const options = {
+        duration: out ? PICTURE_CLOSE_MS : PICTURE_OPEN_MS,
+        easing: 'cubic-bezier(.2, .9, .25, 1)',
+        fill: out ? 'forwards' : 'none'
+      };
+      // the blurred background fades in (or out) with it
+      stEl.animate([{ opacity: out ? 1 : 0 }, { opacity: out ? 0 : 1 }], options);
+      return picture.animate(out ? [full, inTheCircle] : [inTheCircle, full], options);
     }
 
     function stStep(d) {
@@ -4113,6 +4152,19 @@
         refresh();
         if (exMode === 'dm') renderDM(true);
       };
+      // a profile picture on its own: back into the circle it came from, the blur fading away with it
+      if (stEl.classList.contains('st-picture-only')) {
+        const frame = stFrame();
+        frame.style.transform = '';
+        frame.style.borderRadius = '';
+        stEl.style.backgroundColor = '';
+        document.documentElement.classList.remove('picture-open'); // the map's blur fades away too
+        const going = pictureGlide(stSource(who) || stSource(first), true);
+        if (going) {
+          going.finished.then(done, done);
+          return;
+        }
+      }
       let drag = null;
       if (swiped) { // a swipe: shrink from wherever the finger let go back into the picture it came from
         const f = stFrame();
@@ -7463,7 +7515,7 @@
 
   /* ---------- sheet (trending, places, requests, pin in, profile setup) ---------- */
   /* ---------- profile photo: pick, position, zoom ---------- */
-  const CROP = 200, AV_OUT = 400; // preview size and saved size in pixels
+  const CROP = 200, AV_OUT = 1080; // preview size, and saved size in pixels (big enough to zoom in on, like Instagram)
   let av = {
     img: null,
     removed: false,
@@ -7581,7 +7633,7 @@
       c = document.createElement('canvas');
     c.width = c.height = AV_OUT;
     c.getContext('2d').drawImage(av.img, -av.x / s, -av.y / s, CROP / s, CROP / s, 0, 0, AV_OUT, AV_OUT);
-    return c.toDataURL('image/jpeg', 0.85);
+    return c.toDataURL('image/jpeg', 0.9);
   }
 
   /* ---------- who can join: people who live in Virginia or Florida ----------

@@ -14498,3 +14498,13 @@ body {
   filter: none;
   opacity: 1
 }
+
+/* ---------- the map's blur fades in and out everywhere (events, city page, profiles, pictures),
+   instead of switching on and off at once, so every change feels seamless ---------- */
+#map,
+.event-feed-open #map,
+.focus-city #map,
+.profile-open #map,
+.picture-open #map {
+  transition: filter .4s ease
+}
