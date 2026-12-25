@@ -10780,7 +10780,16 @@
     }
   }; $('#popClose').onclick =
 () => pop && pop.id === 'me' && pop.big ? tuckProfile() : closePop(true); growBtn.onclick = () => pop && setPopBig(!pop
-    .big); scrim.onclick = () => setPopBig(false); document.addEventListener('keydown', e => {
+    .big); scrim.onclick = () => {
+    // your own profile: tapping outside it tucks it back into your profile button.
+    // Someone else's: it shrinks back down to the small card on their pin.
+    const myProfileOpen = pop && pop.id === 'me' && pop.big;
+    if (myProfileOpen) {
+      tuckProfile();
+      return;
+    }
+    setPopBig(false);
+  }; document.addEventListener('keydown', e => {
     if (story && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && document.activeElement !== $('#stIn'))
     return stStep(e.key === 'ArrowRight' ? 1 : -1);
     if (e.key !== 'Escape') return;
