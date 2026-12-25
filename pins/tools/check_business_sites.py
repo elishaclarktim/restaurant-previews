@@ -59,9 +59,14 @@ def allows_framing(website):
                 return False, 'csp'
     return True, 'ok'
 
-websites = sorted(set(p['tags']['website'] for p in places))
+# only places with a website; sites checked on an earlier run are kept, not checked again
+import os
+results_file = folder + '/frame-results.json'
+answers = json.load(open(results_file)) if os.path.exists(results_file) else {}
+websites = sorted(set(p['tags']['website'] for p in places if 'website' in p['tags']) - set(answers))
+print('checking', len(websites), 'new websites', flush=True)
 with ThreadPoolExecutor(max_workers=96) as pool:
-    answers = dict(zip(websites, pool.map(allows_framing, websites)))
+    answers.update(zip(websites, pool.map(allows_framing, websites)))
 json.dump(answers, open(folder + '/frame-results.json', 'w'))
 allowed = sum(1 for ok, why in answers.values() if ok)
 print('allowed', allowed, 'of', len(answers))

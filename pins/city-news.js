@@ -898,11 +898,10 @@
       newsWindow.querySelector('.cn-sub').textContent = 'Latest local headlines';
       showHeadlinesFor(city);
     }
+    // The window opens right next to its pin (above it, or under it near the top of the screen),
+    // and the map holds still. (Sliding the map to line the pin up under the window felt like
+    // everything jumped sideways each time a pin was tapped.)
     placeNewsWindow();
-    // (on the welcome screen the globe stays put, next to the sign-up window)
-    if (!onlyWhereItIs) {
-      slidePinIntoPlace();
-    }
     if (noGrowing) {
       return;
     }
@@ -978,8 +977,7 @@
   }
 
   /* The window comes straight out of the pin, like a profile card: above the pin, with a sharp
-     point aimed down at it. When it opens, the map slides the pin to just under the top middle of
-     the screen (see slidePinIntoPlace). It moves with the pin when the map moves, and it always
+     point aimed down at it. The map holds still when it opens. It moves with the pin when the map moves, and it always
      stays inside the clear part of the screen: never over the side bar, the buttons along the
      right edge, or the location switcher. */
   const POINTER_SIZE = 10;             // how far the sharp point sticks out of the window
@@ -1067,8 +1065,7 @@
       middleY: headBox.top + headBox.height / 2
     };
 
-    // Above the pin, like a profile card (the map slides the pin under the top middle of the
-    // screen when it opens, see slidePinIntoPlace). Only when there's really no room above
+    // Above the pin, like a profile card. Only when there's really no room above
     // (the pin is near the top of the screen) does it go under the pin.
     // (a window with no news to scroll, like a city's preview, needs room for all of itself)
     const roomAbove = head.top - POINTER_SIZE - area.top;
@@ -1131,9 +1128,6 @@
     return Math.min(headBox.top, label.getBoundingClientRect().top);
   }
 
-  /* When a window opens, the map slides (on a phone and a computer alike) so the pin sits just
-     under the top middle of the screen, with the window right above it: the same as a profile card. */
-  const SLIDE_SECONDS = 0.65;
   const ROOM_FOR_PIN = 150;            // the window never gets so tall there's no room left for the pin
 
   // how tall the window is: as tall as it needs (a landmark's), or a set height for a city's
@@ -1157,48 +1151,6 @@
     return Math.min(fullHeight, cardHeight());
   }
 
-  function slidePinIntoPlace() {
-    const pinIsThere = openPinHead && openPinHead.isConnected && openPinHead.getClientRects().length > 0;
-    if (!pinIsThere) {
-      return;
-    }
-    // the middle of the clear part of the screen (left of the side bar and its buttons),
-    // just under where the window sits at the top
-    const area = clearArea();
-    const headBox = openPinHead.getBoundingClientRect();
-    const pinTop = topOfThePin(headBox);
-    const headX = headBox.left + headBox.width / 2;
-    const headY = headBox.top + headBox.height / 2;
-    const windowHeight = plannedWindowHeight();
-    const targetX = (area.left + area.right) / 2;
-    const GAP_UNDER_WINDOW = 6;
-    const targetY = area.top + windowHeight + POINTER_SIZE + GAP_UNDER_WINDOW + (headY - pinTop);
-
-    const slideX = headX - targetX;
-    const slideY = headY - targetY;
-    const TOO_SMALL_TO_BOTHER = 4; // pixels
-    if (Math.hypot(slideX, slideY) < TOO_SMALL_TO_BOTHER) {
-      return;
-    }
-    // The window opens right where it ends up (the top middle of the clear part of the screen),
-    // and holds still there while the map slides its pin up under it. (Following the pin during
-    // the slide made it open in one place and then jump to another.)
-    const windowWidth = newsWindow.offsetWidth;
-    const left = keepBetween(targetX - windowWidth / 2, area.left, area.right - windowWidth);
-    newsWindow.dataset.side = 'above';
-    newsWindow.style.left = left + 'px';
-    newsWindow.style.top = area.top + 'px';
-    newsWindow.style.setProperty('--pointer-x', (targetX - left) + 'px');
-    if (showsTheNewsNow()) {
-      newsWindow.style.maxHeight = windowHeight + 'px';
-    }
-    windowWaitsForPin = true;
-    pinsMap.gl.once('moveend', () => {
-      windowWaitsForPin = false;
-      keepWindowOnPin(); // the pin is under it now: a last tiny fit, if any
-    });
-    pinsMap.gl.panBy([slideX, slideY], { duration: SLIDE_SECONDS * 1000 });
-  }
   let windowWaitsForPin = false; // true while the map slides the pin up under the window
 
   // keep the window on its pin while the map moves
@@ -1752,6 +1704,23 @@
     return closest;
   }
 
+  // the city pin closest to a spot (landmarks don't count): { city, pinHead }, or null
+  function cityPinNear(lat, lng) {
+    let closest = null;
+    let closestKilometers = Infinity;
+    for (const newsPin of newsPins) {
+      if (newsPin.city.isLandmark) {
+        continue;
+      }
+      const kilometers = kilometersApart(lat, lng, newsPin.city.lat, newsPin.city.lng);
+      if (kilometers < closestKilometers) {
+        closestKilometers = kilometers;
+        closest = newsPin;
+      }
+    }
+    return closest ? { city: closest.city, pinHead: closest.parts.head } : null;
+  }
+
   // how far apart two spots are, in kilometers (on a round Earth)
   function kilometersApart(lat1, lng1, lat2, lng2) {
     const EARTH_RADIUS_KM = 6371;
@@ -1765,6 +1734,7 @@
 
   window.PinsCityNews = {
     closestCity,
+    cityPinNear,
     loadHeadlines,
     makeHeadlineRow,
     makeLocalSiteLinks,

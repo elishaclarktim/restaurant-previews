@@ -295,9 +295,11 @@ def find_logo(website):
 places = json.load(open(folder + '/osm.json'))['elements']
 frame_results = json.load(open(folder + '/frame-results.json'))
 spam_results = json.load(open(folder + '/spam-results.json'))
+# only places with a website that shows inside the app and isn't spam
 websites = sorted(set(
     place['tags']['website'] for place in places
-    if frame_results.get(place['tags']['website'], (False, ''))[0]
+    if 'website' in place['tags']
+    and frame_results.get(place['tags']['website'], (False, ''))[0]
     and not spam_results.get(place['tags']['website'], (False, ''))[0]
 ))
 if len(sys.argv) > 2:

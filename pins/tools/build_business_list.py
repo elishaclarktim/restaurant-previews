@@ -1,5 +1,8 @@
-# Builds the businesses/ folder: only places whose website can be shown inside the app,
-# and whose website hasn't been taken over by spam.
+# Builds the businesses/ folder: every business, with or without a website.
+#   - a website that can be shown inside the app opens there
+#   - a website that can't ("outside": true) opens in the browser instead
+#   - a website that's gone, or was taken over by spam, is left off (the business still shows,
+#     with directions and its phone number)
 # The places are split into map squares (half a degree each) so the app only loads what's on screen.
 #
 # Run: python3 tools/build_business_list.py businesses <region folder> [<region folder> ...]
@@ -64,14 +67,20 @@ for folder in region_folders:
     logo_file = folder + '/logo-results.json'
     logo_results = json.load(open(logo_file)) if os.path.exists(logo_file) else {}
 
+    # a site that answered at all (shown inside the app, or only in the browser)
+    SITE_ANSWERED = ('ok', 'x-frame-options', 'csp', 'social media page')
+
     for place in places:
         tags = place['tags']
-        allowed, reason = frame_results.get(tags['website'], (False, ''))
-        if not allowed:
-            continue
-        is_spam, spam_word = spam_results.get(tags['website'], (False, ''))
-        if is_spam:
-            continue
+        website = tags.get('website', '')
+        shows_inside = False
+        if website:
+            allowed, reason = frame_results.get(website, (False, ''))
+            is_spam, spam_word = spam_results.get(website, (False, ''))
+            if is_spam or reason not in SITE_ANSWERED:
+                website = ''   # gone or spam: no link
+            else:
+                shows_inside = allowed
         lat = place.get('lat', place.get('center', {}).get('lat'))
         lng = place.get('lon', place.get('center', {}).get('lon'))
         if lat is None:
@@ -85,13 +94,21 @@ for folder in region_folders:
             'name': tags['name'],
             'kind': kind_of(tags),
             'group': group_of(tags),
-            'website': secure_address(tags['website']),
-            'hours': tags.get('opening_hours', ''),
-            'phone': tags.get('phone', tags.get('contact:phone', '')),
             'lat': round(lat, 6),
             'lng': round(lng, 6)
         }
-        logo = logo_results.get(tags['website'])
+        # only the details it has (keeps the files small)
+        if website:
+            business['website'] = secure_address(website)
+            if not shows_inside:
+                business['outside'] = True
+        hours = tags.get('opening_hours', '')
+        if hours:
+            business['hours'] = hours
+        phone = tags.get('phone', tags.get('contact:phone', ''))
+        if phone:
+            business['phone'] = phone
+        logo = logo_results.get(website) if shows_inside else None
         if logo:
             business['logo'] = logo['logo']
             business['logoBackground'] = logo['background']

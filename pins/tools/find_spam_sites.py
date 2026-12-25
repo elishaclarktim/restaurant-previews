@@ -48,9 +48,18 @@ def looks_hijacked(website):
         return True, found.group(0)
     return False, ''
 
-websites = [site for site, (allowed, reason) in frame_results.items() if allowed]
+# every site that answered: ones shown inside the app, and ones that only open outside it
+# (a site that couldn't be reached, or a social media page, has nothing to check).
+# Sites checked on an earlier run are kept, not checked again.
+import os
+SITE_ANSWERED = ('ok', 'x-frame-options', 'csp')
+results_file = folder + '/spam-results.json'
+answers = json.load(open(results_file)) if os.path.exists(results_file) else {}
+websites = [site for site, (allowed, reason) in frame_results.items()
+            if reason in SITE_ANSWERED and site not in answers]
+print('checking', len(websites), 'new websites', flush=True)
 with ThreadPoolExecutor(max_workers=96) as pool:
-    answers = dict(zip(websites, pool.map(looks_hijacked, websites)))
+    answers.update(zip(websites, pool.map(looks_hijacked, websites)))
 json.dump(answers, open(folder + '/spam-results.json', 'w'))
 flagged = {site: word for site, (spam, word) in answers.items() if spam}
 print(len(flagged), 'flagged')

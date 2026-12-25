@@ -3,7 +3,8 @@
 # OpenStreetMap search servers (they're often too busy to answer). Geofabrik puts out a fresh
 # file for every US state each day, so running this again picks up new businesses.
 #
-# It picks the same businesses as download_businesses.py (they must have a name and a website):
+# It picks every business with a name (a website is no longer needed: places without one still
+# show on the map, with directions and their phone number):
 #   restaurants, cafes, bars, pubs, fast food, ice cream, nightclubs, beer gardens, movie theaters,
 #   theaters, every kind of shop, hotels, motels, museums, attractions, aquariums, zoos, galleries,
 #   gyms, bowling alleys, arcades and water parks.
@@ -34,11 +35,11 @@ STAYS_AND_SIGHTS = {'hotel', 'motel', 'museum', 'attraction', 'aquarium', 'zoo',
 ACTIVITIES = {'fitness_centre', 'bowling_alley', 'amusement_arcade', 'water_park'}
 
 # the state's own name, for addresses that spell it out ("Virginia" as well as "VA")
-STATE_NAMES = {'VA': 'virginia'}
+STATE_NAMES = {'VA': 'virginia', 'FL': 'florida'}
 
 
 def is_business(tags):
-    if 'website' not in tags or 'name' not in tags:
+    if 'name' not in tags:
         return False
     if tags.get('amenity') in FOOD_AND_FUN:
         return True
@@ -91,7 +92,8 @@ needed_points = set()          # points we need the spot of
 for way in osmium.FileProcessor(map_file, osmium.osm.WAY):
     is_a_business_outline = False
     tags = None
-    if 'website' in way.tags:  # quick check first: most outlines (roads, houses) have no website
+    # quick check first: most outlines (roads, houses) have no name, or aren't a business
+    if 'name' in way.tags and ('amenity' in way.tags or 'shop' in way.tags or 'tourism' in way.tags or 'leisure' in way.tags):
         tags = tags_of(way)
         is_a_business_outline = is_business(tags) and not in_another_state(tags)
     if not is_a_business_outline and way.id not in needed_outlines:
@@ -109,7 +111,10 @@ spot_of_point = {}             # point id → (lat, lon)
 for node in osmium.FileProcessor(map_file, osmium.osm.NODE):
     if node.id in needed_points:
         spot_of_point[node.id] = (node.location.lat, node.location.lon)
-    if 'website' not in node.tags:
+    # quick check first: most points have no name, or aren't a business
+    if 'name' not in node.tags:
+        continue
+    if not ('amenity' in node.tags or 'shop' in node.tags or 'tourism' in node.tags or 'leisure' in node.tags):
         continue
     tags = tags_of(node)
     if is_business(tags) and not in_another_state(tags):

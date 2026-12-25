@@ -5443,7 +5443,8 @@
     }
     map.on('zoomend', placesWaitForZoom);
 
-    function openPop(id, big = false) {
+    // Every profile opens the full way, the same as your own (big = false gives the small card on the pin).
+    function openPop(id, big = true) {
       if (!U(id)) return;
       // where the profile was opened from (a search result, a name in a list...), but not the map itself
       const opener = lastTapped && (lastTapped.closest('button, a, [data-act], .row') || lastTapped);
@@ -10947,13 +10948,13 @@
 () => pop && pop.id === 'me' && pop.big ? tuckProfile() : closePop(true); growBtn.onclick = () => pop && setPopBig(!pop
     .big); scrim.onclick = () => {
     // your own profile: tapping outside it tucks it back into your profile button.
-    // Someone else's: it shrinks back down to the small card on their pin.
+    // Someone else's: it closes, shrinking back into their pin.
     const myProfileOpen = pop && pop.id === 'me' && pop.big;
     if (myProfileOpen) {
       tuckProfile();
       return;
     }
-    setPopBig(false);
+    closePop(true);
   }; document.addEventListener('keydown', e => {
     if (story && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && document.activeElement !== $('#stIn'))
     return stStep(e.key === 'ArrowRight' ? 1 : -1);
@@ -11027,8 +11028,8 @@
 
   /* ---------- the City button ----------
      Opens your city's page (city-page.js): the map flies over to your city, and the page grows
-     out of the button like the side bar's other windows. Your city is the one your ZIP code is
-     in, or else the city closest to your home spot. Pressing the button again tucks it back in. */
+     out of the button like the side bar's other windows. It's the city closest to where you're
+     looking on the map. Pressing the button again tucks it back in. */
   const CITY_ZOOM = 12.5;
   $('#btnCity').onclick = () => {
     const cityPages = window.PinsCityPage;
@@ -11038,11 +11039,17 @@
       cityPages.close();
       return;
     }
-    const mine = cityNews.myCity(S.me);
-    if (!mine) return toast("There's no city page near you yet.");
+    // the city page closest to where you're looking on the map
+    const middle = map.getCenter();
+    const nearest = cityNews.cityPinNear(middle.lat, middle.lng);
+    if (!nearest) return toast("There's no city page near you yet.");
     closeAllWindows('city');
-    map.flyTo([mine.city.lat, mine.city.lng], CITY_ZOOM, { duration: 1.4 });
-    cityPages.open(mine.city, mine.pinHead, null, $('#btnCity'));
+    // only fly over if that city isn't already in view (moving the map you're looking at is jarring)
+    const cityOnScreen = spotIsOnScreen([nearest.city.lat, nearest.city.lng]);
+    if (!cityOnScreen) {
+      map.flyTo([nearest.city.lat, nearest.city.lng], Math.max(map.getZoom(), CITY_ZOOM), { duration: 1.4 });
+    }
+    cityPages.open(nearest.city, nearest.pinHead, null, $('#btnCity'));
   }; $('#btnReels').onclick =
 () => {
     if (!rwEl.hidden || !rlEl.hidden) return tuckReels();
@@ -11469,6 +11476,18 @@
       cardBusiness = null;
     }
 
+    // The Website button: opens the site inside the app, or (for a site that can't show inside
+    // another app) in the browser. A business with no website gets no button.
+    function websiteButtonHtml(business) {
+      if (!business.website) {
+        return '';
+      }
+      if (business.outside) {
+        return `<a class="btn" href="${esc(business.website)}" target="_blank" rel="noopener">Website ↗</a>`;
+      }
+      return '<button class="btn" data-biz-action="website">Website</button>';
+    }
+
     function renderCard() {
       const business = cardBusiness;
       const rating = ratingFor(business);
@@ -11513,7 +11532,7 @@
         ${facts.length ? `<div class="biz-facts">${facts.join('')}</div>` : ''}
         <div class="actions">
           <a class="btn primary" href="${esc(directionsAddress(business))}" target="_blank" rel="noopener">Directions</a>
-          <button class="btn" data-biz-action="website">Website</button>
+          ${websiteButtonHtml(business)}
         </div>`;
       useLetterIfLogoFails();
     }

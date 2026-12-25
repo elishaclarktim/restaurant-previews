@@ -729,6 +729,68 @@
   const SHRINK_ICON =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
 
+  // turning the phone or resizing the window: the page keeps filling its spot
+  addEventListener('resize', () => {
+    if (page && !page.hidden && !closing) {
+      setPageBox(pageBox());
+    }
+  });
+
+  // the maximize icon (arrows pointing out to the corners) and the "back to the window" icon
+  const MAXIMIZE_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
+  const UNMAXIMIZE_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg>';
+
+  // true while the page fills the whole screen (over the side bar too)
+  let pageMaximized = false;
+
+  // the whole screen
+  function fullScreenBox() {
+    return { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  }
+
+  // where the page sits right now: the whole screen, or the usual window
+  function pageBox() {
+    return pageMaximized ? fullScreenBox() : bigPageBox();
+  }
+
+  // put the page at a box on the screen
+  function setPageBox(box) {
+    page.style.left = box.left + 'px';
+    page.style.top = box.top + 'px';
+    page.style.width = box.width + 'px';
+    page.style.height = box.height + 'px';
+    page.classList.toggle('maximized', pageMaximized);
+  }
+
+  // the maximize button: grows the page to fill the whole screen, or back down to the window
+  const RESIZE_MS = 360;
+  function toggleMaximize() {
+    if (!page || page.hidden || closing) {
+      return;
+    }
+    const before = page.getBoundingClientRect();
+    pageMaximized = !pageMaximized;
+    const after = pageBox();
+    setPageBox(after);
+    updateMaximizeButton();
+    page.style.transformOrigin = '0 0';
+    page.animate(
+      [{ transform: shrunkOnto(after, before) }, { transform: 'none' }],
+      { duration: RESIZE_MS, easing: GROW_EASING }
+    );
+  }
+
+  function updateMaximizeButton() {
+    const button = page && page.querySelector('.cp-maximize');
+    if (!button) {
+      return;
+    }
+    button.innerHTML = pageMaximized ? UNMAXIMIZE_ICON : MAXIMIZE_ICON;
+    button.setAttribute('aria-label', pageMaximized ? 'Back to a window' : 'Full screen');
+  }
+
   /* Where the big page sits: the same spot as a widened profile.
      On a phone: the whole screen but a strip on the right for the side bar.
      On a computer: up to 1240 pixels wide, in the middle, leaving the side bar uncovered. */
@@ -803,12 +865,12 @@
     page.scrollTop = 0;
     page.setAttribute('aria-label', `${cityPage.fullName}, ${city.state}`);
 
-    // the same spot as a widened profile
-    const box = bigPageBox();
-    page.style.left = box.left + 'px';
-    page.style.top = box.top + 'px';
-    page.style.width = box.width + 'px';
-    page.style.height = box.height + 'px';
+    // Opened from a city pin: the whole screen, over the side bar too.
+    // Opened from the side bar's City page button: the usual window (the maximize button fills the screen).
+    pageMaximized = !pageButton;
+    const box = pageBox();
+    setPageBox(box);
+    updateMaximizeButton();
 
     if (fromBox) {
       // grow out of the small window: it starts exactly on top of it
@@ -988,6 +1050,7 @@
     page.innerHTML =
       `<header class="cp-cover" style="${tieDyeStyle(city.name)}">` +
         '<div class="cp-tools">' +
+          `<button class="cp-close cp-maximize" type="button" aria-label="Full screen">${MAXIMIZE_ICON}</button>` +
           `<button class="cp-close cp-shrink" type="button" aria-label="Shrink back to the pin">${SHRINK_ICON}</button>` +
           `<button class="cp-close" type="button" aria-label="Close the ${cityPage.fullName} page">${CLOSE_ICON}</button>` +
         '</div>' +
@@ -1016,7 +1079,8 @@
         '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">Town square<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><div class="cp-kind-filter" role="group" aria-label="Show"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
 
-    page.querySelector('.cp-close:not(.cp-shrink)').addEventListener('click', () => closeCityPage());
+    page.querySelector('.cp-close:not(.cp-shrink):not(.cp-maximize)').addEventListener('click', () => closeCityPage());
+    page.querySelector('.cp-maximize').addEventListener('click', () => toggleMaximize());
     page.querySelector('.cp-shrink').addEventListener('click', () => shrinkToSmallWindow());
     for (const tab of page.querySelectorAll('.cp-tabs button')) {
       tab.addEventListener('click', () => showPart(tab.dataset.part));
@@ -1669,6 +1733,7 @@
     for (const fullReel of feed.querySelectorAll('.cp-full-reel')) {
       reelWatcher.observe(fullReel);
     }
+    keepExploringAfter(city, viewer, pins, feed);
 
     // it grows out of the tile you tapped, until it fills the page's window
     const tileBox = fromTile.getBoundingClientRect();
@@ -1681,6 +1746,73 @@
     reelPlayer.querySelector('.cp-reel-close').focus({ preventScroll: true });
   }
 
+  /* ---------- keep exploring ----------
+     When you reach the end of the top pins, the player doesn't stop: more pins keep coming, first
+     the rest of this city's, then other cities' pins, and around again. A few more are added each
+     time you get near the end. */
+  const MORE_REELS_AT_A_TIME = 6;
+  let moreReelsWatcher = null;   // notices when you're near the end of the feed
+
+  // every pin to explore after the top ones: the rest of this city's, then everyone else's
+  function pinsToExplore(city, alreadyShown) {
+    const shownIds = new Set(alreadyShown.map(pin => pin.id));
+    const thisCity = cityPins(city)
+      .filter(pin => !shownIds.has(pin.id))
+      .map(pin => ({ pin, cityName: city.name }));
+    const otherCities = [];
+    for (const cityName of Object.keys(SAMPLE_PINS)) {
+      if (cityName === city.name) {
+        continue;
+      }
+      for (const pin of cityPins({ name: cityName })) {
+        otherCities.push({ pin, cityName });
+      }
+    }
+    // other cities' pins mixed together, so it isn't one city after another
+    otherCities.sort(() => Math.random() - 0.5);
+    return [...thisCity, ...otherCities];
+  }
+
+  function keepExploringAfter(city, viewer, topPins, feed) {
+    if (moreReelsWatcher) {
+      moreReelsWatcher.disconnect();
+    }
+    const upNext = pinsToExplore(city, topPins);
+    if (upNext.length === 0) {
+      return;
+    }
+    let nextIndex = 0;
+    let saidKeepExploring = false;
+
+    const addMore = () => {
+      if (!saidKeepExploring) {
+        saidKeepExploring = true;
+        const divider = document.createElement('div');
+        divider.className = 'cp-keep-exploring';
+        divider.innerHTML = '<b>Keep exploring</b><small>More pins from around Virginia and Florida</small>';
+        feed.appendChild(divider);
+      }
+      for (let count = 0; count < MORE_REELS_AT_A_TIME; count++) {
+        const { pin, cityName } = upNext[nextIndex % upNext.length];
+        nextIndex += 1;
+        const fullReel = makeFullReel({ name: cityName }, viewer, pin);
+        feed.appendChild(fullReel);
+        reelWatcher.observe(fullReel);
+      }
+      // watch the newest last reel: getting near it adds more
+      moreReelsWatcher.disconnect();
+      moreReelsWatcher.observe(feed.lastElementChild);
+    };
+
+    moreReelsWatcher = new IntersectionObserver(entries => {
+      const nearTheEnd = entries.some(entry => entry.isIntersecting);
+      if (nearTheEnd) {
+        addMore();
+      }
+    }, { root: feed, rootMargin: '0px 0px 100% 0px' });
+    moreReelsWatcher.observe(feed.lastElementChild);
+  }
+
   function closeReelPlayer(atOnce) {
     if (!reelPlayer || reelPlayer.hidden) {
       return;
@@ -1688,6 +1820,10 @@
     if (reelWatcher) {
       reelWatcher.disconnect();
       reelWatcher = null;
+    }
+    if (moreReelsWatcher) {
+      moreReelsWatcher.disconnect();
+      moreReelsWatcher = null;
     }
     const finish = () => {
       for (const video of reelPlayer.querySelectorAll('video')) {

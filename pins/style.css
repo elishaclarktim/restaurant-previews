@@ -12286,3 +12286,35 @@ body.map-moving .region-switcher {
 .mix-slots .btn:first-of-type {
   margin-left: auto;
 }
+
+/* ---------- the city page filling the whole screen (see toggleMaximize in city-page.js) ---------- */
+.city-page.maximized {
+  border-radius: 0;
+  border: 0;
+}
+/* keep the buttons clear of a phone's notch */
+.city-page.maximized .cp-tools {
+  top: calc(16px + var(--sat, 0px));
+}
+.city-page.maximized .cp-cover {
+  border-radius: 0;
+}
+
+/* "Keep exploring": between the top pins and the rest (see keepExploringAfter in city-page.js) */
+.cp-keep-exploring {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  text-align: center;
+  scroll-snap-align: start;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 51, 71, .25), transparent 60%), #0b0c0e;
+  color: #fff;
+}
+.cp-keep-exploring b {
+  font-size: 24px;
+}
+.cp-keep-exploring small {
+  color: rgba(255, 255, 255, .7);
+  font-size: 14px;
+}
