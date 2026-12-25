@@ -3291,11 +3291,21 @@
       foot.hidden = !dmPeer;
     }
 
+    // The little red circle on a side bar button: how many new things there are.
+    // More than 10 just says "10+".
+    function badgeText(count) {
+      const MOST_SHOWN = 10;
+      if (count > MOST_SHOWN) {
+        return MOST_SHOWN + '+';
+      }
+      return String(count);
+    }
+
     function dmBadge() {
       const n = dmUnreadCount(),
         b = $('#btnDM');
       b.querySelector('.badge')?.remove();
-      if (n) b.insertAdjacentHTML('beforeend', `<span class="badge">${n}</span>`);
+      if (n) b.insertAdjacentHTML('beforeend', `<span class="badge">${badgeText(n)}</span>`);
       b.setAttribute('aria-label', n ? `Messages, ${n} unread` : 'Messages');
     }
     const REPLIES = ['haha facts', 'omw 📍', 'bet, see you there', 'lmaooo', 'yesss', 'send me the pin',
@@ -3873,7 +3883,7 @@
       if (!b) return;
       const n = S.me && exMode !== 'alerts' ? unseenCount() : 0;
       b.querySelector('.badge')?.remove();
-      if (n) b.insertAdjacentHTML('beforeend', `<span class="badge">${n > 99 ? '99+' : n}</span>`);
+      if (n) b.insertAdjacentHTML('beforeend', `<span class="badge">${badgeText(n)}</span>`);
       b.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
     }
     setInterval(notifBadge, 60000); // new likes and followers trickle in
@@ -7437,7 +7447,7 @@
     const n = S.incoming.length,
       me = $('#btnMe');
     me.innerHTML = (hasPhoto(S.me) ? `<img src="${esc(S.me.photo)}" alt="">` : SIL) + (n ?
-      `<span class="badge">${n}</span>` : '');
+      `<span class="badge">${badgeText(n)}</span>` : '');
     me.setAttribute('aria-label', n ? `Profile, ${n} friend request${n > 1 ? 's' : ''}` : 'Profile');
     if (view && !['compose', 'onboard', 'signin', 'edit'].includes(view.v)) renderSheet();
     if (pop) {
@@ -10987,14 +10997,17 @@
     }
   }
 
-  // how much of the screen the sign-up window covers, so the globe turns in the open part
+  // How much of the screen the sign-up window covers, so the globe turns in the open part.
+  // On a computer the window is on the left, so the globe turns to its right.
+  // On a phone the globe stays in the middle of the screen, behind the window (the welcome
+  // screen is for signing up, not for turning the globe).
   function screenCoveredBySignUpWindow() {
     const sheetBox = $('#sheet').getBoundingClientRect();
     const isWideScreen = innerWidth >= 800;
     if (isWideScreen) {
       return { left: Math.round(sheetBox.right) };
     }
-    return { bottom: Math.max(0, Math.round(innerHeight - sheetBox.top)) };
+    return {};
   }
 
   // Asks the phone where you are. Calls back once with [lat, lng], or with null if location is

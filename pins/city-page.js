@@ -1,9 +1,11 @@
 /* city-page.js: a city's own page, like a group page for the whole city.
    Tapping a city pin that has a page (Norfolk, for now) opens this big page instead of the small
-   news window. It grows out of the pin and fills most of the screen. Inside:
-   - The city board: posts from people who live there (questions, tips, heads-ups, events).
-   - Top restaurants, voted by locals (one vote each a month, and you can change it).
+   news window. It grows out of the pin and fills most of the screen. Inside, in this order:
    - The city's local news (the same headlines as the news window, from city-news.js).
+   - Top restaurants, voted by locals (one vote each a month, and you can change it).
+   - The city board: posts from people who live there (questions, tips, heads-ups, events).
+   A red dot on the News or Board tab (and heading) means there's something you haven't seen yet.
+   It goes away once you've looked at that part for a moment.
 
    Who can do what:
    - Locals (people whose ZIP code is in the city) can post, reply, like and vote.
@@ -123,6 +125,21 @@
     ]
   };
 
+  /* A sample post that arrives a little while after you open the page (the first time only),
+     so you can see the board's red dot come on. After it arrives, it stays on the board. */
+  const ARRIVES_AFTER_SECONDS = 20;
+  const LATE_SAMPLE_POST = {
+    Norfolk: {
+      id: 'sample-late-1',
+      name: 'Keisha Moore',
+      neighborhood: 'Fairmount Park',
+      kind: 'headsUp',
+      text: 'Power just flickered on our block near Fairmount Park. Anyone else? Lights are back on but the traffic light at the corner is blinking.',
+      likes: 3,
+      replies: []
+    }
+  };
+
   /* ---------- top restaurants, voted by locals ----------
      sampleVotes: FOR NOW, made-up vote counts so the list has a shape. */
   const RESTAURANTS = {
@@ -144,6 +161,10 @@
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
   const FLAG_ICON =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg>';
+  // the check mark in front of "Local": this person lives in the city
+  const CHECK_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const LOCAL_TAG = `<span class="cp-local-tag">${CHECK_ICON}Local</span>`;
   const LOCK_ICON =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
@@ -158,6 +179,17 @@
   let page = null;          // the page itself
   let closing = null;       // the animation while it shrinks back into its pin
   let lastFocus = null;     // what had the keyboard focus before the page opened
+
+  // the red dots: what's on screen now, and the timers that mark things as seen
+  const SEEN_AFTER_MS = 1200;          // looking at a part this long counts as having seen it
+  const NEWS_UPDATE_MINUTES = 5;       // while the page is open, the news is checked this often
+  let showingPosts = [];               // the board's posts on the page now
+  let showingHeadlines = [];           // the news stories on the page now
+  const partsInView = new Set();       // 'news' / 'board' while they're on screen
+  const seenTimers = {};               // part name → the timer that will mark it as seen
+  let partWatcher = null;              // notices when a part scrolls into view (or its tab opens)
+  let lateArrivalTimer = null;
+  let newsUpdateTimer = null;
 
   /* ---------- who's looking: a local, a visitor, or nobody signed in ---------- */
 
@@ -314,6 +346,7 @@
       { duration: SHRINK_MS, easing: SHRINK_EASING }
     );
     backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHRINK_MS });
+    stopPageTimers();
     closing.onfinish = () => {
       closing = null;
       page.hidden = true;
@@ -351,18 +384,17 @@
         '</div>' +
         '<div class="cp-membership"></div>' +
       '</header>' +
-      // on a phone, tabs switch between the three parts; on a wide screen they all show at once
+      // on a phone, tabs switch between the three parts; on a wide screen they all show at once,
+      // side by side in the same order. A red dot (.cp-dot) means something new in that part.
       '<nav class="cp-tabs" role="tablist">' +
-        '<button type="button" role="tab" data-part="board" aria-selected="true">Board</button>' +
+        '<button type="button" role="tab" data-part="news" aria-selected="true">News<span class="cp-dot" hidden></span></button>' +
         '<button type="button" role="tab" data-part="eat" aria-selected="false">Top restaurants</button>' +
-        '<button type="button" role="tab" data-part="news" aria-selected="false">News</button>' +
+        '<button type="button" role="tab" data-part="board" aria-selected="false">Board<span class="cp-dot" hidden></span></button>' +
       '</nav>' +
-      '<div class="cp-columns" data-showing="board">' +
-        '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">City board</h3><div class="cp-composer"></div><ol class="cp-posts"></ol></section>' +
-        '<div class="cp-side">' +
-          `<section class="cp-part cp-eat" data-part="eat"><h3 class="cp-part-title">Top restaurants <small>Voted by locals · ${monthName()}</small></h3><ol class="cp-restaurants"></ol></section>` +
-          '<section class="cp-part cp-news" data-part="news"><h3 class="cp-part-title">Local news</h3><div class="cp-news-list"><p class="cp-note">Loading the news…</p></div></section>' +
-        '</div>' +
+      '<div class="cp-columns" data-showing="news">' +
+        '<section class="cp-part cp-news" data-part="news"><h3 class="cp-part-title">Local news<span class="cp-dot" hidden></span></h3><div class="cp-news-list"><p class="cp-note">Loading the news…</p></div></section>' +
+        `<section class="cp-part cp-eat" data-part="eat"><h3 class="cp-part-title">Top restaurants <small>Voted by locals · ${monthName()}</small></h3><ol class="cp-restaurants"></ol></section>` +
+        '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">City board<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
 
     page.querySelector('.cp-close').addEventListener('click', () => closeCityPage());
@@ -375,6 +407,8 @@
     drawPosts(city, viewer);
     drawRestaurants(city, viewer);
     drawNews(city);
+    watchWhatYouLookAt();
+    startPageTimers(city, viewer);
   }
 
   // phone tabs: show one part at a time
@@ -389,7 +423,7 @@
   function drawMembership(cityPage, viewer) {
     const box = page.querySelector('.cp-membership');
     if (viewer === 'local') {
-      box.innerHTML = '<span class="cp-badge cp-badge-local">You’re a local</span>';
+      box.innerHTML = `<span class="cp-badge cp-badge-local">${CHECK_ICON}You’re a local</span>`;
     } else if (viewer === 'visitor') {
       box.innerHTML = `<span class="cp-badge">${LOCK_ICON}Visiting · only locals can post and vote</span>`;
     } else {
@@ -446,6 +480,8 @@
         isMine: true
       });
       writeSaved(city.name, 'posts', yourPosts);
+      // your own post never gets a red dot
+      markIdsSeen(city.name, 'seenPosts', [yourPosts[0].id]);
       event.target.reset();
       drawPosts(city, viewer);
     });
@@ -460,6 +496,11 @@
       postedAt: openedAt - post.minutesAgo * 60 * 1000,
       replies: post.replies.map(reply => ({ ...reply, postedAt: openedAt - reply.minutesAgo * 60 * 1000 }))
     }));
+    const lateSample = LATE_SAMPLE_POST[city.name];
+    const lateArrivedAt = readSaved(city.name, 'lateArrivedAt', null);
+    if (lateSample && lateArrivedAt) {
+      samples.push({ ...lateSample, postedAt: lateArrivedAt });
+    }
     const yourReplies = readSaved(city.name, 'replies', {});
     const posts = [...yourPosts, ...samples];
     for (const post of posts) {
@@ -474,12 +515,15 @@
     const list = page.querySelector('.cp-posts');
     list.innerHTML = '';
     const reported = new Set(readSaved(city.name, 'reported', []));
+    showingPosts = [];
     for (const post of allPosts(city)) {
       if (reported.has(post.id)) {
         continue;
       }
+      showingPosts.push(post);
       list.appendChild(makePostCard(city, post, viewer));
     }
+    updateDots(city);
   }
 
   function makePostCard(city, post, viewer) {
@@ -494,7 +538,7 @@
       '<div class="cp-post-top">' +
         avatarHtml(post.name) +
         '<div class="cp-who">' +
-          `<b>${escapeHtml(post.name)}</b> <span class="cp-local-tag">Local</span>` +
+          `<b>${escapeHtml(post.name)}</b> ${LOCAL_TAG}` +
           `<small>${escapeHtml(post.neighborhood)} · ${howLongAgo(post.postedAt)}</small>` +
         '</div>' +
         `<span class="cp-kind" style="--kind-color:${kind.color}">${kind.label}</span>` +
@@ -554,7 +598,7 @@
       row.innerHTML =
         avatarHtml(reply.name) +
         '<div>' +
-          `<b>${escapeHtml(reply.name)}</b> <small>${escapeHtml(reply.neighborhood)} · ${howLongAgo(reply.postedAt)}</small>` +
+          `<b>${escapeHtml(reply.name)}</b> ${LOCAL_TAG} <small>${escapeHtml(reply.neighborhood)} · ${howLongAgo(reply.postedAt)}</small>` +
           `<p>${escapeHtml(reply.text)}</p>` +
         '</div>';
       box.appendChild(row);
@@ -668,14 +712,18 @@
       if (pageCity !== city) {
         return; // closed (or another city opened) while it loaded
       }
+      const scrolledTo = box.scrollTop;
       box.innerHTML = '';
       const list = document.createElement('ol');
       list.className = 'cn-list';
-      for (const headline of headlines.slice(0, 8)) {
+      showingHeadlines = headlines.slice(0, 8);
+      for (const headline of showingHeadlines) {
         list.appendChild(news.makeHeadlineRow(headline, false));
       }
       box.appendChild(list);
       box.appendChild(news.makeLocalSiteLinks(city, 'More local news'));
+      box.scrollTop = scrolledTo;
+      updateDots(city);
     } catch (problem) {
       if (pageCity !== city) {
         return;
@@ -683,6 +731,126 @@
       box.innerHTML = '<p class="cp-note">Couldn’t load the headlines right now. Try these local news sites:</p>';
       box.appendChild(news.makeLocalSiteLinks(city, ''));
     }
+  }
+
+  /* ---------- the red dots: something new you haven't looked at yet ----------
+     The page remembers (in this browser) which posts and stories you've seen. A post or story
+     that isn't on that list lights the red dot on its tab and heading. Once that part has been
+     on screen for a moment (its tab is open on a phone, or it's scrolled into view on a computer),
+     everything in it counts as seen and the dot goes away. */
+
+  function markIdsSeen(cityName, listName, ids) {
+    const seen = new Set(readSaved(cityName, listName, []));
+    for (const id of ids) {
+      seen.add(id);
+    }
+    writeSaved(cityName, listName, [...seen]);
+  }
+
+  // the ids of what's showing in a part right now
+  function idsShowingIn(partName) {
+    if (partName === 'board') {
+      // your own posts never count as new
+      return showingPosts.filter(post => !post.isMine).map(post => post.id);
+    }
+    if (partName === 'news') {
+      return showingHeadlines.map(headline => headline.link);
+    }
+    return [];
+  }
+
+  function seenListFor(partName) {
+    return partName === 'board' ? 'seenPosts' : 'seenNews';
+  }
+
+  // turn each part's dots on or off
+  function updateDots(city) {
+    if (!page || !city) {
+      return;
+    }
+    for (const partName of ['news', 'board']) {
+      const seen = new Set(readSaved(city.name, seenListFor(partName), []));
+      const somethingNew = idsShowingIn(partName).some(id => !seen.has(id));
+      const dots = page.querySelectorAll(
+        `.cp-tabs [data-part="${partName}"] .cp-dot, .cp-part[data-part="${partName}"] .cp-dot`
+      );
+      for (const dot of dots) {
+        dot.hidden = !somethingNew;
+      }
+      // something new arrived in a part that's already on screen: it gets seen in a moment
+      if (somethingNew && partsInView.has(partName)) {
+        startSeenTimer(partName);
+      }
+    }
+  }
+
+  function startSeenTimer(partName) {
+    clearTimeout(seenTimers[partName]);
+    seenTimers[partName] = setTimeout(() => {
+      if (!pageCity || !partsInView.has(partName)) {
+        return;
+      }
+      markIdsSeen(pageCity.name, seenListFor(partName), idsShowingIn(partName));
+      updateDots(pageCity);
+    }, SEEN_AFTER_MS);
+  }
+
+  // notices when the news or the board is on screen (a part hidden behind another tab isn't)
+  function watchWhatYouLookAt() {
+    if (partWatcher) {
+      partWatcher.disconnect();
+    }
+    partsInView.clear();
+    if (!('IntersectionObserver' in window)) {
+      return;
+    }
+    partWatcher = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const partName = entry.target.dataset.part;
+        if (entry.isIntersecting) {
+          partsInView.add(partName);
+          startSeenTimer(partName);
+        } else {
+          partsInView.delete(partName);
+          clearTimeout(seenTimers[partName]);
+        }
+      }
+    }, { root: page, threshold: 0.2 });
+    for (const part of page.querySelectorAll('.cp-part[data-part="news"], .cp-part[data-part="board"]')) {
+      partWatcher.observe(part);
+    }
+  }
+
+  // while the page is open: the news checks for new stories, and the sample post may arrive
+  function startPageTimers(city, viewer) {
+    stopPageTimers();
+    newsUpdateTimer = setInterval(() => drawNews(city), NEWS_UPDATE_MINUTES * 60 * 1000);
+    const lateSample = LATE_SAMPLE_POST[city.name];
+    const alreadyArrived = readSaved(city.name, 'lateArrivedAt', null);
+    if (lateSample && !alreadyArrived) {
+      lateArrivalTimer = setTimeout(() => {
+        if (pageCity !== city) {
+          return;
+        }
+        writeSaved(city.name, 'lateArrivedAt', Date.now());
+        drawPosts(city, viewer);
+      }, ARRIVES_AFTER_SECONDS * 1000);
+    }
+  }
+
+  function stopPageTimers() {
+    clearInterval(newsUpdateTimer);
+    clearTimeout(lateArrivalTimer);
+    newsUpdateTimer = null;
+    lateArrivalTimer = null;
+    for (const partName of Object.keys(seenTimers)) {
+      clearTimeout(seenTimers[partName]);
+    }
+    if (partWatcher) {
+      partWatcher.disconnect();
+      partWatcher = null;
+    }
+    partsInView.clear();
   }
 
   /* ---------- small helpers ---------- */

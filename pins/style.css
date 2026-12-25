@@ -4815,14 +4815,17 @@ button.set-row:hover {
   transition: none
 }
 
-/* sign-up / sign-in on phones: a smaller floating window, low on the screen,
-   so the turning globe shows above it */
+/* sign-up / sign-in on phones: a smaller floating window, up in the middle of the screen,
+   level with the side bar, over the turning globe (which stays centered behind it).
+   (It's moved up with "translate", so the window's opening animation, which uses
+   "transform", doesn't undo it.) */
 @media (max-width:599px) {
   .sheet.compact {
     left: 12px;
     right: calc(90px + env(safe-area-inset-right));
-    top: auto;
-    bottom: calc(14px + env(safe-area-inset-bottom));
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
     transform: none;
     animation: cardin .32s var(--ease);
     max-height: min(68dvh, 560px);
@@ -10541,18 +10544,46 @@ body.map-moving .region-switcher {
   color: #fff
 }
 
-/* on a computer: the board on the left, restaurants and news on the right */
+/* on a computer: news, top restaurants and the board side by side, in that order */
 .cp-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 24px;
-  padding: 24px 32px 32px
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.25fr);
+  align-items: start;
+  gap: 20px;
+  padding: 24px 28px 32px
 }
 
-.cp-side {
-  display: flex;
-  flex-direction: column;
-  gap: 24px
+/* the red dot: something new you haven't looked at yet (city-page.js turns it on and off) */
+.cp-tabs button {
+  position: relative
+}
+
+.cp-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 6px;
+  vertical-align: top;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 10px rgba(255, 51, 71, .8)
+}
+
+.cp-dot[hidden] {
+  display: none
+}
+
+/* on a tab, the dot sits in the tab's top right corner */
+.cp-tabs .cp-dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  margin: 0
+}
+
+/* on a part's heading, it sits up by the heading's top right */
+.cp-part-title .cp-dot {
+  margin-top: 2px
 }
 
 .cp-part-title {
@@ -10709,12 +10740,33 @@ body.map-moving .region-switcher {
 }
 
 .cp-local-tag {
-  padding: 1px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px 1px 5px;
   border-radius: 999px;
   background: rgba(61, 220, 151, .16);
   color: #3ddc97;
   font-size: 11px;
-  font-weight: 800
+  font-weight: 800;
+  vertical-align: 1px
+}
+
+/* the check mark in front of "Local" (and in "You're a local") */
+.cp-local-tag svg,
+.cp-badge-local svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
+
+.cp-badge-local svg {
+  width: 14px;
+  height: 14px
 }
 
 .cp-kind {
@@ -10958,10 +11010,6 @@ body.map-moving .region-switcher {
   .cp-columns {
     display: block;
     padding: 16px
-  }
-
-  .cp-side {
-    display: contents
   }
 
   .cp-part {

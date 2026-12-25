@@ -160,9 +160,9 @@
     { name: 'Sydney Opera House', where: 'Sydney, Australia', lat: -33.8568, lng: 151.2153 },
     { name: 'Table Mountain', where: 'Cape Town, South Africa', lat: -33.9628, lng: 18.4098 }
   ];
-  const NO_ACCESS_TITLE = "Pins isn't open here yet";
-  const EARLY_ACCESS_NOTE = "We're opening Pins one region at a time. Early access members will be the " +
-    'first to explore the whole world, starting in early 2027.';
+  const NO_ACCESS_TITLE = "You don't have access here yet";
+  const EARLY_ACCESS_NOTE = 'Access is rolling out one region at a time. Early access members will be the ' +
+    'first to get access to the whole world, starting in early 2027.';
 
   const HOW_MANY_HEADLINES = 15;
   const NEWS_FROM_LAST_DAYS = 7;

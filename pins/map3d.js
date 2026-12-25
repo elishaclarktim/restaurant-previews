@@ -794,7 +794,7 @@
         return;
       }
       this.lastNoAccessMessage = now;
-      const message = "Pins isn't open here yet.";
+      const message = "You don't have access here yet.";
       this.fire('noaccess', { message });
     }
 
