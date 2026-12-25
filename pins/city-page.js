@@ -33,44 +33,50 @@
       ],
       sampleMemberCount: 2418
     },
-    /* The other cities' pages start out empty (no posts, pins or votes yet), with their local
-       news. ZIP codes (the first ones of each city's own post office area) decide who's a local. */
+    /* The other cities. ZIP codes (the first ones of each city's own post office area) decide
+       who's a local. sampleMemberCount: FOR NOW, made up, like Norfolk's. */
     Richmond: {
       fullName: 'Richmond',
       stateName: 'Virginia',
       zipRanges: [[23219, 23298]],
-      neighborhoods: ['Downtown', 'The Fan', 'Museum District', 'Carytown', 'Church Hill', 'Scott\'s Addition', 'Manchester', 'Northside']
+      neighborhoods: ['Downtown', 'The Fan', 'Museum District', 'Carytown', 'Church Hill', 'Scott\'s Addition', 'Manchester', 'Northside'],
+      sampleMemberCount: 1873
     },
     Miami: {
       fullName: 'Miami',
       stateName: 'Florida',
       zipRanges: [[33101, 33199]],
-      neighborhoods: ['Downtown', 'Brickell', 'Wynwood', 'Little Havana', 'Coconut Grove', 'Little River', 'Edgewater', 'Overtown']
+      neighborhoods: ['Downtown', 'Brickell', 'Wynwood', 'Little Havana', 'Coconut Grove', 'Little River', 'Edgewater', 'Overtown'],
+      sampleMemberCount: 4126
     },
     Orlando: {
       fullName: 'Orlando',
       stateName: 'Florida',
       zipRanges: [[32801, 32899]],
-      neighborhoods: ['Downtown', 'Thornton Park', 'College Park', 'Mills 50', 'Baldwin Park', 'Lake Nona', 'Audubon Park', 'Parramore']
+      neighborhoods: ['Downtown', 'Thornton Park', 'College Park', 'Mills 50', 'Baldwin Park', 'Lake Nona', 'Audubon Park', 'Parramore'],
+      sampleMemberCount: 2659
     },
     Tampa: {
       fullName: 'Tampa',
       stateName: 'Florida',
       zipRanges: [[33601, 33699]],
-      neighborhoods: ['Downtown', 'Ybor City', 'Hyde Park', 'Seminole Heights', 'Channelside', 'Westshore', 'Davis Islands', 'Tampa Heights']
+      neighborhoods: ['Downtown', 'Ybor City', 'Hyde Park', 'Seminole Heights', 'Channelside', 'Westshore', 'Davis Islands', 'Tampa Heights'],
+      sampleMemberCount: 2387
     },
     Jacksonville: {
       fullName: 'Jacksonville',
       stateName: 'Florida',
       zipRanges: [[32201, 32299]],
-      neighborhoods: ['Downtown', 'Riverside', 'Avondale', 'San Marco', 'Springfield', 'Murray Hill', 'Arlington', 'Southside']
+      neighborhoods: ['Downtown', 'Riverside', 'Avondale', 'San Marco', 'Springfield', 'Murray Hill', 'Arlington', 'Southside'],
+      sampleMemberCount: 1964
     },
     'Florida Keys': {
       fullName: 'Florida Keys',
       stateName: 'Florida',
       // Key Largo to Key West
       zipRanges: [[33036, 33037], [33040, 33045], [33050, 33052], [33070, 33070]],
-      neighborhoods: ['Key West', 'Marathon', 'Islamorada', 'Key Largo', 'Big Pine Key', 'Tavernier']
+      neighborhoods: ['Key West', 'Marathon', 'Islamorada', 'Key Largo', 'Big Pine Key', 'Tavernier'],
+      sampleMemberCount: 812
     }
   };
 
@@ -167,6 +173,187 @@
         likes: 29,
         replies: []
       }
+    ],
+    Richmond: [
+      {
+        id: 'rva-1', name: 'Tasha Greene', neighborhood: 'The Fan', kind: 'question', minutesAgo: 18,
+        text: 'Best place to watch the sunset this week? Thinking Libby Hill but open to something new.',
+        likes: 31,
+        replies: [
+          { name: 'Kevin Moss', neighborhood: 'Church Hill', minutesAgo: 12, text: 'Libby Hill is the move. Get there 20 min early, it fills up.' },
+          { name: 'Rosa Alvarez', neighborhood: 'Manchester', minutesAgo: 7, text: 'Floodwall walk in Manchester is underrated for it too.' }
+        ]
+      },
+      {
+        id: 'rva-2', name: 'Jordan Pike', neighborhood: 'Scott\'s Addition', kind: 'tip', minutesAgo: 75,
+        text: 'If you haven’t tried the brewery crawl in Scott’s Addition on a weekday, do it. No lines, and half the taprooms have food trucks out front.',
+        likes: 54, replies: []
+      },
+      {
+        id: 'rva-3', name: 'Imani Brooks', neighborhood: 'Museum District', kind: 'event', minutesAgo: 160,
+        text: 'VMFA is free and the sculpture garden is gorgeous right now. Great rainy day plan too.',
+        likes: 67,
+        replies: [ { name: 'Sam Ortiz', neighborhood: 'Carytown', minutesAgo: 140, text: 'And the café there is solid. Go hungry.' } ]
+      },
+      {
+        id: 'rva-4', name: 'Luis Herrera', neighborhood: 'Northside', kind: 'headsUp', minutesAgo: 300,
+        text: 'Heads up, the Lee Bridge has one lane closed heading south. Traffic was backed up to Belvidere this morning.',
+        likes: 22, replies: []
+      },
+      {
+        id: 'rva-5', name: 'Nina Park', neighborhood: 'Carytown', kind: 'lostFound', minutesAgo: 520,
+        text: 'Found a set of keys with a blue VCU lanyard on Cary St near the Byrd Theatre. Message me to describe the keychain.',
+        likes: 15, replies: []
+      }
+    ],
+    Miami: [
+      {
+        id: 'mia-1', name: 'Daniela Ruiz', neighborhood: 'Little Havana', kind: 'tip', minutesAgo: 22,
+        text: 'Cafecito and a pastelito from the ventanita on Calle Ocho before work is undefeated. Two bucks and you’re a new person.',
+        likes: 92,
+        replies: [ { name: 'Andre Joseph', neighborhood: 'Little River', minutesAgo: 15, text: 'Facts. Guava and cheese every time.' } ]
+      },
+      {
+        id: 'mia-2', name: 'Chris Navarro', neighborhood: 'Brickell', kind: 'question', minutesAgo: 64,
+        text: 'Moving to Brickell next month. Is it worth having a car or can I get by on the Metromover and scooters?',
+        likes: 28,
+        replies: [
+          { name: 'Valeria Soto', neighborhood: 'Edgewater', minutesAgo: 50, text: 'You can get by in Brickell for sure. Anything west you’ll want a car.' }
+        ]
+      },
+      {
+        id: 'mia-3', name: 'Marco Bianchi', neighborhood: 'Wynwood', kind: 'event', minutesAgo: 190,
+        text: 'New murals went up at the Wynwood Walls this week. Some of the best ones in years. Go early before it gets packed.',
+        likes: 140, replies: []
+      },
+      {
+        id: 'mia-4', name: 'Keisha Laurent', neighborhood: 'Coconut Grove', kind: 'headsUp', minutesAgo: 340,
+        text: 'King tide this weekend. Expect flooding on the low streets in the Grove and on Brickell Bay Dr. Don’t park in the usual spots.',
+        likes: 47, replies: []
+      },
+      {
+        id: 'mia-5', name: 'Tony Reyes', neighborhood: 'Overtown', kind: 'question', minutesAgo: 610,
+        text: 'Anyone know a good barber near Overtown that takes walk-ins on Sundays?',
+        likes: 9, replies: []
+      }
+    ],
+    Orlando: [
+      {
+        id: 'orl-1', name: 'Brianna Cole', neighborhood: 'Thornton Park', kind: 'tip', minutesAgo: 30,
+        text: 'Sunday farmers market at Lake Eola is back in full swing. Grab a coffee and do the loop around the lake after.',
+        likes: 58,
+        replies: [ { name: 'Ethan Wu', neighborhood: 'Downtown', minutesAgo: 20, text: 'And say hi to the swans, they run the place.' } ]
+      },
+      {
+        id: 'orl-2', name: 'Carlos Medina', neighborhood: 'Mills 50', kind: 'question', minutesAgo: 85,
+        text: 'Best pho in Mills 50? Every friend I ask gives me a different answer lol.',
+        likes: 41,
+        replies: [
+          { name: 'Linh Tran', neighborhood: 'Mills 50', minutesAgo: 70, text: 'That’s because they’re all good. Start at the top of Colonial and work your way down.' }
+        ]
+      },
+      {
+        id: 'orl-3', name: 'Rachel Kim', neighborhood: 'College Park', kind: 'event', minutesAgo: 200,
+        text: 'Outdoor movie night at Leu Gardens this Friday. Bring a blanket and bug spray.',
+        likes: 36, replies: []
+      },
+      {
+        id: 'orl-4', name: 'DeShawn Harris', neighborhood: 'Parramore', kind: 'headsUp', minutesAgo: 380,
+        text: 'Magic game tonight, so downtown parking near the arena is going to be rough after 5. Take SunRail or Lynx if you can.',
+        likes: 25, replies: []
+      },
+      {
+        id: 'orl-5', name: 'Hannah Lewis', neighborhood: 'Baldwin Park', kind: 'lostFound', minutesAgo: 700,
+        text: 'LOST DOG: small white terrier mix named Pepper, pink collar, near Lake Baldwin. Very shy, please don’t chase her. Call if you see her!',
+        likes: 63,
+        replies: [ { name: 'Hannah Lewis', neighborhood: 'Baldwin Park', minutesAgo: 90, text: 'UPDATE: Pepper is home safe. Thank you everyone!' } ]
+      }
+    ],
+    Tampa: [
+      {
+        id: 'tpa-1', name: 'Gabriel Santos', neighborhood: 'Ybor City', kind: 'tip', minutesAgo: 26,
+        text: 'Cuban sandwich at La Segunda in Ybor, still warm from the bakery. That’s the whole post.',
+        likes: 104,
+        replies: [ { name: 'Megan Ross', neighborhood: 'Seminole Heights', minutesAgo: 14, text: 'With a café con leche. Non-negotiable.' } ]
+      },
+      {
+        id: 'tpa-2', name: 'Olivia Grant', neighborhood: 'Hyde Park', kind: 'question', minutesAgo: 90,
+        text: 'Running group for Bayshore on weekday mornings? Looking for something around 6am, any pace.',
+        likes: 33,
+        replies: [ { name: 'Jamal Reed', neighborhood: 'Davis Islands', minutesAgo: 60, text: 'There’s a big one that meets at the south end Tuesdays and Thursdays. I’ll send you the link.' } ]
+      },
+      {
+        id: 'tpa-3', name: 'Ava Martinez', neighborhood: 'Channelside', kind: 'event', minutesAgo: 210,
+        text: 'Riverwalk is all lit up for the holidays. Walked from Sparkman Wharf to Armature Works and it was beautiful.',
+        likes: 77, replies: []
+      },
+      {
+        id: 'tpa-4', name: 'Ryan Patel', neighborhood: 'Westshore', kind: 'headsUp', minutesAgo: 360,
+        text: 'I-275 near Westshore is down to two lanes overnight all week for construction. Plan around it if you’re heading to the airport.',
+        likes: 21, replies: []
+      },
+      {
+        id: 'tpa-5', name: 'Leah Johnson', neighborhood: 'Tampa Heights', kind: 'question', minutesAgo: 640,
+        text: 'Who has the best brunch patio in Tampa Heights? Want somewhere dog friendly.',
+        likes: 18, replies: []
+      }
+    ],
+    Jacksonville: [
+      {
+        id: 'jax-1', name: 'Tyler Brooks', neighborhood: 'Riverside', kind: 'tip', minutesAgo: 35,
+        text: 'Riverside Arts Market under the Fuller Warren Bridge every Saturday. Local food, music, and you can watch the river the whole time.',
+        likes: 49,
+        replies: [ { name: 'Amber White', neighborhood: 'Avondale', minutesAgo: 25, text: 'Best way to spend a Saturday morning in Jax.' } ]
+      },
+      {
+        id: 'jax-2', name: 'Marcus Green', neighborhood: 'San Marco', kind: 'question', minutesAgo: 100,
+        text: 'Where’s everyone watching the Jaguars game Sunday if you don’t have tickets? Want a spot with a big crowd.',
+        likes: 37, replies: []
+      },
+      {
+        id: 'jax-3', name: 'Sofia Rivera', neighborhood: 'Downtown', kind: 'event', minutesAgo: 230,
+        text: 'Friendship Fountain lights up at night again and it’s so pretty. Walked the Southbank Riverwalk after dinner.',
+        likes: 64, replies: []
+      },
+      {
+        id: 'jax-4', name: 'Derek Hall', neighborhood: 'Arlington', kind: 'headsUp', minutesAgo: 400,
+        text: 'Mathews Bridge has lane closures this week. Hart Bridge was a lot faster this morning.',
+        likes: 19, replies: []
+      },
+      {
+        id: 'jax-5', name: 'Brooke Adams', neighborhood: 'Murray Hill', kind: 'lostFound', minutesAgo: 680,
+        text: 'Found an orange cat with a bell collar hanging around Edgewood Ave. Super friendly, clearly someone’s baby. Message me!',
+        likes: 26, replies: []
+      }
+    ],
+    'Florida Keys': [
+      {
+        id: 'keys-1', name: 'Jake Morrison', neighborhood: 'Key West', kind: 'tip', minutesAgo: 40,
+        text: 'Skip the crowds at Mallory Square and watch the sunset from Fort Zachary Taylor instead. Way calmer and you can actually swim after.',
+        likes: 81,
+        replies: [ { name: 'Carla Diaz', neighborhood: 'Key West', minutesAgo: 30, text: 'Locals’ secret. Bring snorkel gear!' } ]
+      },
+      {
+        id: 'keys-2', name: 'Paula Gomez', neighborhood: 'Islamorada', kind: 'question', minutesAgo: 110,
+        text: 'Anyone have a good fishing charter in Islamorada for beginners? Taking my dad for his birthday.',
+        likes: 22, replies: []
+      },
+      {
+        id: 'keys-3', name: 'Will Turner', neighborhood: 'Marathon', kind: 'event', minutesAgo: 250,
+        text: 'Turtle Hospital in Marathon just released two green sea turtles back into the ocean this morning. So cool to watch.',
+        likes: 118, replies: []
+      },
+      {
+        id: 'keys-4', name: 'Nicole Price', neighborhood: 'Big Pine Key', kind: 'headsUp', minutesAgo: 420,
+        text: 'Slow down on Big Pine. Saw three Key deer by the road near the light tonight.',
+        likes: 57, replies: []
+      },
+      {
+        id: 'keys-5', name: 'Sean Ward', neighborhood: 'Key Largo', kind: 'question', minutesAgo: 700,
+        text: 'How’s the visibility at the reef this week? Thinking about diving Molasses on Saturday.',
+        likes: 14,
+        replies: [ { name: 'Erin Shaw', neighborhood: 'Tavernier', minutesAgo: 500, text: 'Was out Thursday, maybe 40 feet. Pretty good!' } ]
+      }
     ]
   };
 
@@ -188,7 +375,7 @@
   /* ---------- pins posted around the city (FOR NOW, samples) ----------
      Each pin is a video or a picture someone posted from a spot in the city.
      The videos are the app's sample clips (credits from place-videos.js); the pictures are real
-     photos of Norfolk from Wikimedia Commons (credits below, in PHOTO_CREDITS).
+     photos of each city from Wikimedia Commons (credits below, in PHOTO_CREDITS).
      minutesAgo: how long ago it was posted. likes: how many likes it has (not counting yours). */
   const SAMPLE_PINS = {
     Norfolk: [
@@ -202,6 +389,61 @@
       { id: 'pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Kelly Tran', neighborhood: 'Willoughby Spit', place: 'Willoughby Spit', caption: 'Windy walk on the Spit this morning. Worth it.', minutesAgo: 420, likes: 87 },
       { id: 'pin-chrysler', media: 'photo', src: 'img/places/norfolk-chrysler-museum.jpg', name: 'Ben Carter', neighborhood: 'Larchmont', place: 'Chrysler Museum of Art', caption: 'Free admission and the glass collection is crazy. Go.', minutesAgo: 7000, likes: 95 },
       { id: 'pin-roses', media: 'photo', src: 'img/places/norfolk-botanical-rose-garden.jpg', name: 'Maya Robinson', neighborhood: 'Ghent', place: 'Norfolk Botanical Garden', caption: 'The rose garden is still holding on 🌹', minutesAgo: 8200, likes: 64 }
+    ],
+    Richmond: [
+      { id: 'rva-pin-capitol', media: 'photo', src: 'img/places/richmond-capitol.jpg', name: 'Imani Brooks', neighborhood: 'Museum District', place: 'Virginia State Capitol', caption: 'Capitol grounds in full bloom. Jefferson really did his thing.', minutesAgo: 900, likes: 287 },
+      { id: 'rva-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Kevin Moss', neighborhood: 'Church Hill', place: 'Libby Hill Park', caption: 'The view that named the city 🌅', minutesAgo: 150, likes: 341 },
+      { id: 'rva-pin-maymont', media: 'photo', src: 'img/places/richmond-maymont.jpg', name: 'Rosa Alvarez', neighborhood: 'Manchester', place: 'Maymont', caption: 'The Japanese garden at Maymont is unreal this time of year', minutesAgo: 2600, likes: 256 },
+      { id: 'rva-pin-libby', media: 'photo', src: 'img/places/richmond-libby-hill.jpg', name: 'Tasha Greene', neighborhood: 'The Fan', place: 'Libby Hill', caption: 'Church Hill houses are a whole vibe', minutesAgo: 4100, likes: 132 },
+      { id: 'rva-pin-carytown', media: 'photo', src: 'img/places/richmond-carytown.jpg', name: 'Sam Ortiz', neighborhood: 'Carytown', place: 'Carytown', caption: 'Saturday on Cary St. Byrd Theatre still standing strong 🎬', minutesAgo: 3300, likes: 198 },
+      { id: 'rva-pin-vmfa', media: 'photo', src: 'img/places/richmond-vmfa.jpg', name: 'Nina Park', neighborhood: 'Carytown', place: 'Virginia Museum of Fine Arts', caption: 'Free, open late on weekends, and that atrium 😍', minutesAgo: 5800, likes: 174 },
+      { id: 'rva-pin-skyline', media: 'photo', src: 'img/places/richmond-skyline.jpg', name: 'Jordan Pike', neighborhood: 'Scott\'s Addition', place: 'Downtown Richmond', caption: 'Blue skies downtown for once', minutesAgo: 7200, likes: 89 }
+    ],
+    Miami: [
+      { id: 'mia-pin-south-pointe', media: 'photo', src: 'img/places/south-pointe-park-1.jpg', name: 'Keisha Laurent', neighborhood: 'Coconut Grove', place: 'South Pointe Park', caption: 'South Pointe at golden hour hits different', minutesAgo: 600, likes: 512 },
+      { id: 'mia-pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Andre Joseph', neighborhood: 'Little River', place: 'South Beach', caption: 'Waves were actually decent today 🌊', minutesAgo: 45, likes: 388 },
+      { id: 'mia-pin-wynwood', media: 'photo', src: 'img/places/wynwood-walls-1.jpg', name: 'Marco Bianchi', neighborhood: 'Wynwood', place: 'Wynwood Walls', caption: 'New favorite wall. Go see it before it changes', minutesAgo: 2000, likes: 445 },
+      { id: 'mia-pin-calle-ocho', media: 'photo', src: 'img/places/calle-ocho-1.jpg', name: 'Daniela Ruiz', neighborhood: 'Little Havana', place: 'Calle Ocho', caption: 'Rooster check on Calle Ocho 🐓', minutesAgo: 3000, likes: 301 },
+      { id: 'mia-pin-lummus', media: 'photo', src: 'img/places/lummus-park-beach-2.jpg', name: 'Valeria Soto', neighborhood: 'Edgewater', place: 'Lummus Park', caption: 'Ocean Drive on a Tuesday. No crowds, no stress', minutesAgo: 4300, likes: 276 },
+      { id: 'mia-pin-bayside', media: 'photo', src: 'img/places/bayside-marketplace-1.jpg', name: 'Tony Reyes', neighborhood: 'Overtown', place: 'Bayside Marketplace', caption: 'Live music at Bayside every night, free', minutesAgo: 5200, likes: 167 },
+      { id: 'mia-pin-brickell', media: 'photo', src: 'img/places/brickell-city-centre-2.jpg', name: 'Chris Navarro', neighborhood: 'Brickell', place: 'Brickell City Centre', caption: 'Brickell after work is its own world', minutesAgo: 6100, likes: 149 },
+      { id: 'mia-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Keisha Laurent', neighborhood: 'Coconut Grove', place: 'Key Biscayne', caption: 'Sunday reset on Key Biscayne', minutesAgo: 400, likes: 223 },
+      { id: 'mia-pin-wynwood-2', media: 'photo', src: 'img/places/wynwood-walls-3.jpg', name: 'Marco Bianchi', neighborhood: 'Wynwood', place: 'Wynwood', caption: 'Every corner in Wynwood is art', minutesAgo: 8000, likes: 98 }
+    ],
+    Orlando: [
+      { id: 'orl-pin-eola', media: 'photo', src: 'img/places/orlando-lake-eola.jpg', name: 'Brianna Cole', neighborhood: 'Thornton Park', place: 'Lake Eola Park', caption: 'Lake Eola before the storm rolled in ⛈️', minutesAgo: 700, likes: 334 },
+      { id: 'orl-pin-eye', media: 'photo', src: 'img/places/orlando-icon-park.jpg', name: 'Carlos Medina', neighborhood: 'Mills 50', place: 'ICON Park', caption: 'The wheel all lit up at night. Worth the ride once', minutesAgo: 1800, likes: 289 },
+      { id: 'orl-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Rachel Kim', neighborhood: 'College Park', place: 'Lake Ivanhoe', caption: 'College Park sunsets on Lake Ivanhoe never miss', minutesAgo: 220, likes: 247 },
+      { id: 'orl-pin-leu', media: 'photo', src: 'img/places/orlando-leu-gardens.jpg', name: 'Ethan Wu', neighborhood: 'Downtown', place: 'Harry P. Leu Gardens', caption: 'The old Leu House at the gardens. So peaceful out here', minutesAgo: 4200, likes: 141 }
+    ],
+    Tampa: [
+      { id: 'tpa-pin-plant-hall', media: 'photo', src: 'img/places/tampa-plant-hall.jpg', name: 'Olivia Grant', neighborhood: 'Hyde Park', place: 'Plant Hall', caption: 'Those minarets on a blue sky day. UT has the prettiest campus', minutesAgo: 1100, likes: 402 },
+      { id: 'tpa-pin-riverwalk', media: 'photo', src: 'img/places/tampa-riverwalk.jpg', name: 'Ava Martinez', neighborhood: 'Channelside', place: 'Tampa Riverwalk', caption: 'Morning walk on the Riverwalk ☕', minutesAgo: 300, likes: 318 },
+      { id: 'tpa-pin-ybor', media: 'photo', src: 'img/places/tampa-ybor.jpg', name: 'Gabriel Santos', neighborhood: 'Ybor City', place: 'Ybor City', caption: '7th Ave at dusk before it gets loud', minutesAgo: 2400, likes: 296 },
+      { id: 'tpa-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Jamal Reed', neighborhood: 'Davis Islands', place: 'Davis Islands', caption: 'Davis Islands sunset with the whole crew', minutesAgo: 180, likes: 271 },
+      { id: 'tpa-pin-bayshore', media: 'photo', src: 'img/places/tampa-bayshore.jpg', name: 'Olivia Grant', neighborhood: 'Hyde Park', place: 'Bayshore Boulevard', caption: 'Longest sidewalk in the world and I ran all of it (kind of)', minutesAgo: 3600, likes: 188 },
+      { id: 'tpa-pin-downtown', media: 'photo', src: 'img/places/tampa-downtown.jpg', name: 'Ryan Patel', neighborhood: 'Westshore', place: 'Downtown Tampa', caption: 'Downtown catching the last light', minutesAgo: 5000, likes: 154 },
+      { id: 'tpa-pin-aquarium', media: 'photo', src: 'img/places/tampa-aquarium.jpg', name: 'Leah Johnson', neighborhood: 'Tampa Heights', place: 'The Florida Aquarium', caption: 'This stingray kept coming back to say hi 😂', minutesAgo: 6400, likes: 121 }
+    ],
+    Jacksonville: [
+      { id: 'jax-pin-bridge', media: 'photo', src: 'img/places/jacksonville-main-street-bridge.jpg', name: 'Sofia Rivera', neighborhood: 'Downtown', place: 'Main Street Bridge', caption: 'The blue bridge on a perfect day', minutesAgo: 800, likes: 344 },
+      { id: 'jax-pin-skyline', media: 'photo', src: 'img/places/jacksonville-skyline.jpg', name: 'Marcus Green', neighborhood: 'San Marco', place: 'Southbank Riverwalk', caption: 'Downtown all lit up from the Southbank', minutesAgo: 1600, likes: 312 },
+      { id: 'jax-pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Tyler Brooks', neighborhood: 'Riverside', place: 'Jacksonville Beach', caption: 'Dawn patrol at Jax Beach 🏄', minutesAgo: 60, likes: 266 },
+      { id: 'jax-pin-pier', media: 'photo', src: 'img/places/jacksonville-beach-pier.jpg', name: 'Amber White', neighborhood: 'Avondale', place: 'Jacksonville Beach Pier', caption: 'Beach day in December. Florida, man', minutesAgo: 2900, likes: 231 },
+      { id: 'jax-pin-fountain', media: 'photo', src: 'img/places/jacksonville-friendship-fountain.jpg', name: 'Sofia Rivera', neighborhood: 'Downtown', place: 'Friendship Fountain', caption: 'Friendship Fountain is back and better', minutesAgo: 4000, likes: 187 },
+      { id: 'jax-pin-cummer', media: 'photo', src: 'img/places/jacksonville-cummer.jpg', name: 'Brooke Adams', neighborhood: 'Murray Hill', place: 'Cummer Museum of Art & Gardens', caption: 'The gardens at the Cummer are a hidden gem on the river', minutesAgo: 5500, likes: 143 },
+      { id: 'jax-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Derek Hall', neighborhood: 'Arlington', place: 'Atlantic Beach', caption: 'Quiet morning in Atlantic Beach', minutesAgo: 500, likes: 96 }
+    ],
+    'Florida Keys': [
+      { id: 'keys-pin-southernmost', media: 'photo', src: 'img/places/keys-southernmost-point.jpg', name: 'Carla Diaz', neighborhood: 'Key West', place: 'Southernmost Point', caption: '90 miles to Cuba and no line for once', minutesAgo: 900, likes: 498 },
+      { id: 'keys-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Jake Morrison', neighborhood: 'Key West', place: 'Mallory Square', caption: 'Sunset celebration never gets old 🌅', minutesAgo: 140, likes: 455 },
+      { id: 'keys-pin-seven-mile', media: 'photo', src: 'img/places/keys-seven-mile-bridge.jpg', name: 'Will Turner', neighborhood: 'Marathon', place: 'Seven Mile Bridge', caption: 'Best drive in America, no debate', minutesAgo: 2200, likes: 389 },
+      { id: 'keys-pin-bahia', media: 'photo', src: 'img/places/keys-bahia-honda.jpg', name: 'Nicole Price', neighborhood: 'Big Pine Key', place: 'Bahia Honda State Park', caption: 'Bahia Honda is paradise. That water 😍', minutesAgo: 3100, likes: 341 },
+      { id: 'keys-pin-mallory', media: 'photo', src: 'img/places/keys-mallory-square.jpg', name: 'Jake Morrison', neighborhood: 'Key West', place: 'Mallory Square', caption: 'Bagpiper at Mallory Square was a whole show', minutesAgo: 4500, likes: 204 },
+      { id: 'keys-pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Sean Ward', neighborhood: 'Key Largo', place: 'Key Largo', caption: 'Boat day out of Key Largo', minutesAgo: 380, likes: 178 },
+      { id: 'keys-pin-duval', media: 'photo', src: 'img/places/keys-duval-street.jpg', name: 'Carla Diaz', neighborhood: 'Key West', place: 'Duval Street', caption: 'Front and Duval from up top', minutesAgo: 5900, likes: 162 },
+      { id: 'keys-pin-lighthouse', media: 'photo', src: 'img/places/keys-lighthouse.jpg', name: 'Paula Gomez', neighborhood: 'Islamorada', place: 'Key West Lighthouse', caption: 'Looked straight up inside the Key West Lighthouse. 88 steps!', minutesAgo: 7000, likes: 119 },
+      { id: 'keys-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Erin Shaw', neighborhood: 'Tavernier', place: 'Islamorada', caption: 'Calm water in Islamorada this morning', minutesAgo: 600, likes: 101 }
     ]
   };
 
@@ -213,7 +455,40 @@
     'img/places/norfolk-ocean-view-east-beach.jpg': { credit: 'Ac dc 82', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Ocean_View_Norfolk_-_East_Beach.jpg' },
     'img/places/norfolk-stockley-gardens.jpg': { credit: 'Nyttend', license: 'Public domain', link: 'https://commons.wikimedia.org/wiki/File:Stockley_Gardens,_North_Ghent.jpg' },
     'img/places/norfolk-chrysler-museum.jpg': { credit: 'Gosscj', license: 'Public domain', link: 'https://commons.wikimedia.org/wiki/File:Chryslermuseum.jpg' },
-    'img/places/norfolk-botanical-rose-garden.jpg': { credit: 'PumpkinSky', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Rose_Garden_-_NATO_Vista_Bridge_3_NBG_LR.jpg' }
+    'img/places/norfolk-botanical-rose-garden.jpg': { credit: 'PumpkinSky', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Rose_Garden_-_NATO_Vista_Bridge_3_NBG_LR.jpg' },
+    'img/places/richmond-maymont.jpg': { credit: 'Sdkb', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Maymont_Japanese_Garden.jpg' },
+    'img/places/orlando-lake-eola.jpg': { credit: 'JER3L1337', license: 'CC BY 4.0', link: 'https://commons.wikimedia.org/wiki/File:Lake_Eola_and_Orlando_Skyline_seen_in_2024.jpg' },
+    'img/places/orlando-leu-gardens.jpg': { credit: '(Ebyabe)', license: 'CC BY 2.5', link: 'https://commons.wikimedia.org/wiki/File:Orlando_Mizell-Leu_House_Hist_Dist01.jpg' },
+    'img/places/tampa-ybor.jpg': { credit: 'Eric Statzer', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:7th_Avenue_in_Ybor_City_-_Eric_Statzer.jpg' },
+    'img/places/tampa-bayshore.jpg': { credit: 'Ebyabe', license: 'CC BY 2.5', link: 'https://commons.wikimedia.org/wiki/File:Tampa_Bayshore_Blvd_looking_south01.jpg' },
+    'img/places/jacksonville-friendship-fountain.jpg': { credit: '“Jonathan Zander (Digon3)”', license: 'CC BY-SA 3.0', link: 'https://commons.wikimedia.org/wiki/File:Jacksonville_Friendship_Fountain.jpg' },
+    'img/places/keys-lighthouse.jpg': { credit: 'Acroterion', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Key_West_Lighthouse_light_FL2.jpg' },
+    'img/places/richmond-libby-hill.jpg': { credit: 'RVA all day', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:HousesOnLibbyHill.JPG' },
+    'img/places/richmond-vmfa.jpg': { credit: 'Sdkb', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Virginia_Museum_of_Fine_Arts_atrium.jpg' },
+    'img/places/jacksonville-cummer.jpg': { credit: 'Mooeena', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Cummer_Museum_Italian_Garden_1.jpg' },
+    'img/places/keys-bahia-honda.jpg': { credit: 'KimonBerlin', license: 'CC BY-SA 2.0', link: 'https://commons.wikimedia.org/wiki/File:Bahia_Honda_State_Park_(9189349800).jpg' },
+    'img/places/richmond-capitol.jpg': { credit: 'Ron Cogswell', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:State_Capitol_of_the_Commonwealth_of_Virginia_(7358972234).jpg' },
+    'img/places/richmond-carytown.jpg': { credit: 'Mojo Hand', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Carytown_VA.jpg' },
+    'img/places/richmond-skyline.jpg': { credit: 'Acroterion', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Richmond_Federal_Appeals_Court_and_skyline_VA1.jpg' },
+    'img/places/orlando-icon-park.jpg': { credit: 'Steveo89', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Orlando_Eye.jpg' },
+    'img/places/tampa-riverwalk.jpg': { credit: 'Barbthebuilder', license: 'CC BY-SA 3.0', link: 'https://commons.wikimedia.org/wiki/File:Tampa_architectural_photos_256.jpg' },
+    'img/places/tampa-plant-hall.jpg': { credit: 'Ebyabe', license: 'CC BY 2.5', link: 'https://commons.wikimedia.org/wiki/File:Old_Tampa_Bay_Hotel.jpg' },
+    'img/places/tampa-aquarium.jpg': { credit: 'Coughdrop12', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Atlantic_stingray_(Hypanus_sabinus)_Florida_Aquarium.jpg' },
+    'img/places/tampa-downtown.jpg': { credit: 'Alvesgaspar', license: 'CC BY-SA 3.0', link: 'https://commons.wikimedia.org/wiki/File:Tampa_Florida_November_2013-2b.jpg' },
+    'img/places/jacksonville-main-street-bridge.jpg': { credit: 'DXR', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:John_T._Alsop_Jr._Bridge,_Jacksonville_FL,_Southwest_view_20160706_1.jpg' },
+    'img/places/jacksonville-beach-pier.jpg': { credit: 'Olga Ernst', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Fishing_Pier,_Jacksonville_Beach_(Florida).jpg' },
+    'img/places/jacksonville-skyline.jpg': { credit: 'Majonezeman', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Downtown_Jacksonville_at_night.jpg' },
+    'img/places/keys-seven-mile-bridge.jpg': { credit: 'Matrek', license: 'CC BY-SA 2.5 pl', link: 'https://commons.wikimedia.org/wiki/File:Seven_Mile_Bridge,_part_of_the_Overseas_Highway.jpg' },
+    'img/places/keys-southernmost-point.jpg': { credit: 'Radomianin', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Southernmost_point_buoy,_NE_view.jpg' },
+    'img/places/keys-mallory-square.jpg': { credit: 'Julian Lupyan', license: 'CC0', link: 'https://commons.wikimedia.org/wiki/File:Bagpiper_on_South_Corner_of_Mallory_Square,_Key_West,_Florida.jpg' },
+    'img/places/keys-duval-street.jpg': { credit: 'Julian Lupyan', license: 'CC0', link: 'https://commons.wikimedia.org/wiki/File:Buildings_on_the_Corner_of_Front_and_Duval_Street,_Key_West,_Florida.jpg' },
+    'img/places/south-pointe-park-1.jpg': { credit: 'M McBey', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:South_Beach,_Miami22.jpg' },
+    'img/places/lummus-park-beach-2.jpg': { credit: 'P. Hughes', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Lummus_Park_and_hotels.jpg' },
+    'img/places/wynwood-walls-1.jpg': { credit: 'Phillip Pessar from Miami, USA', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:Wynwood_Walls_(10106520595).jpg' },
+    'img/places/wynwood-walls-3.jpg': { credit: 'Dan Lundberg', license: 'CC BY-SA 2.0', link: 'https://commons.wikimedia.org/wiki/File:Wynwood_Walls_Miami_Florida_October_2013.jpg' },
+    'img/places/bayside-marketplace-1.jpg': { credit: 'Sharon Hahn Darlin', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:Bayside,_Miami,_Florida_June_2021_-_03.jpg' },
+    'img/places/brickell-city-centre-2.jpg': { credit: 'Phillip Pessar', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:The_Henry,_Brickell_City_Centre,_Miami,_Sept_2023.jpg' },
+    'img/places/calle-ocho-1.jpg': { credit: 'Sharon Hahn Darlin', license: 'CC BY 2.0', link: 'https://commons.wikimedia.org/wiki/File:Calle_Ocho,_Little_Havana,_Miami,_Florida_2021_-_Gallo_de_Calle_Ocho.jpg' }
   };
 
   /* ---------- the top 10 this week ----------
@@ -253,6 +528,54 @@
       { id: 'grilled-cheese-bistro', name: 'The Grilled Cheese Bistro', kind: 'Comfort food', sampleVotes: 274 },
       { id: 'luce', name: 'Luce', kind: 'Italian', sampleVotes: 241 },
       { id: 'handsome-biscuit', name: 'Handsome Biscuit', kind: 'Breakfast & biscuits', sampleVotes: 203 }
+    ],
+    Richmond: [
+      { id: 'mama-js', name: 'Mama J’s Kitchen', kind: 'Soul food', sampleVotes: 388 },
+      { id: 'zzq', name: 'ZZQ Texas Craft Barbeque', kind: 'Barbecue', sampleVotes: 342 },
+      { id: 'can-can', name: 'Can Can Brasserie', kind: 'French bistro', sampleVotes: 287 },
+      { id: 'perlys', name: 'Perly’s', kind: 'Deli & brunch', sampleVotes: 251 },
+      { id: 'lopossum', name: 'L’Opossum', kind: 'Creative American', sampleVotes: 219 },
+      { id: 'sub-rosa', name: 'Sub Rosa Bakery', kind: 'Wood-fired bakery', sampleVotes: 196 }
+    ],
+    Miami: [
+      { id: 'versailles', name: 'Versailles', kind: 'Cuban', sampleVotes: 451 },
+      { id: 'joes-stone-crab', name: 'Joe’s Stone Crab', kind: 'Seafood', sampleVotes: 397 },
+      { id: 'sanguich', name: 'Sanguich de Miami', kind: 'Cuban sandwiches', sampleVotes: 333 },
+      { id: 'mandolin', name: 'Mandolin Aegean Bistro', kind: 'Greek & Turkish', sampleVotes: 284 },
+      { id: 'zak-the-baker', name: 'Zak the Baker', kind: 'Bakery & café', sampleVotes: 238 },
+      { id: 'azucar', name: 'Azucar Ice Cream Company', kind: 'Ice cream', sampleVotes: 207 }
+    ],
+    Orlando: [
+      { id: 'hawkers', name: 'Hawkers Asian Street Food', kind: 'Asian street food', sampleVotes: 366 },
+      { id: 'se7en-bites', name: 'Se7en Bites', kind: 'Bakery & brunch', sampleVotes: 321 },
+      { id: 'ravenous-pig', name: 'The Ravenous Pig', kind: 'Gastropub', sampleVotes: 279 },
+      { id: 'kabooki', name: 'Kabooki Sushi', kind: 'Sushi', sampleVotes: 246 },
+      { id: 'black-bean-deli', name: 'Black Bean Deli', kind: 'Cuban', sampleVotes: 214 },
+      { id: 'domu', name: 'DOMU', kind: 'Ramen', sampleVotes: 188 }
+    ],
+    Tampa: [
+      { id: 'columbia', name: 'Columbia Restaurant', kind: 'Spanish & Cuban, since 1905', sampleVotes: 437 },
+      { id: 'berns', name: 'Bern’s Steak House', kind: 'Steakhouse', sampleVotes: 402 },
+      { id: 'la-segunda', name: 'La Segunda Bakery', kind: 'Cuban bakery', sampleVotes: 356 },
+      { id: 'ulele', name: 'Ulele', kind: 'Florida native cooking', sampleVotes: 298 },
+      { id: 'datz', name: 'Datz', kind: 'Comfort food', sampleVotes: 241 },
+      { id: 'oxford-exchange', name: 'Oxford Exchange', kind: 'Brunch & café', sampleVotes: 219 }
+    ],
+    Jacksonville: [
+      { id: 'metro-diner', name: 'Metro Diner', kind: 'Diner', sampleVotes: 341 },
+      { id: 'clarks-fish-camp', name: 'Clark’s Fish Camp', kind: 'Seafood', sampleVotes: 309 },
+      { id: 'biscottis', name: 'Biscottis', kind: 'American bistro', sampleVotes: 262 },
+      { id: 'taverna', name: 'Taverna', kind: 'Italian', sampleVotes: 233 },
+      { id: 'beach-road-chicken', name: 'Beach Road Chicken Dinners', kind: 'Fried chicken', sampleVotes: 214 },
+      { id: 'southern-grounds', name: 'Southern Grounds', kind: 'Coffee & breakfast', sampleVotes: 181 }
+    ],
+    'Florida Keys': [
+      { id: 'blue-heaven', name: 'Blue Heaven', kind: 'Caribbean, Key West', sampleVotes: 402 },
+      { id: 'kermits', name: 'Kermit’s Key Lime Shoppe', kind: 'Key lime pie', sampleVotes: 365 },
+      { id: 'hogfish', name: 'Hogfish Bar & Grill', kind: 'Seafood, Stock Island', sampleVotes: 318 },
+      { id: 'keys-fisheries', name: 'Keys Fisheries', kind: 'Seafood, Marathon', sampleVotes: 276 },
+      { id: 'lazy-days', name: 'Lazy Days', kind: 'Seafood, Islamorada', sampleVotes: 244 },
+      { id: 'mangrove-mikes', name: 'Mangrove Mike’s', kind: 'Breakfast, Islamorada', sampleVotes: 201 }
     ]
   };
 

@@ -117,15 +117,16 @@
     {
       // the whole island chain, so the pin stands in the middle of it (Marathon) with its own name
       name: 'Florida Keys',
-      label: 'Keys News',
       header: 'Florida Keys, FL',
       lat: 24.7136,
       lng: -81.0904,
       feeds: [
-        { name: 'Keys Weekly', url: 'https://www.keysweekly.com/feed/' }
+        { name: 'Keys Weekly', url: 'https://www.keysweekly.com/feed/' },
+        { name: 'Key West Citizen', url: 'https://www.keysnews.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc' }
       ],
       localSites: [
         { name: 'Keys Weekly', url: 'https://keysweekly.com/' },
+        { name: 'Key West Citizen', url: 'https://www.keysnews.com/' },
         { name: 'Florida Keys Keynoter', url: 'https://www.flkeysnews.com/' }
       ]
     }
@@ -281,7 +282,8 @@
 
   // a news pin for a city, or the same kind of pin for a landmark (city.isLandmark)
   function addNewsPin(city) {
-    const pinName = city.isLandmark ? city.name : (city.label || `${city.name} News`);
+    // the pin shows just the city's name (Norfolk, Miami, Florida Keys...)
+    const pinName = city.label || city.name;
     // Everything is drawn from the spot where the needle goes into the ground,
     // so the pin can lean any way. The pieces are moved into place by drawPin below.
     const pinHtml =
@@ -1648,7 +1650,31 @@
     return found ? { city: found.city, pinHead: found.parts.head } : null;
   }
 
+  // the city closest to a spot, and how far it is in kilometers: { city, kilometers }, or null
+  function closestCity(lat, lng) {
+    let closest = null;
+    for (const city of NEWS_CITIES) {
+      const kilometers = kilometersApart(lat, lng, city.lat, city.lng);
+      if (!closest || kilometers < closest.kilometers) {
+        closest = { city, kilometers };
+      }
+    }
+    return closest;
+  }
+
+  // how far apart two spots are, in kilometers (on a round Earth)
+  function kilometersApart(lat1, lng1, lat2, lng2) {
+    const EARTH_RADIUS_KM = 6371;
+    const toRadians = Math.PI / 180;
+    const latChange = (lat2 - lat1) * toRadians;
+    const lngChange = (lng2 - lng1) * toRadians;
+    const halfChord = Math.sin(latChange / 2) ** 2 +
+      Math.cos(lat1 * toRadians) * Math.cos(lat2 * toRadians) * Math.sin(lngChange / 2) ** 2;
+    return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(halfChord));
+  }
+
   window.PinsCityNews = {
+    closestCity,
     loadHeadlines,
     makeHeadlineRow,
     makeLocalSiteLinks,

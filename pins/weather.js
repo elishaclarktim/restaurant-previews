@@ -2,7 +2,8 @@
    A little filled-in white icon (sunny, cloudy, raining...) and the temperature: °F in the United States,
    °C everywhere else.
 
-   Where: your home spot (where you made your account, see S.me.home in app.js).
+   Where: the city you're zoomed into (one with a city pin), or else your home spot
+   (where you made your account, see S.me.home in app.js).
    When: every time the app opens, again whenever you come back to it after a while,
    and every half hour while it stays open.
 
@@ -12,6 +13,8 @@
   const UPDATE_EVERY_MINUTES = 30;
   const CHECK_FOR_ACCOUNT_EVERY_MS = 60 * 1000;  // someone may sign up while the app is open
   const FIRST_LOOK_AFTER_MS = 1500;              // let the app open first
+  const CITY_WEATHER_FROM_ZOOM = 8;              // app zoom: zoomed in this close to a city, it shows that city's weather
+  const CITY_REACH_KM = 60;                      // ...if the middle of the map is within this many kilometers of it
 
   // rough boxes around the United States (the main states, Alaska and Hawaii): °F inside them
   const UNITED_STATES_BOXES = [
@@ -115,13 +118,37 @@
     document.body.appendChild(corner);
   }
 
+  /* The city you're zoomed into, as [lat, lng], or null when you're not looking at one.
+     (A city pin's city: see closestCity in city-news.js.) */
+  function cityYoureLookingAt() {
+    const mapElement = document.getElementById('map');
+    const pinsMap = mapElement && mapElement.pinsMap;
+    const cityNews = window.PinsCityNews;
+    if (!pinsMap || !cityNews || !cityNews.closestCity) {
+      return null;
+    }
+    if (pinsMap.getZoom() < CITY_WEATHER_FROM_ZOOM) {
+      return null;
+    }
+    const middle = pinsMap.gl.getCenter();
+    const closest = cityNews.closestCity(middle.lat, middle.lng);
+    if (!closest || closest.kilometers > CITY_REACH_KM) {
+      return null;
+    }
+    return [closest.city.lat, closest.city.lng];
+  }
+
+  let showingFor = '';     // which spot the weather showing is for ("lat,lng")
+
   async function updateWeather() {
     const home = homeSpot();
     if (!home) {
       corner.hidden = true; // nobody signed up yet: nothing to show
       return;
     }
-    const [lat, lng] = home;
+    // zoomed into a city: that city's weather. Otherwise: yours, at home.
+    const [lat, lng] = cityYoureLookingAt() || home;
+    const spotKey = lat.toFixed(2) + ',' + lng.toFixed(2);
     const useFahrenheit = isInTheUnitedStates(lat, lng);
     const address = 'https://api.open-meteo.com/v1/forecast' +
       '?latitude=' + lat.toFixed(3) +
@@ -147,6 +174,7 @@
       corner.title = `${sky.words}, ${degrees}${unit}`;
       corner.hidden = false;
       lastUpdated = Date.now();
+      showingFor = spotKey;
     } catch (problem) {
       // offline, or the weather service is down: keep showing what was there
     }
@@ -168,7 +196,15 @@
       return;
     }
     pinsMap.gl.on('movestart', () => corner.classList.add('dimmed'));
-    pinsMap.gl.on('moveend', () => corner.classList.remove('dimmed'));
+    pinsMap.gl.on('moveend', () => {
+      corner.classList.remove('dimmed');
+      // the map stopped over a different city (or left one): switch to the weather there
+      const home = homeSpot();
+      const spot = cityYoureLookingAt() || home;
+      if (spot && spot[0].toFixed(2) + ',' + spot[1].toFixed(2) !== showingFor) {
+        updateWeather();
+      }
+    });
   }
 
   makeCorner();
