@@ -127,6 +127,9 @@
   const OPEN_REGIONS = setting('openRegions', null);  // null = every region is open
   const WORLD_LOCK_ZOOM = 3;            // map-engine zoom: about a continent on screen
   const ENTER_OPEN_REGION_ZOOM = 7;     // map-engine zoom: zoomed in this far over an open region, the map keeps to it
+  // On the welcome screen (before signing up), zooming in stops at about a whole state on screen,
+  // everywhere on the globe, and never goes into Virginia or Florida. Zooming out always works.
+  const WELCOME_MOST_ZOOM = 5.5;        // map-engine zoom: about a state (still a round globe, see GLOBE_FLAT_FROM_ZOOM)
   const NO_ACCESS_MESSAGE_EVERY_MS = 2500; // the "no access" message shows at most this often
 
   /* ---------- screen points (pixels) ---------- */
@@ -647,6 +650,7 @@
       }
       this.fullMaxZoom = this.gl.getMaxZoom();
       this.lastNoAccessMessage = 0;
+      this.welcomeMode = false; // see setWelcomeMode
       this.gl.on('move', () => this.updateWorldLock());
       this.gl.on('moveend', () => this.finishWorldMove());
 
@@ -716,8 +720,30 @@
       return this.inWholeWorld() && !this.openRegionAtCenter();
     }
 
+    /* The welcome screen (signing up): zooming in stops at about a state, everywhere, with no
+       "no access" message, and the map never goes into Virginia or Florida. app.js turns it on
+       when the sign-up screen shows, and off when the new account's flight down starts. */
+    setWelcomeMode(turnOn) {
+      this.welcomeMode = turnOn;
+      if (turnOn) {
+        this.gl.setMaxZoom(WELCOME_MOST_ZOOM);
+        if (this.gl.getZoom() > WELCOME_MOST_ZOOM) {
+          this.gl.easeTo({ zoom: WELCOME_MOST_ZOOM, duration: 400 });
+        }
+        return;
+      }
+      this.gl.setMaxZoom(this.fullMaxZoom);
+      this.updateWorldLock();
+    }
+
     // put the zoom limit on or take it off, as the map moves
     updateWorldLock() {
+      if (this.welcomeMode) {
+        if (this.gl.getMaxZoom() !== WELCOME_MOST_ZOOM) {
+          this.gl.setMaxZoom(WELCOME_MOST_ZOOM);
+        }
+        return;
+      }
       if (!this.worldIsLocked()) {
         if (this.gl.getMaxZoom() !== this.fullMaxZoom) {
           this.gl.setMaxZoom(this.fullMaxZoom);
@@ -733,6 +759,11 @@
 
     finishWorldMove() {
       if (!this.inWholeWorld()) {
+        return;
+      }
+      // the welcome screen: never into a region, and no "no access" (the zoom limit does it all)
+      if (this.welcomeMode) {
+        this.updateWorldLock();
         return;
       }
       const zoom = this.gl.getZoom();
@@ -779,7 +810,7 @@
 
     // someone tried to zoom in: if they're at the locked limit, tell them why it stops
     noticeZoomingIn() {
-      if (!OPEN_REGIONS || !this.worldIsLocked()) {
+      if (!OPEN_REGIONS || this.welcomeMode || !this.worldIsLocked()) {
         return;
       }
       const atTheLimit = this.gl.getZoom() >= WORLD_LOCK_ZOOM - 0.05;

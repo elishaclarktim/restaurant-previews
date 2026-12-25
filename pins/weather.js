@@ -1,0 +1,176 @@
+/* weather.js: the weather where you are, small in the top right corner of the screen.
+   A little white icon (sunny, cloudy, raining...) and the temperature: °F in the United States,
+   °C everywhere else.
+
+   Where: your home spot (where you made your account, see S.me.home in app.js).
+   When: every time the app opens, again whenever you come back to it after a while,
+   and every half hour while it stays open.
+
+   The weather comes from Open-Meteo (open-meteo.com), which is free, needs no key,
+   and lets a web page read it. If it can't be reached, the corner just stays empty. */
+(() => {
+  const UPDATE_EVERY_MINUTES = 30;
+  const CHECK_FOR_ACCOUNT_EVERY_MS = 60 * 1000;  // someone may sign up while the app is open
+  const FIRST_LOOK_AFTER_MS = 1500;              // let the app open first
+
+  // rough boxes around the United States (the main states, Alaska and Hawaii): °F inside them
+  const UNITED_STATES_BOXES = [
+    { south: 24.4, north: 49.4, west: -125.0, east: -66.9 },
+    { south: 51.2, north: 71.5, west: -179.9, east: -129.9 },
+    { south: 18.9, north: 22.3, west: -160.3, east: -154.7 }
+  ];
+
+  /* The little white icons: simple line drawings, drawn in the text color (white). */
+  const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  const MOON = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
+  const CLOUD = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/>';
+  const SUN_BEHIND_CLOUD = '<path d="M8.5 5.5a3.5 3.5 0 0 1 5.6 1.4M7 2.5v1.2M2.5 7h1.2M3.8 3.8l.9.9"/>' +
+    '<path d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4-1.2A4 4 0 0 0 8 20z"/>';
+  const MOON_BEHIND_CLOUD = '<path d="M10.5 8.2A3.6 3.6 0 0 1 6 3.2 4.6 4.6 0 0 0 4 10.6"/>' +
+    '<path d="M8 20h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4-1.2A4 4 0 0 0 8 20z"/>';
+  const FOG = '<path d="M4 9h16M3 13h18M5 17h14"/>';
+  const DRIZZLE = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M9 18.5v1M15 18.5v1M12 20.5v1"/>';
+  const RAIN = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M8.5 18l-1 2.5M12.5 18l-1 2.5M16.5 18l-1 2.5"/>';
+  const SNOW = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M8 19h.01M12 21h.01M16 19h.01M10 22h.01M14 22h.01" stroke-width="2.6"/>';
+  const STORM = '<path d="M7 15h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 6.6 4.2 4.2 0 0 0 7 15z"/><path d="M12.5 15.5l-2 3.5h3l-2 3.5"/>';
+  const THERMOMETER = '<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>';
+
+  /* What the sky is doing, from the weather code (the World Meteorological Organization's
+     numbers that Open-Meteo uses): a word, and its icon for day or night. */
+  function skyFor(code, isDay) {
+    if (code === 0) {
+      return { words: 'Clear', icon: isDay ? SUN : MOON };
+    }
+    if (code === 1 || code === 2) {
+      return { words: 'Partly cloudy', icon: isDay ? SUN_BEHIND_CLOUD : MOON_BEHIND_CLOUD };
+    }
+    if (code === 3) {
+      return { words: 'Cloudy', icon: CLOUD };
+    }
+    if (code === 45 || code === 48) {
+      return { words: 'Foggy', icon: FOG };
+    }
+    if (code >= 51 && code <= 57) {
+      return { words: 'Drizzle', icon: DRIZZLE };
+    }
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
+      return { words: 'Rain', icon: RAIN };
+    }
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+      return { words: 'Snow', icon: SNOW };
+    }
+    if (code >= 95) {
+      return { words: 'Thunderstorms', icon: STORM };
+    }
+    return { words: 'Weather', icon: THERMOMETER };
+  }
+
+  // an icon's drawing inside its little white svg
+  function iconSvg(drawing) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+      'stroke-linecap="round" stroke-linejoin="round">' + drawing + '</svg>';
+  }
+
+  function isInTheUnitedStates(lat, lng) {
+    return UNITED_STATES_BOXES.some(box =>
+      lat >= box.south && lat <= box.north && lng >= box.west && lng <= box.east);
+  }
+
+  /* Where to show the weather for, as [lat, lng], or null when nobody is signed in:
+     your home spot (where you made your account), or else your city (from your ZIP code,
+     for accounts made before home spots were saved). */
+  function homeSpot() {
+    let me = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem('pins.v1'));
+      me = saved && saved.me;
+    } catch (problem) {
+      // nothing saved yet
+    }
+    if (!me) {
+      return null;
+    }
+    if (Array.isArray(me.home) && me.home.length === 2) {
+      return me.home;
+    }
+    const cityNews = window.PinsCityNews;
+    const mine = cityNews ? cityNews.myCity(me) : null;
+    if (mine) {
+      return [mine.city.lat, mine.city.lng];
+    }
+    return null;
+  }
+
+  let corner = null;       // the little weather box
+  let lastUpdated = 0;     // when the weather was last loaded
+
+  function makeCorner() {
+    corner = document.createElement('div');
+    corner.className = 'weather-corner';
+    corner.hidden = true;
+    corner.setAttribute('role', 'status');
+    corner.innerHTML = '<span class="wc-icon" aria-hidden="true"></span><span class="wc-temp"></span>';
+    document.body.appendChild(corner);
+  }
+
+  async function updateWeather() {
+    const home = homeSpot();
+    if (!home) {
+      corner.hidden = true; // nobody signed up yet: nothing to show
+      return;
+    }
+    const [lat, lng] = home;
+    const useFahrenheit = isInTheUnitedStates(lat, lng);
+    const address = 'https://api.open-meteo.com/v1/forecast' +
+      '?latitude=' + lat.toFixed(3) +
+      '&longitude=' + lng.toFixed(3) +
+      '&current=temperature_2m,weather_code,is_day' +
+      '&temperature_unit=' + (useFahrenheit ? 'fahrenheit' : 'celsius');
+    try {
+      const response = await fetch(address);
+      if (!response.ok) {
+        return;
+      }
+      const answer = await response.json();
+      const now = answer.current;
+      if (!now) {
+        return;
+      }
+      const degrees = Math.round(now.temperature_2m);
+      const unit = useFahrenheit ? '°F' : '°C';
+      const sky = skyFor(now.weather_code, now.is_day === 1);
+      corner.querySelector('.wc-icon').innerHTML = iconSvg(sky.icon);
+      corner.querySelector('.wc-temp').textContent = degrees + unit;
+      corner.setAttribute('aria-label', `Weather: ${sky.words}, ${degrees}${unit}`);
+      corner.title = `${sky.words}, ${degrees}${unit}`;
+      corner.hidden = false;
+      lastUpdated = Date.now();
+    } catch (problem) {
+      // offline, or the weather service is down: keep showing what was there
+    }
+  }
+
+  function updateIfOld() {
+    const minutesOld = (Date.now() - lastUpdated) / 60000;
+    if (minutesOld >= UPDATE_EVERY_MINUTES || corner.hidden) {
+      updateWeather();
+    }
+  }
+
+  makeCorner();
+  setTimeout(updateWeather, FIRST_LOOK_AFTER_MS);
+  // every half hour while the app is open
+  setInterval(updateWeather, UPDATE_EVERY_MINUTES * 60 * 1000);
+  // coming back to the app (switching back to it on a phone): fresh weather if it's old
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      updateIfOld();
+    }
+  });
+  // someone signs up while the app is open: show their weather once their home spot is saved
+  setInterval(() => {
+    if (corner.hidden && homeSpot()) {
+      updateWeather();
+    }
+  }, CHECK_FOR_ACCOUNT_EVERY_MS);
+})();

@@ -347,6 +347,12 @@
       }
       const isSmallNow = card.classList.contains('short');
       if (isSmallNow) {
+        // only one event open at a time: any other one closes back down
+        for (const other of windows.values()) {
+          if (other !== item && other.choice !== null) {
+            other.choice = null;
+          }
+        }
         item.choice = 'full';
         pinsMap.gl.triggerRepaint();
       } else {

@@ -3,8 +3,9 @@
    city that has a page (Norfolk, for now), the widen button there opens this big page: it grows
    out of the small window and fills the screen the way a widened profile does (the side bar
    stays showing). Its shrink button takes it back to the small window; its ✕ closes it into the pin.
-   At the top, under the city's name: Reels, short videos people posted around the city. Tap one
-   and it opens full screen; swipe up for the next one.
+   At the top, under the city's name: Top pins this week, the 10 pins (videos and pictures)
+   posted in the city this week with the most likes, ranked 1 to 10. Tap one and it opens full
+   screen; swipe up for the next one.
    Then, in this order:
    - The city's local news (the same headlines as the news window, from city-news.js).
    - Top restaurants, voted by locals (one vote each a month, and you can change it).
@@ -31,6 +32,45 @@
         'Wards Corner', 'Fairmount Park', 'Lafayette-Winona', 'Willoughby Spit', 'Riverview'
       ],
       sampleMemberCount: 2418
+    },
+    /* The other cities' pages start out empty (no posts, pins or votes yet), with their local
+       news. ZIP codes (the first ones of each city's own post office area) decide who's a local. */
+    Richmond: {
+      fullName: 'Richmond',
+      stateName: 'Virginia',
+      zipRanges: [[23219, 23298]],
+      neighborhoods: ['Downtown', 'The Fan', 'Museum District', 'Carytown', 'Church Hill', 'Scott\'s Addition', 'Manchester', 'Northside']
+    },
+    Miami: {
+      fullName: 'Miami',
+      stateName: 'Florida',
+      zipRanges: [[33101, 33199]],
+      neighborhoods: ['Downtown', 'Brickell', 'Wynwood', 'Little Havana', 'Coconut Grove', 'Little River', 'Edgewater', 'Overtown']
+    },
+    Orlando: {
+      fullName: 'Orlando',
+      stateName: 'Florida',
+      zipRanges: [[32801, 32899]],
+      neighborhoods: ['Downtown', 'Thornton Park', 'College Park', 'Mills 50', 'Baldwin Park', 'Lake Nona', 'Audubon Park', 'Parramore']
+    },
+    Tampa: {
+      fullName: 'Tampa',
+      stateName: 'Florida',
+      zipRanges: [[33601, 33699]],
+      neighborhoods: ['Downtown', 'Ybor City', 'Hyde Park', 'Seminole Heights', 'Channelside', 'Westshore', 'Davis Islands', 'Tampa Heights']
+    },
+    Jacksonville: {
+      fullName: 'Jacksonville',
+      stateName: 'Florida',
+      zipRanges: [[32201, 32299]],
+      neighborhoods: ['Downtown', 'Riverside', 'Avondale', 'San Marco', 'Springfield', 'Murray Hill', 'Arlington', 'Southside']
+    },
+    'Florida Keys': {
+      fullName: 'Florida Keys',
+      stateName: 'Florida',
+      // Key Largo to Key West
+      zipRanges: [[33036, 33037], [33040, 33045], [33050, 33052], [33070, 33070]],
+      neighborhoods: ['Key West', 'Marathon', 'Islamorada', 'Key Largo', 'Big Pine Key', 'Tavernier']
     }
   };
 
@@ -145,43 +185,63 @@
     }
   };
 
-  /* ---------- reels from around the city (FOR NOW, samples) ----------
-     Each reel is a short video someone posted from a spot in the city. The clips are the app's
-     sample videos (from Wikimedia Commons; their credits come from place-videos.js). */
-  const SAMPLE_REELS = {
+  /* ---------- pins posted around the city (FOR NOW, samples) ----------
+     Each pin is a video or a picture someone posted from a spot in the city.
+     The videos are the app's sample clips (credits from place-videos.js); the pictures are real
+     photos of Norfolk from Wikimedia Commons (credits below, in PHOTO_CREDITS).
+     minutesAgo: how long ago it was posted. likes: how many likes it has (not counting yours). */
+  const SAMPLE_PINS = {
     Norfolk: [
-      {
-        id: 'reel-1',
-        name: 'Darnell Williams',
-        neighborhood: 'Ocean View',
-        place: 'Ocean View Beach',
-        caption: 'The bay was NOT playing today 🌊',
-        src: 'img/videos/surf.webm',
-        minutesAgo: 25,
-        likes: 132
-      },
-      {
-        id: 'reel-2',
-        name: 'Priya Shah',
-        neighborhood: 'Downtown',
-        place: 'Town Point Park',
-        caption: 'Sunset over the Elizabeth River never misses',
-        src: 'img/videos/sunset.webm',
-        minutesAgo: 180,
-        likes: 245
-      },
-      {
-        id: 'reel-3',
-        name: 'Kelly Tran',
-        neighborhood: 'Willoughby Spit',
-        place: 'Willoughby Spit',
-        caption: 'Windy walk on the Spit this morning. Worth it.',
-        src: 'img/videos/waves1.webm',
-        minutesAgo: 420,
-        likes: 87
-      }
+      { id: 'pin-wisconsin', media: 'photo', src: 'img/places/norfolk-uss-wisconsin.jpg', name: 'Marcus Bell', neighborhood: 'Colonial Place', place: 'Battleship Wisconsin', caption: 'She looks unreal on a calm morning. Nauticus never gets old.', minutesAgo: 1500, likes: 412 },
+      { id: 'pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Priya Shah', neighborhood: 'Downtown', place: 'Town Point Park', caption: 'Sunset over the Elizabeth River never misses', minutesAgo: 180, likes: 245 },
+      { id: 'pin-tides', media: 'photo', src: 'img/places/norfolk-harbor-park-night.jpg', name: 'Chris Delgado', neighborhood: 'Park Place', place: 'Harbor Park', caption: 'Tides game with the crew. Best $10 night in the city ⚾', minutesAgo: 2900, likes: 318 },
+      { id: 'pin-fountain', media: 'photo', src: 'img/places/norfolk-botanical-fountain.jpg', name: 'Aisha Patel', neighborhood: 'Ghent', place: 'Norfolk Botanical Garden', caption: 'Found my new favorite spot to read', minutesAgo: 4300, likes: 201 },
+      { id: 'pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Darnell Williams', neighborhood: 'Ocean View', place: 'Ocean View Beach', caption: 'The bay was NOT playing today 🌊', minutesAgo: 25, likes: 132 },
+      { id: 'pin-east-beach', media: 'photo', src: 'img/places/norfolk-ocean-view-east-beach.jpg', name: 'Kelly Tran', neighborhood: 'Willoughby Spit', place: 'East Beach', caption: 'Quiet beach day before the cold really hits', minutesAgo: 3600, likes: 149 },
+      { id: 'pin-stockley', media: 'photo', src: 'img/places/norfolk-stockley-gardens.jpg', name: 'Jasmine Lee', neighborhood: 'Riverview', place: 'Stockley Gardens', caption: 'Ghent in the fall hits different 🍂', minutesAgo: 5200, likes: 176 },
+      { id: 'pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Kelly Tran', neighborhood: 'Willoughby Spit', place: 'Willoughby Spit', caption: 'Windy walk on the Spit this morning. Worth it.', minutesAgo: 420, likes: 87 },
+      { id: 'pin-chrysler', media: 'photo', src: 'img/places/norfolk-chrysler-museum.jpg', name: 'Ben Carter', neighborhood: 'Larchmont', place: 'Chrysler Museum of Art', caption: 'Free admission and the glass collection is crazy. Go.', minutesAgo: 7000, likes: 95 },
+      { id: 'pin-roses', media: 'photo', src: 'img/places/norfolk-botanical-rose-garden.jpg', name: 'Maya Robinson', neighborhood: 'Ghent', place: 'Norfolk Botanical Garden', caption: 'The rose garden is still holding on 🌹', minutesAgo: 8200, likes: 64 }
     ]
   };
+
+  // who took each picture (Wikimedia Commons), shown on the full-screen pin
+  const PHOTO_CREDITS = {
+    'img/places/norfolk-uss-wisconsin.jpg': { credit: 'Acroterion', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:USS_Wisconsin_Norfolk_VA1.jpg' },
+    'img/places/norfolk-harbor-park-night.jpg': { credit: 'User:B', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Tides_vs_Clippers_at_Harbor_Park_at_night.jpg' },
+    'img/places/norfolk-botanical-fountain.jpg': { credit: 'PumpkinSky', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Fountain_at_Norfolk_Botanical_Garden_NBG_LR.jpg' },
+    'img/places/norfolk-ocean-view-east-beach.jpg': { credit: 'Ac dc 82', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Ocean_View_Norfolk_-_East_Beach.jpg' },
+    'img/places/norfolk-stockley-gardens.jpg': { credit: 'Nyttend', license: 'Public domain', link: 'https://commons.wikimedia.org/wiki/File:Stockley_Gardens,_North_Ghent.jpg' },
+    'img/places/norfolk-chrysler-museum.jpg': { credit: 'Gosscj', license: 'Public domain', link: 'https://commons.wikimedia.org/wiki/File:Chryslermuseum.jpg' },
+    'img/places/norfolk-botanical-rose-garden.jpg': { credit: 'PumpkinSky', license: 'CC BY-SA 4.0', link: 'https://commons.wikimedia.org/wiki/File:Rose_Garden_-_NATO_Vista_Bridge_3_NBG_LR.jpg' }
+  };
+
+  /* ---------- the top 10 this week ----------
+     The TOP_PINS_COUNT pins posted in the last TOP_PINS_DAYS days with the most likes, ranked
+     1 to 10. A pin that gets a lot of likes climbs the list (and onto it). */
+  const TOP_PINS_COUNT = 10;
+  const TOP_PINS_DAYS = 7;
+
+  // the city's pins, each with when it was posted and its likes (yours counted)
+  function cityPins(city) {
+    const openedAt = Date.now();
+    const liked = new Set(readSaved(city.name, 'likedPins', []));
+    return (SAMPLE_PINS[city.name] || []).map(pin => ({
+      ...pin,
+      postedAt: openedAt - pin.minutesAgo * 60 * 1000,
+      likes: pin.likes + (liked.has(pin.id) ? 1 : 0),
+      youLikedIt: liked.has(pin.id)
+    }));
+  }
+
+  // this week's pins with the most likes, ranked
+  function topPinsThisWeek(city) {
+    const oldest = Date.now() - TOP_PINS_DAYS * 24 * 60 * 60 * 1000;
+    return cityPins(city)
+      .filter(pin => pin.postedAt >= oldest)
+      .sort((first, second) => second.likes - first.likes)
+      .slice(0, TOP_PINS_COUNT);
+  }
 
   /* ---------- top restaurants, voted by locals ----------
      sampleVotes: FOR NOW, made-up vote counts so the list has a shape. */
@@ -377,8 +437,16 @@
     return `translate(${moveX}px, ${moveY}px) scale(${scaleX}, ${scaleY})`;
   }
 
-  // The page grows out of the small window it was widened from (fromBox), or else out of its pin.
-  function openCityPage(city, pinHead, fromBox) {
+  let pageButton = null;    // the side bar's City button, when the page was opened from it
+
+  // The page grows out of the small window it was widened from (fromBox), out of the side bar's
+  // City button (fromButton), or else out of its pin.
+  function openCityPage(city, pinHead, fromBox, fromButton) {
+    pageButton = fromButton || null;
+    if (pageButton) {
+      fromBox = pageButton.getBoundingClientRect();
+      pageButton.classList.add('on');
+    }
     const cityPage = CITY_PAGES[city.name];
     if (!cityPage) {
       return false;
@@ -444,6 +512,10 @@
     if (!page || page.hidden || closing) {
       return;
     }
+    if (pageButton) {
+      pageButton.classList.remove('on');
+      pageButton = null;
+    }
     const news = window.PinsCityNews;
     const smallBox = news ? news.backToSmallWindow(pageCity, pagePinHead) : null;
     if (!smallBox) {
@@ -478,6 +550,11 @@
     if (!page || page.hidden || closing) {
       return;
     }
+    // opened from the side bar: it tucks back into the City button
+    if (pageButton) {
+      tuckIntoButton();
+      return;
+    }
     const pinsMap = document.getElementById('map').pinsMap;
     if (pinsMap) {
       pinsMap.releaseSpin('city page');
@@ -502,6 +579,46 @@
         lastFocus.focus({ preventScroll: true });
       }
     };
+  }
+
+  // closing a page that came out of the City button: it shrinks back into the button
+  function tuckIntoButton() {
+    const button = pageButton;
+    pageButton = null;
+    button.classList.remove('on');
+    const pinsMap = document.getElementById('map').pinsMap;
+    if (pinsMap) {
+      pinsMap.releaseSpin('city page');
+    }
+    stopPageTimers();
+    closeReelPlayer(true);
+    const bigBox = page.getBoundingClientRect();
+    const buttonBox = button.getBoundingClientRect();
+    page.style.transformOrigin = '0 0';
+    closing = page.animate(
+      [
+        { transform: 'none', opacity: 1, borderRadius: '26px' },
+        { transform: shrunkOnto(bigBox, buttonBox), opacity: 0, borderRadius: '50%' }
+      ],
+      { duration: SHRINK_MS, easing: SHRINK_EASING }
+    );
+    backdrop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHRINK_MS });
+    closing.onfinish = () => {
+      closing = null;
+      page.hidden = true;
+      backdrop.hidden = true;
+      pageCity = null;
+    };
+  }
+
+  // the city whose ZIP codes include this one (its name), or null
+  function cityNameForZip(zip) {
+    for (const [name, cityPage] of Object.entries(CITY_PAGES)) {
+      if (zipIsInCity(zip, cityPage)) {
+        return name;
+      }
+    }
+    return null;
   }
 
   // where the pin's head is, measured from the page's own top left corner (for growing and shrinking)
@@ -529,14 +646,14 @@
         '<div class="cp-cover-words">' +
           '<p class="cp-kicker">City page</p>' +
           `<h2 class="cp-title">${cityPage.fullName}, ${city.state}</h2>` +
-          `<p class="cp-stats">${cityPage.sampleMemberCount.toLocaleString()} locals · ${cityPage.stateName}</p>` +
+          `<p class="cp-stats">${cityPage.sampleMemberCount ? cityPage.sampleMemberCount.toLocaleString() + ' locals · ' : ''}${cityPage.stateName}</p>` +
         '</div>' +
         '<div class="cp-membership"></div>' +
       '</header>' +
-      // reels: a row of tiles you can scroll sideways
-      '<section class="cp-reels">' +
-        `<h3 class="cp-reels-title">Reels <small>From around ${cityPage.fullName}</small></h3>` +
-        '<div class="cp-reel-strip"></div>' +
+      // the top 10 pins this week, ranked: a row of tiles you can scroll sideways
+      '<section class="cp-reels cp-top-pins">' +
+        '<h3 class="cp-reels-title">Top pins this week</h3>' +
+        '<ol class="cp-top-strip"></ol>' +
       '</section>' +
       // on a phone, tabs switch between the three parts; on a wide screen they all show at once,
       // side by side in the same order. A red dot (.cp-dot) means something new in that part.
@@ -562,7 +679,7 @@
     drawPosts(city, viewer);
     drawRestaurants(city, viewer);
     drawNews(city);
-    drawReelStrip(city, viewer);
+    drawTopPins(city, viewer);
     watchWhatYouLookAt();
     startPageTimers(city, viewer);
   }
@@ -679,6 +796,12 @@
       showingPosts.push(post);
       list.appendChild(makePostCard(city, post, viewer));
     }
+    if (showingPosts.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'cp-empty';
+      empty.textContent = 'No posts yet. Locals, be the first to post here.';
+      list.appendChild(empty);
+    }
     updateDots(city);
   }
 
@@ -777,7 +900,7 @@
       const person = signedInPerson();
       const reply = {
         name: person.name || person.handle || 'You',
-        neighborhood: 'Norfolk',
+        neighborhood: CITY_PAGES[city.name].fullName,
         postedAt: Date.now(),
         text
       };
@@ -848,9 +971,13 @@
 
     const note = document.createElement('li');
     note.className = 'cp-note';
-    note.textContent = viewer === 'local'
-      ? 'You get one vote a month. Tap another place to move it.'
-      : 'Locals get one vote a month.';
+    if (ranked.length === 0) {
+      note.textContent = 'No votes yet this month. Locals pick the top restaurants here.';
+    } else if (viewer === 'local') {
+      note.textContent = 'You get one vote a month. Tap another place to move it.';
+    } else {
+      note.textContent = 'Locals get one vote a month.';
+    }
     list.appendChild(note);
   }
 
@@ -889,19 +1016,13 @@
     }
   }
 
-  /* ---------- reels ---------- */
+  /* ---------- reels and top pins ---------- */
 
-  // the city's reels, newest first, each with when it was posted
-  function cityReels(city) {
-    const openedAt = Date.now();
-    return (SAMPLE_REELS[city.name] || []).map(reel => ({
-      ...reel,
-      postedAt: openedAt - reel.minutesAgo * 60 * 1000
-    }));
-  }
-
-  // who to credit for a sample video (from place-videos.js), or null
+  // who to credit for a sample video (place-videos.js) or picture (PHOTO_CREDITS), or null
   function creditFor(src) {
+    if (PHOTO_CREDITS[src]) {
+      return PHOTO_CREDITS[src];
+    }
     const videosByPlace = window.PLACE_VIDEOS || {};
     for (const list of Object.values(videosByPlace)) {
       for (const video of list) {
@@ -913,58 +1034,88 @@
     return null;
   }
 
-  // the row of reel tiles: each plays quietly on its own while it's on screen
-  function drawReelStrip(city, viewer) {
-    const strip = page.querySelector('.cp-reel-strip');
-    const reels = cityReels(city);
-    strip.innerHTML = '';
-    reels.forEach((reel, index) => {
-      const tile = document.createElement('button');
-      tile.type = 'button';
-      tile.className = 'cp-reel-tile';
-      tile.setAttribute('aria-label', `Watch ${reel.name}'s reel at ${reel.place}`);
-      tile.innerHTML =
-        `<video src="${reel.src}" muted loop playsinline preload="metadata"></video>` +
-        '<span class="cp-reel-shade"></span>' +
-        `<span class="cp-reel-words"><b>${escapeHtml(reel.name)}</b><small>📍 ${escapeHtml(reel.place)}</small></span>`;
-      tile.addEventListener('click', () => openReelPlayer(city, viewer, reels, index, tile));
-      strip.appendChild(tile);
-    });
-    // tiles play while they're on screen, and stop when they're not
-    if ('IntersectionObserver' in window) {
-      const tileWatcher = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-          const video = entry.target.querySelector('video');
-          if (entry.isIntersecting) {
-            video.play().catch(() => {});
-          } else {
-            video.pause();
-          }
+  // a pin's picture or video, for a tile (videos play quietly by themselves)
+  function mediaHtml(pin, forATile) {
+    if (pin.media === 'video') {
+      const sound = forATile ? ' muted' : '';
+      return `<video src="${pin.src}"${sound} loop playsinline preload="metadata"></video>`;
+    }
+    return `<img src="${pin.src}" alt="" loading="lazy">`;
+  }
+
+  // tiles that have a video: they play while they're on screen, and stop when they're not
+  function playTilesWhileShowing(holder) {
+    if (!('IntersectionObserver' in window)) {
+      return;
+    }
+    const tileWatcher = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const video = entry.target.querySelector('video');
+        if (!video) {
+          continue;
         }
-      }, { root: page, threshold: 0.5 });
-      for (const tile of strip.querySelectorAll('.cp-reel-tile')) {
-        tileWatcher.observe(tile);
+        if (entry.isIntersecting) {
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
       }
+    }, { root: page, threshold: 0.5 });
+    for (const tile of holder.querySelectorAll('.cp-reel-tile')) {
+      tileWatcher.observe(tile);
     }
   }
 
-  let reelPlayer = null;      // the full-screen reel player
-  let reelWatcher = null;     // plays the reel that's on screen
+  // Top pins this week: ranked 1 to 10
+  function drawTopPins(city, viewer) {
+    const strip = page.querySelector('.cp-top-strip');
+    const topPins = topPinsThisWeek(city);
+    strip.innerHTML = '';
+    if (topPins.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'cp-empty';
+      empty.textContent = 'No pins here this week yet. Pin in around the city to get on the list.';
+      strip.appendChild(empty);
+      return;
+    }
+    topPins.forEach((pin, index) => {
+      const row = document.createElement('li');
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'cp-reel-tile cp-top-tile';
+      tile.setAttribute('aria-label', `Number ${index + 1}: ${pin.name}'s pin at ${pin.place}, ${pin.likes} likes`);
+      tile.innerHTML =
+        mediaHtml(pin, true) +
+        '<span class="cp-reel-shade"></span>' +
+        `<span class="cp-rank-big">${index + 1}</span>` +
+        (pin.media === 'video' ? '<span class="cp-media-tag">▶ Reel</span>' : '') +
+        `<span class="cp-reel-words"><b>📍 ${escapeHtml(pin.place)}</b>` +
+        `<small>${HEART_ICON}${pin.likes.toLocaleString()}</small></span>`;
+      tile.addEventListener('click', () => openReelPlayer(city, viewer, topPins, index, tile));
+      row.appendChild(tile);
+      strip.appendChild(row);
+    });
+    playTilesWhileShowing(strip);
+  }
+
+  let reelPlayer = null;      // the full-screen player
+  let reelWatcher = null;     // plays the video that's on screen
+  let likesChanged = false;   // a like in the player: the top 10 gets redrawn when it closes
 
   function makeReelPlayer() {
     reelPlayer = document.createElement('section');
     reelPlayer.className = 'cp-reel-player';
     reelPlayer.hidden = true;
-    reelPlayer.setAttribute('aria-label', 'Reels');
+    reelPlayer.setAttribute('aria-label', 'Top pins this week');
     reelPlayer.innerHTML =
       '<div class="cp-reel-feed"></div>' +
-      `<button type="button" class="cp-reel-close" aria-label="Close reels">${CLOSE_ICON}</button>`;
+      `<button type="button" class="cp-reel-close" aria-label="Close">${CLOSE_ICON}</button>`;
     reelPlayer.querySelector('.cp-reel-close').addEventListener('click', () => closeReelPlayer());
     document.body.appendChild(reelPlayer);
   }
 
-  // full screen, starting at the reel you tapped; swipe (or scroll) up for the next one
-  function openReelPlayer(city, viewer, reels, startIndex, fromTile) {
+  // full screen, starting at the pin you tapped; swipe (or scroll) up for the next one
+  function openReelPlayer(city, viewer, pins, startIndex, fromTile) {
     if (!reelPlayer) {
       makeReelPlayer();
     }
@@ -972,21 +1123,31 @@
     for (const video of page.querySelectorAll('.cp-reel-tile video')) {
       video.pause();
     }
+    likesChanged = false;
     const feed = reelPlayer.querySelector('.cp-reel-feed');
     feed.innerHTML = '';
-    for (const reel of reels) {
-      feed.appendChild(makeFullReel(city, viewer, reel));
+    for (const pin of pins) {
+      feed.appendChild(makeFullReel(city, viewer, pin));
     }
+    // it fills the city page's window, exactly
+    const pageBox = page.getBoundingClientRect();
+    reelPlayer.style.left = pageBox.left + 'px';
+    reelPlayer.style.top = pageBox.top + 'px';
+    reelPlayer.style.width = pageBox.width + 'px';
+    reelPlayer.style.height = pageBox.height + 'px';
     reelPlayer.hidden = false;
     feed.scrollTop = startIndex * feed.clientHeight;
 
-    // the reel on screen plays (with sound, since you tapped to watch it); the others wait
+    // the video on screen plays (with sound, since you tapped to watch it); the others wait
     if (reelWatcher) {
       reelWatcher.disconnect();
     }
     reelWatcher = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const video = entry.target.querySelector('video');
+        if (!video) {
+          continue; // a picture
+        }
         if (entry.isIntersecting) {
           video.currentTime = 0;
           video.muted = false;
@@ -1004,12 +1165,12 @@
       reelWatcher.observe(fullReel);
     }
 
-    // it grows out of the tile you tapped
+    // it grows out of the tile you tapped, until it fills the page's window
     const tileBox = fromTile.getBoundingClientRect();
-    const fromClip = 'inset(' + tileBox.top + 'px ' + (innerWidth - tileBox.right) + 'px ' +
-      (innerHeight - tileBox.bottom) + 'px ' + tileBox.left + 'px round 16px)';
+    const fromClip = 'inset(' + (tileBox.top - pageBox.top) + 'px ' + (pageBox.right - tileBox.right) + 'px ' +
+      (pageBox.bottom - tileBox.bottom) + 'px ' + (tileBox.left - pageBox.left) + 'px round 16px)';
     reelPlayer.animate(
-      [{ clipPath: fromClip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }],
+      [{ clipPath: fromClip }, { clipPath: 'inset(0px 0px 0px 0px round 26px)' }],
       { duration: 420, easing: GROW_EASING }
     );
     reelPlayer.querySelector('.cp-reel-close').focus({ preventScroll: true });
@@ -1029,11 +1190,19 @@
       }
       reelPlayer.hidden = true;
       reelPlayer.querySelector('.cp-reel-feed').innerHTML = '';
+      if (!page || page.hidden || !pageCity) {
+        return;
+      }
+      // likes changed: a pin may have moved up (or onto) the top 10
+      if (likesChanged) {
+        const viewer = whoIsLooking(CITY_PAGES[pageCity.name]);
+        drawTopPins(pageCity, viewer);
+        likesChanged = false;
+        return;
+      }
       // the tiles on the page play again
-      if (page && !page.hidden) {
-        for (const video of page.querySelectorAll('.cp-reel-tile video')) {
-          video.play().catch(() => {});
-        }
+      for (const video of page.querySelectorAll('.cp-reel-tile video')) {
+        video.play().catch(() => {});
       }
     };
     if (atOnce) {
@@ -1047,58 +1216,65 @@
     fading.onfinish = finish;
   }
 
-  // one reel, full screen: the video, who posted it and where, and a like button
-  function makeFullReel(city, viewer, reel) {
-    const liked = new Set(readSaved(city.name, 'likedReels', []));
-    const youLikedIt = liked.has(reel.id);
-    const credit = creditFor(reel.src);
+  // one pin, full screen: the video or picture, who posted it and where, and a like button
+  function makeFullReel(city, viewer, pin) {
+    const credit = creditFor(pin.src);
     const fullReel = document.createElement('article');
-    fullReel.className = 'cp-full-reel';
+    fullReel.className = 'cp-full-reel' + (pin.media === 'photo' ? ' is-photo' : '');
+    const media = pin.media === 'video'
+      ? `<video src="${pin.src}" loop playsinline preload="metadata"></video>`
+      : `<img src="${pin.src}" alt="${escapeHtml(pin.place)}">`;
+    const creditWord = pin.media === 'video' ? 'Video' : 'Photo';
     fullReel.innerHTML =
-      `<video src="${reel.src}" loop playsinline preload="metadata"></video>` +
+      media +
       '<div class="cp-full-reel-shade"></div>' +
       '<div class="cp-full-reel-info">' +
         '<div class="cp-full-reel-who">' +
-          avatarHtml(reel.name) +
-          `<span><b>${escapeHtml(reel.name)}</b> ${LOCAL_TAG}<small>${escapeHtml(reel.neighborhood)} · ${howLongAgo(reel.postedAt)}</small></span>` +
+          avatarHtml(pin.name) +
+          `<span><b>${escapeHtml(pin.name)}</b> ${LOCAL_TAG}<small>${escapeHtml(pin.neighborhood)} · ${howLongAgo(pin.postedAt)}</small></span>` +
         '</div>' +
-        `<p>${escapeHtml(reel.caption)}</p>` +
-        `<span class="cp-full-reel-place">📍 ${escapeHtml(reel.place)}</span>` +
+        `<p>${escapeHtml(pin.caption)}</p>` +
+        `<span class="cp-full-reel-place">📍 ${escapeHtml(pin.place)}</span>` +
         (credit
-          ? `<a class="cp-full-reel-credit" href="${credit.link}" target="_blank" rel="noopener">Video: ${escapeHtml(credit.credit)} · ${escapeHtml(credit.license)}</a>`
+          ? `<a class="cp-full-reel-credit" href="${credit.link}" target="_blank" rel="noopener">${creditWord}: ${escapeHtml(credit.credit)} · ${escapeHtml(credit.license)}</a>`
           : '') +
       '</div>' +
-      `<button type="button" class="cp-full-reel-like${youLikedIt ? ' on' : ''}" aria-pressed="${youLikedIt}">` +
-        `${HEART_ICON}<span>${(reel.likes + (youLikedIt ? 1 : 0)).toLocaleString()}</span></button>`;
+      `<button type="button" class="cp-full-reel-like${pin.youLikedIt ? ' on' : ''}" aria-pressed="${pin.youLikedIt}">` +
+        `${HEART_ICON}<span>${pin.likes.toLocaleString()}</span></button>`;
 
-    // tap the video: pause or play it
+    // tap a video: pause or play it
     const video = fullReel.querySelector('video');
-    video.addEventListener('click', () => {
-      if (video.paused) {
-        video.play().catch(() => {});
-      } else {
-        video.pause();
-      }
-    });
+    if (video) {
+      video.addEventListener('click', () => {
+        if (video.paused) {
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      });
+    }
 
     // like (locals only, like the rest of the page)
     fullReel.querySelector('.cp-full-reel-like').addEventListener('click', event => {
       if (viewer !== 'local') {
-        showMessage('Only locals can like reels here.');
+        showMessage('Only locals can like pins here.');
         return;
       }
-      const likedNow = new Set(readSaved(city.name, 'likedReels', []));
+      const likedNow = new Set(readSaved(city.name, 'likedPins', []));
       const button = event.currentTarget;
-      if (likedNow.has(reel.id)) {
-        likedNow.delete(reel.id);
+      if (likedNow.has(pin.id)) {
+        likedNow.delete(pin.id);
+        pin.likes -= 1;
       } else {
-        likedNow.add(reel.id);
+        likedNow.add(pin.id);
+        pin.likes += 1;
       }
-      writeSaved(city.name, 'likedReels', [...likedNow]);
-      const likesNow = likedNow.has(reel.id);
-      button.classList.toggle('on', likesNow);
-      button.setAttribute('aria-pressed', String(likesNow));
-      button.querySelector('span').textContent = (reel.likes + (likesNow ? 1 : 0)).toLocaleString();
+      writeSaved(city.name, 'likedPins', [...likedNow]);
+      pin.youLikedIt = likedNow.has(pin.id);
+      likesChanged = true;
+      button.classList.toggle('on', pin.youLikedIt);
+      button.setAttribute('aria-pressed', String(pin.youLikedIt));
+      button.querySelector('span').textContent = pin.likes.toLocaleString();
     });
     return fullReel;
   }
@@ -1278,6 +1454,8 @@
   window.PinsCityPage = {
     hasPage: city => Boolean(CITY_PAGES[city.name]),
     open: openCityPage,
-    close: closeCityPage
+    close: closeCityPage,
+    isOpen: () => Boolean(page && !page.hidden && !closing),
+    cityNameForZip
   };
 })();

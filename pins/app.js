@@ -8259,6 +8259,7 @@
       landed = true;
       S.me.home = p;
       save();
+      map.setWelcomeMode(false); // signed up: the whole map is yours (and the flight can come down)
       whenReadyToFlyDown(p, findingSince, () => {
         hideSheet(); // out of the way, so the whole flight shows
         refresh();   // your pin waits on your spot
@@ -10599,6 +10600,7 @@
     if (keep !== 'reels') closeReels();
     if (keep !== 'explore') closeExplore();
     if (keep !== 'pop') closePop();
+    if (keep !== 'city' && window.PinsCityPage) window.PinsCityPage.close();
     if (view && view.v !== 'onboard' && view.v !== 'signin') hideSheet();
   }
   // closing a side bar window, by its button again or its X, tucks it back into that button
@@ -10641,6 +10643,26 @@
   $('#btnEvents').onclick = () => {
     closeAllWindows();
     document.dispatchEvent(new CustomEvent('pins:events-button'));
+  };
+
+  /* ---------- the City button ----------
+     Opens your city's page (city-page.js): the map flies over to your city, and the page grows
+     out of the button like the side bar's other windows. Your city is the one your ZIP code is
+     in, or else the city closest to your home spot. Pressing the button again tucks it back in. */
+  const CITY_ZOOM = 12.5;
+  $('#btnCity').onclick = () => {
+    const cityPages = window.PinsCityPage;
+    const cityNews = window.PinsCityNews;
+    if (!cityPages || !cityNews) return;
+    if (cityPages.isOpen()) {
+      cityPages.close();
+      return;
+    }
+    const mine = cityNews.myCity(S.me);
+    if (!mine) return toast("There's no city page near you yet.");
+    closeAllWindows('city');
+    map.flyTo([mine.city.lat, mine.city.lng], CITY_ZOOM, { duration: 1.4 });
+    cityPages.open(mine.city, mine.pinHead, null, $('#btnCity'));
   }; $('#btnReels').onclick =
 () => {
     if (!rwEl.hidden || !rlEl.hidden) return tuckReels();
@@ -11700,12 +11722,46 @@
     });
   }
 
+  /* ---------- the welcome screen's buttons ----------
+     Before you've signed up, the side bar's buttons, Pin in and "my location" still press down
+     like always, then give a little nudge (a shake side to side), but they don't open anything.
+     (This listens before the buttons' own handlers, and stops the tap from reaching them.) */
+  const WELCOME_LOCKED_BUTTONS = '.dock button, #btnPin, #btnLocate';
+
+  // a little shake side to side (the "translate" part, so it adds to any press animation)
+  function nudge(element) {
+    if (!element.animate || calm()) return;
+    element.animate(
+      [
+        { translate: '0 0' },
+        { translate: '-5px 0' },
+        { translate: '4px 0' },
+        { translate: '-3px 0' },
+        { translate: '2px 0' },
+        { translate: '0 0' }
+      ],
+      { duration: 380, easing: 'ease-out' }
+    );
+  }
+
+  document.addEventListener('click', event => {
+    if (S.me) return; // signed up: every button works
+    const button = event.target.closest(WELCOME_LOCKED_BUTTONS);
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    nudge(button);
+  }, true);
+
   /* ---------- start ---------- */
   pinScale(); refresh();
   if (!S.me) {
-    // signing up: the sign-up window sits over the slowly turning globe
+    // signing up: the sign-up window sits over the slowly turning globe. Until you've signed up,
+    // zooming in stops at about a state (see setWelcomeMode in map3d.js), and the buttons only
+    // nudge (see "the welcome screen's buttons").
     openSheet('onboard');
     map.showSpinningGlobe(CENTER, screenCoveredBySignUpWindow());
+    map.setWelcomeMode(true);
   } else {
     // a live pin whose time ran out while the app was closed is off now
     const liveTimeRanOut = S.me.live && S.me.liveUntil && S.me.liveUntil <= Date.now();

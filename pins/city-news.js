@@ -342,7 +342,52 @@
   // middle of the screen, pointing down at the pin. A city with its own big page (Norfolk, see
   // city-page.js) has a widen button there that opens the big page.
   function openPin(city, pinHead) {
+    // The welcome screen (nobody signed up yet): on a computer, a small window says where the
+    // place is (nothing more until you sign up); on a phone, the pin only wiggles.
+    if (!someoneIsSignedIn()) {
+      const onAComputer = innerWidth >= COMPUTER_WIDTH;
+      if (onAComputer) {
+        openNews(city, pinHead, false, true);
+      } else {
+        wigglePin(pinHead);
+      }
+      return;
+    }
     openNews(city, pinHead);
+  }
+
+  const COMPUTER_WIDTH = 800;          // screens at least this wide count as a computer (like app.js)
+
+  // the full names of the states, for saying where a city is
+  const STATE_NAMES = { VA: 'Virginia', FL: 'Florida' };
+
+  // true once someone is signed in: the app keeps your account in this browser under 'pins.v1'
+  // (see KEY in app.js), and a signed-in app has "me" in it
+  function someoneIsSignedIn() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pins.v1'));
+      return Boolean(saved && saved.me);
+    } catch (problem) {
+      return false;
+    }
+  }
+
+  // a little wiggle on the pin's head (the "rotate" part, so it adds to how the pin is drawn)
+  function wigglePin(pinHead) {
+    if (!pinHead.animate) {
+      return;
+    }
+    pinHead.animate(
+      [
+        { rotate: '0deg' },
+        { rotate: '-14deg' },
+        { rotate: '11deg' },
+        { rotate: '-7deg' },
+        { rotate: '4deg' },
+        { rotate: '0deg' }
+      ],
+      { duration: 450, easing: 'ease-out' }
+    );
   }
 
   // true when a city has its own big page (city-page.js)
@@ -803,7 +848,8 @@
 
   // the window grows out of the pin, from the tip of its sharp point
   // noGrowing: show it at once (coming back from the big city page, which shrinks into it)
-  function openNews(city, pinHead, noGrowing) {
+  // onlyWhereItIs: the welcome screen, before signing up: the window just says where the place is
+  function openNews(city, pinHead, noGrowing, onlyWhereItIs) {
     // a window still shrinking into another pin: finish that first
     if (shrinking) {
       shrinking.cancel();
@@ -814,19 +860,26 @@
     openPinHead = pinHead;
 
     // a city with its own big page: the widen button, and a row that opens the page
-    const bigPage = hasBigPage(city);
+    const bigPage = hasBigPage(city) && !onlyWhereItIs;
     newsWindow.querySelector('.cn-grow').hidden = !bigPage;
     const openPageRow = newsWindow.querySelector('.cn-open-page');
     openPageRow.hidden = !bigPage;
     if (bigPage) {
-      openPageRow.innerHTML = `<b>Open the ${city.name} page</b><small>Reels, top restaurants and the city board</small><span aria-hidden="true">›</span>`;
+      openPageRow.innerHTML = `<b>Open the ${city.name} page</b><small>Local news, top pins, top restaurants and the city board</small><span aria-hidden="true">›</span>`;
     }
 
     // the globe holds still while you read (it turns again when the window closes)
     pinsMap.holdSpin('news');
     newsWindow.hidden = false;
-    if (city.isLandmark) {
+    newsWindow.classList.toggle('cn-preview', bigPage);
+    if (onlyWhereItIs) {
+      showWhereItIs(city);
+    } else if (city.isLandmark) {
       showNoAccessYet(city);
+    } else if (bigPage) {
+      // a city with a page: the small window is just a preview, the city's name and a row
+      // that opens its page (the news is on the page)
+      showPagePreview(city);
     } else {
       // the header says where the news is from: the city and its state, like "Norfolk, VA"
       newsWindow.querySelector('.cn-icon').innerHTML = PLACE_ICON;
@@ -835,7 +888,10 @@
       showHeadlinesFor(city);
     }
     placeNewsWindow();
-    slidePinIntoPlace();
+    // (on the welcome screen the globe stays put, next to the sign-up window)
+    if (!onlyWhereItIs) {
+      slidePinIntoPlace();
+    }
     if (noGrowing) {
       return;
     }
@@ -954,13 +1010,24 @@
       }
     }
 
+    // the sign-up window on the left (the welcome screen, on a computer)
+    let left = margin;
+    const signUpWindow = document.getElementById('sheet');
+    if (isShowing(signUpWindow)) {
+      const box = signUpWindow.getBoundingClientRect();
+      const onTheLeftSide = box.right < innerWidth / 2;
+      if (onTheLeftSide) {
+        left = Math.max(left, box.right + GAP_FROM_CONTROLS);
+      }
+    }
+
     let top = margin;
     const switcher = document.querySelector('.region-switcher');
     if (isShowing(switcher)) {
       top = Math.max(top, switcher.getBoundingClientRect().bottom + GAP_FROM_CONTROLS);
     }
 
-    return { left: margin, top, right, bottom: innerHeight - margin };
+    return { left, top, right, bottom: innerHeight - margin };
   }
 
   function placeNewsWindow() {
@@ -1059,8 +1126,8 @@
   // How tall the window will be once it's filled in: a city's news fills the whole card height
   // (it's still loading when the map slides); a landmark's window is only as tall as its words.
   function plannedWindowHeight() {
-    const isACity = openCity && !openCity.isLandmark;
-    if (isACity) {
+    const showsTheNews = openCity && !openCity.isLandmark && !newsWindow.classList.contains('cn-preview');
+    if (showsTheNews) {
       return cardHeight();
     }
     const maxHeightBefore = newsWindow.style.maxHeight;
@@ -1106,6 +1173,41 @@
   addEventListener('resize', keepWindowOnPin);
 
   /* ---------- a landmark somewhere Pins isn't open yet ---------- */
+
+  // a city with a page: its name, where it is, and the row that opens the page (nothing else)
+  function showPagePreview(city) {
+    stopUpdatingBySelf();
+    const stateName = STATE_NAMES[city.state] || city.state;
+    newsWindow.querySelector('.cn-icon').innerHTML = PLACE_ICON;
+    newsWindow.querySelector('.cn-title').textContent = city.header || `${city.name}, ${city.state}`;
+    newsWindow.querySelector('.cn-sub').textContent = `City page · ${stateName}`;
+    newsWindow.querySelector('.cn-body').innerHTML = '';
+  }
+
+  // the welcome screen: the place's name, where it is, and a nudge to sign up
+  function showWhereItIs(place) {
+    stopUpdatingBySelf();
+    let name = place.name;
+    let where = place.where;
+    if (!place.isLandmark) {
+      const stateName = STATE_NAMES[place.state] || place.state;
+      name = place.header ? place.header.split(',')[0] : place.name;
+      where = `${stateName}, United States`;
+    }
+    newsWindow.querySelector('.cn-icon').innerHTML = PLACE_ICON;
+    newsWindow.querySelector('.cn-title').textContent = name;
+    newsWindow.querySelector('.cn-sub').textContent = where;
+
+    const body = newsWindow.querySelector('.cn-body');
+    body.innerHTML = '';
+    const note = document.createElement('p');
+    note.className = 'cn-note cn-where-note';
+    note.textContent = place.isLandmark
+      ? `📍 ${place.name} is in ${place.where}.`
+      : `📍 ${name} is in ${where}. Sign up to see what's happening here.`;
+    body.appendChild(note);
+    body.scrollTop = 0;
+  }
 
   function showNoAccessYet(landmark) {
     stopUpdatingBySelf();
@@ -1470,11 +1572,35 @@
   }
 
   // the city pages (city-page.js) show the same news, so they borrow these
+  // Your city: the one your ZIP code is in, or else the city closest to your home spot.
+  // Gives back { city, pinHead }, or null.
+  function myCity(me) {
+    if (!me) {
+      return null;
+    }
+    const cities = newsPins.filter(newsPin => !newsPin.city.isLandmark);
+    const byZip = window.PinsCityPage && window.PinsCityPage.cityNameForZip(me.zip);
+    let found = cities.find(newsPin => newsPin.city.name === byZip);
+    if (!found && Array.isArray(me.home)) {
+      const [homeLat, homeLng] = me.home;
+      let closestDistance = Infinity;
+      for (const newsPin of cities) {
+        const distance = Math.hypot(newsPin.city.lat - homeLat, newsPin.city.lng - homeLng);
+        if (distance < closestDistance) {
+          closestDistance = distance;
+          found = newsPin;
+        }
+      }
+    }
+    return found ? { city: found.city, pinHead: found.parts.head } : null;
+  }
+
   window.PinsCityNews = {
     loadHeadlines,
     makeHeadlineRow,
     makeLocalSiteLinks,
-    backToSmallWindow
+    backToSmallWindow,
+    myCity
   };
 
   waitForMap();

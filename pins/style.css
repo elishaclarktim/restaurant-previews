@@ -11660,3 +11660,253 @@ body.map-moving .region-switcher {
   font-size: 24px;
   line-height: 1
 }
+
+/* ---------- the weather, small in the top right corner (see weather.js) ---------- */
+.weather-corner {
+  position: fixed;
+  z-index: 1005;                      /* over the map, under the app's windows */
+  top: calc(12px + var(--sat, 0px));
+  right: calc(14px + env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--line-soft);
+  color: #fff;
+  font: 700 13px var(--font);
+  pointer-events: none;               /* just to look at: taps go to the map underneath */
+  animation: fadein .4s ease
+}
+
+.weather-corner[hidden] {
+  display: none
+}
+
+.wc-icon {
+  display: grid;
+  color: #fff
+}
+
+/* the little white weather icon */
+.wc-icon svg {
+  width: 16px;
+  height: 16px
+}
+
+/* the welcome screen and the city page cover it */
+.events-only .weather-corner {
+  display: none
+}
+
+/* ---------- pictures in Reels, likes on the tiles, and the top 10 this week (city-page.js) ---------- */
+.cp-reel-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .3s var(--ease)
+}
+
+.cp-reel-tile:hover img {
+  transform: scale(1.05)
+}
+
+/* the likes, top left of a Reels tile */
+.cp-reel-likes {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .5);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800
+}
+
+.cp-reel-likes svg,
+.cp-top-tile small svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  stroke: none
+}
+
+.cp-top-tile small svg {
+  color: var(--accent);
+  vertical-align: -1px;
+  margin-right: 3px
+}
+
+/* the top 10 row: tiles with a big rank number */
+.cp-top-strip {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none
+}
+
+.cp-top-strip::-webkit-scrollbar {
+  display: none
+}
+
+.cp-top-strip li {
+  flex: none;
+  scroll-snap-align: start
+}
+
+.cp-top-tile {
+  width: 150px;
+  height: 190px
+}
+
+.cp-rank-big {
+  position: absolute;
+  top: 4px;
+  left: 10px;
+  color: #fff;
+  font: 900 42px/1 var(--font);
+  letter-spacing: -.04em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .7)
+}
+
+/* number 1 gets gold */
+.cp-top-strip li:first-child .cp-rank-big {
+  color: #ffd23f
+}
+
+.cp-media-tag {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800
+}
+
+/* a picture, full screen: fills the screen and drifts slowly, like it's being filmed */
+.cp-full-reel img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: cp-slow-drift 14s ease-in-out infinite alternate
+}
+
+@keyframes cp-slow-drift {
+  from {
+    transform: scale(1.02)
+  }
+
+  to {
+    transform: scale(1.12) translate(-2%, -1%)
+  }
+}
+
+@media (min-width: 821px) {
+  .cp-full-reel img {
+    width: min(100%, calc(100vh * 9 / 16));
+    display: block;
+    margin: 0 auto
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-full-reel img {
+    animation: none
+  }
+}
+
+@media (max-width: 820px) {
+  .cp-top-tile {
+    width: 128px;
+    height: 168px
+  }
+}
+
+/* a city's small window is only a preview: its name and the row that opens its page */
+.city-news.cn-preview .cn-body {
+  display: none
+}
+
+.city-news.cn-preview .cn-open-page {
+  margin-bottom: 12px
+}
+
+/* nothing here yet (a new city page's board and top pins) */
+.cp-empty {
+  padding: 18px 16px;
+  border-radius: 16px;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none
+}
+
+.cp-top-strip .cp-empty {
+  flex: 1
+}
+
+/* ---------- the top pins player fills the city page's window, not the whole screen ----------
+   city-page.js sets its left, top, width and height to the page's box. "cqh" is a hundredth of
+   the player's own height, so the phone-shaped reel fits the window instead of the screen. */
+.cp-reel-player {
+  inset: auto;
+  border-radius: 26px;
+  overflow: hidden;
+  container-type: size
+}
+
+@media (min-width: 821px) {
+  .cp-full-reel video,
+  .cp-full-reel img {
+    width: min(100%, calc(100cqh * 9 / 16))
+  }
+}
+
+.cp-full-reel-info {
+  left: max(18px, calc(50% - min(50%, 100cqh * 9 / 32) + 18px));
+  bottom: 28px
+}
+
+.cp-full-reel-like {
+  right: max(18px, calc(50% - min(50%, 100cqh * 9 / 32) + 18px));
+  bottom: 40px
+}
+
+/* buttons the side bar keeps but doesn't show (the old Reels button) */
+.dk[hidden] {
+  display: none
+}
+
+/* inside the page's window, the notch is already out of the way */
+.cp-reel-close {
+  top: 16px
+}
+
+/* ---------- overlaps.js: something covered by a more important thing on the map fades out ---------- */
+.pinwrap,
+.news-pin {
+  transition: opacity .25s ease
+}
+
+.covered-up {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+.covered-up * {
+  pointer-events: none !important
+}
