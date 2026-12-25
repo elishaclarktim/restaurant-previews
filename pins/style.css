@@ -15284,3 +15284,19 @@ button.st-add {
   touch-action: pan-y;
   transform: translate3d(0, 0, 0)
 }
+
+/* ---------- opening a post: smooth, no lag ----------
+   - the flying photo moves only with transform and clip-path (see flyPhoto in app.js), and gets its
+     own graphics layer for the flight; its rounded shape comes from the clip, not border-radius
+   - the profile behind blurs faster, so the expensive blur is done by the time the photo lands */
+.flyph {
+  will-change: transform, clip-path;
+  border-radius: 0;
+  box-shadow: none;
+  transform-origin: 50% 50%
+}
+
+.viewer-open #pop,
+.viewer-open #explore {
+  transition: filter .22s ease, opacity .22s ease
+}

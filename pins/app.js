@@ -5579,7 +5579,11 @@
         '';
     }
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // a copy of a photo that flies between the grid and the post window
+    /* a copy of a photo that flies between the grid and the post window.
+       It moves only with transform and clip-path, which the phone's graphics chip does by itself:
+       nothing on the page has to be measured and laid out again on each frame, so it stays smooth.
+         - the copy is drawn once at the bigger of the two sizes (so it stays sharp), then scaled
+         - clip-path trims it to the shape of the tile or the post photo, with their round corners */
     function flyPhoto(el, from, to, rFrom, rTo, ms) {
       const g = document.createElement('div');
       g.className = 'flyph';
@@ -5589,19 +5593,33 @@
         c.currentTime = el.currentTime;
         c.play().catch(() => {});
       }
-      const put = (r, rad) => Object.assign(g.style, {
-        left: r.left + 'px',
-        top: r.top + 'px',
-        width: r.width + 'px',
-        height: r.height + 'px',
-        borderRadius: rad
+      const fromArea = from.width * from.height;
+      const toArea = to.width * to.height;
+      const base = fromArea > toArea ? from : to;
+      Object.assign(g.style, {
+        left: base.left + 'px',
+        top: base.top + 'px',
+        width: base.width + 'px',
+        height: base.height + 'px'
       });
-      put(from, rFrom);
+      // where the copy is, how big, and how it's trimmed, to look exactly like the rectangle r
+      const lookLike = (r, corner) => {
+        const scale = Math.max(r.width / base.width, r.height / base.height);
+        const trimSides = (base.width - r.width / scale) / 2;
+        const trimTopAndBottom = (base.height - r.height / scale) / 2;
+        const moveRight = (r.left + r.width / 2) - (base.left + base.width / 2);
+        const moveDown = (r.top + r.height / 2) - (base.top + base.height / 2);
+        const roundCorner = parseFloat(corner) / scale;
+        const clip = `inset(${trimTopAndBottom}px ${trimSides}px round ${roundCorner}px)`;
+        g.style.transform = `translate(${moveRight}px, ${moveDown}px) scale(${scale})`;
+        g.style.clipPath = clip;
+        g.style.webkitClipPath = clip;
+      };
+      lookLike(from, rFrom);
       document.body.appendChild(g);
       void g.offsetWidth;
-      g.style.transition =
-        `left ${ms}ms var(--ease),top ${ms}ms var(--ease),width ${ms}ms var(--ease),height ${ms}ms var(--ease),border-radius ${ms}ms var(--ease)`;
-      put(to, rTo);
+      g.style.transition = `transform ${ms}ms var(--ease), clip-path ${ms}ms var(--ease), -webkit-clip-path ${ms}ms var(--ease)`;
+      lookLike(to, rTo);
       return new Promise(res => setTimeout(() => {
         res();
         requestAnimationFrame(() => g.remove());
@@ -5624,7 +5642,11 @@
         'explore' ?
         `<b>${exMode === 'trending' ? 'Trending' : 'Explore'}</b><small>${exMode === 'trending' ? 'Hot pins near you and worldwide' : 'Pins from around the world'}</small>` :
         `<b>${p.userId === 'me' ? 'Your pins' : `${esc(first(p.userId))}'s pins`}</b><small>${posts.length} ${posts.length === 1 ? 'pin' : 'pins'}</small>`;
-      viewerBody.innerHTML = posts.map(bigPost).join('');
+      /* Opening fast: only the tapped post is built first, so the photo can start growing right away.
+         The rest of the posts, and the map gliding to the post's spot, wait until the photo has landed
+         (building them, or moving the map, while the photo flies is what made opening stutter). */
+      const tappedIsInTheList = posts.some(post => post.id === pid);
+      viewerBody.innerHTML = tappedIsInTheList ? bigPost(p) : posts.map(bigPost).join('');
       viewer.classList.remove('closing');
       viewer.hidden = false;
       // the profile (or list) behind blurs, so the posts window stands out clearly
@@ -5635,20 +5657,38 @@
         preventScroll: true
       });
       viewer.dataset.at = '';
-      followPost(pid);
+      syncPostMusic(pid); // the song starts right away
+      const addTheOtherPosts = () => {
+        const stillOpenOnThisPost = viewing && viewing.pid === pid && el && el.isConnected;
+        if (!tappedIsInTheList || !stillOpenOnThisPost) {
+          return;
+        }
+        const tappedAt = posts.findIndex(post => post.id === pid);
+        const postsBefore = posts.slice(0, tappedAt).map(bigPost).join('');
+        const postsAfter = posts.slice(tappedAt + 1).map(bigPost).join('');
+        el.insertAdjacentHTML('beforebegin', postsBefore);
+        el.insertAdjacentHTML('afterend', postsAfter);
+        viewerBody.scrollTop = el.offsetTop; // the tapped post stays exactly where it is
+      };
       // the tapped photo widens out of its tile into the post
       const src = tile && tile.querySelector('.ph'),
         dst = el && el.querySelector('.vp-media .ph');
-      if (!src || !dst || calm()) return;
+      if (!src || !dst || calm()) {
+        addTheOtherPosts();
+        followPost(pid);
+        return;
+      }
       viewer.dataset.busy = '1';
       dst.style.visibility = 'hidden';
       tile.style.visibility = 'hidden';
       viewer.classList.add('opening');
-      flyPhoto(src, src.getBoundingClientRect(), dst.getBoundingClientRect(), '16px', '0px', 420).then(() => {
+      flyPhoto(src, src.getBoundingClientRect(), dst.getBoundingClientRect(), '16px', '0px', 340).then(() => {
         dst.style.visibility = '';
         tile.style.visibility = '';
         viewer.classList.remove('opening');
         delete viewer.dataset.busy;
+        addTheOtherPosts();
+        followPost(pid);
       });
     }
     // posts opened from Trending, Search or a list: the map behind glides to where each one was pinned,
