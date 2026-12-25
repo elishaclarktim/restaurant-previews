@@ -14191,3 +14191,88 @@ html.profile-open .region-switcher {
     rgba(14, 16, 20, .34);
   border-radius: 16px
 }
+
+/* ---------- a profile picture on its own (tapping someone's picture when they have no story):
+   just the circle, over everything blurred behind it, like Instagram. Only the X at the top. ---------- */
+.story.st-picture-only {
+  background: rgba(6, 8, 12, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%)
+}
+
+.story.st-picture-only .st-frame {
+  background: none
+}
+
+.story.st-picture-only .st-bars,
+.story.st-picture-only .st-who,
+.story.st-picture-only .st-reply,
+.story.st-picture-only .st-media::before {
+  display: none
+}
+
+.story.st-picture-only .st-top {
+  justify-content: flex-end;
+  background: none
+}
+
+.story.st-picture-only .st-media:has(.st-pp) {
+  background: none
+}
+
+/* the picture can be pinched and dragged (app.js followPinchAndDrag) */
+.story.st-picture-only .st-pp {
+  touch-action: none;
+  will-change: transform;
+  cursor: grab
+}
+
+/* the + for adding to your story: no dark ring around it */
+.st-add {
+  border: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35)
+}
+
+/* ---------- a widened profile fills the whole screen: the cover reaches the very top and both
+   edges (no fade at the top); everything under it sits in a column in the middle ---------- */
+.pop.big {
+  border-radius: 0
+}
+
+.pop.big .pop-body {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent)
+}
+
+.pop.big .cover {
+  height: calc(150px + var(--sat, 0px));
+  border-radius: 0 0 26px 26px
+}
+
+.pop.big .prof,
+.pop.big .grid,
+.pop.big .fine {
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box
+}
+
+/* the settings button on your cover sits below the phone's clock and notch */
+.pop.big .prof-menu {
+  top: calc(12px + var(--sat, 0px))
+}
+
+/* ---------- the app reaches the very bottom of the phone ----------
+   The map was as tall as the space above Safari's bar at the bottom, which left a black strip
+   there. It's now as tall as the whole screen, and goes on under that bar. */
+#map {
+  top: 0;
+  bottom: auto;
+  height: 100lvh
+}
+
+html,
+body {
+  min-height: 100lvh
+}

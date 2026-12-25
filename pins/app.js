@@ -3835,9 +3835,12 @@
       $('#stBars').innerHTML = list.map((x, k) => `<i><b style="width:${k < story.i ? 100 : 0}%"></b></i>`).join('');
       $('#stReply').hidden = !s || id === 'me';
       $('#stIn').placeholder = `Reply to @${u.handle}…`;
-      if (!s) { // no story: their profile picture, big
+      // no story: just their profile picture, in a circle, over everything (like Instagram)
+      stEl.classList.toggle('st-picture-only', !s);
+      if (!s) {
         const src = picOf(u);
         stMedia.innerHTML = `<div class="st-pp">${src ? `<img src="${esc(src)}" alt="">` : SIL}</div>`;
+        followPinchAndDrag(stMedia.querySelector('.st-pp'));
         return;
       }
       S.storySeen[s.id] = 1;
@@ -3877,6 +3880,91 @@
         story.raf = requestAnimationFrame(tick);
       };
       story.raf = requestAnimationFrame(tick);
+    }
+
+    /* The profile picture can be pinched bigger and dragged around (what's behind it shows through
+       around it), and springs back to the middle when you let go, like Instagram. A quick tap
+       on it closes it. */
+    function followPinchAndDrag(picture) {
+      const fingers = new Map(); // finger id -> where it is
+      let start = null;          // the picture's size and spot when the fingers last changed
+      let now = { scale: 1, x: 0, y: 0 };
+      let tapStartedAt = 0;
+      let movedFar = false;
+      const MOST_ZOOM = 4;
+      const TAP_MS = 250;
+      const TAP_WOBBLE = 8;
+
+      const draw = () => {
+        picture.style.transform = `translate(${now.x}px, ${now.y}px) scale(${now.scale})`;
+      };
+      const middleOf = () => {
+        const points = [...fingers.values()];
+        const x = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+        const y = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+        return { x, y };
+      };
+      const spreadOf = () => {
+        const points = [...fingers.values()];
+        return points.length < 2 ? 0 : Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      };
+      // the fingers changed (one more, or one fewer): carry on from where the picture is now
+      const startOver = () => {
+        start = { scale: now.scale, x: now.x, y: now.y, middle: middleOf(), spread: spreadOf() };
+      };
+
+      picture.addEventListener('pointerdown', event => {
+        event.stopPropagation(); // not a swipe of the whole viewer
+        picture.setPointerCapture(event.pointerId);
+        if (fingers.size === 0) {
+          tapStartedAt = performance.now();
+          movedFar = false;
+        }
+        fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        picture.getAnimations().forEach(animation => animation.cancel());
+        startOver();
+      });
+      picture.addEventListener('pointermove', event => {
+        if (!fingers.has(event.pointerId)) {
+          return;
+        }
+        event.stopPropagation();
+        fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        const middle = middleOf();
+        now.x = start.x + (middle.x - start.middle.x);
+        now.y = start.y + (middle.y - start.middle.y);
+        if (fingers.size >= 2 && start.spread > 0) {
+          now.scale = Math.min(MOST_ZOOM, Math.max(1, start.scale * (spreadOf() / start.spread)));
+        }
+        if (Math.hypot(now.x, now.y) > TAP_WOBBLE || now.scale > 1.02) {
+          movedFar = true;
+        }
+        draw();
+      });
+      const letGo = event => {
+        if (!fingers.has(event.pointerId)) {
+          return;
+        }
+        event.stopPropagation();
+        fingers.delete(event.pointerId);
+        if (fingers.size > 0) {
+          startOver();
+          return;
+        }
+        const wasATap = !movedFar && performance.now() - tapStartedAt < TAP_MS;
+        if (wasATap) {
+          closeStory();
+          return;
+        }
+        // all fingers off: back to the middle, at its own size
+        const from = picture.style.transform;
+        now = { scale: 1, x: 0, y: 0 };
+        picture.style.transform = '';
+        picture.animate([{ transform: from }, { transform: 'none' }],
+          { duration: 300, easing: 'cubic-bezier(.2, .9, .25, 1.05)' });
+      };
+      picture.addEventListener('pointerup', letGo);
+      picture.addEventListener('pointercancel', letGo);
     }
 
     function stStep(d) {
@@ -3963,6 +4051,7 @@
       const done = () => {
         if (story) return;
         stEl.hidden = true;
+        stEl.classList.remove('st-picture-only');
         stMedia.innerHTML = '';
         stFrame().getAnimations().forEach(a => a.cancel());
         stEl.getAnimations().forEach(a => a.cancel());
@@ -5966,16 +6055,13 @@
         const cs = getComputedStyle(document.documentElement),
           top = parseFloat(cs.getPropertyValue('--sat')) || 0,
           bot = parseFloat(cs.getPropertyValue('--sab')) || 0;
-        // a column in the middle of the screen, like the city page (the side bar steps away)
-        const EDGE = 12;
-        const WIDEST = 680;
-        const TOP_GAP = 20; // level with the temperature in the corner
-        const w = Math.min(WIDEST, W - 2 * EDGE);
+        // the whole screen: its cover reaches the very top and both edges, and what's under the
+        // cover sits in a column in the middle (style.css: .pop.big). The side bar steps away.
         return {
-          x: (W - w) / 2,
-          y: TOP_GAP + top,
-          w,
-          h: H - TOP_GAP - EDGE - top - bot,
+          x: 0,
+          y: 0,
+          w: W,
+          h: H,
           side: ''
         };
       }
