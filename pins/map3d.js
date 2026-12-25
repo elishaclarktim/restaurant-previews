@@ -148,7 +148,10 @@
   // On the welcome screen (before signing up), zooming in stops at about a whole state on screen,
   // everywhere on the globe, and never goes into Virginia or Florida. Zooming out always works.
   const WELCOME_MOST_ZOOM = 5.5;        // map-engine zoom: about a state (still a round globe, see GLOBE_FLAT_FROM_ZOOM)
-  const NO_ACCESS_MESSAGE_EVERY_MS = 2500; // the "no access" message shows at most this often
+  const NO_ACCESS_MESSAGE_EVERY_MS = 2500;
+  // zooming in this close to an open region (from the middle of the screen to its nearest edge)
+  // glides you into it, instead of saying you don't have access
+  const NEAR_AN_OPEN_REGION_KM = 600; // the "no access" message shows at most this often
 
   /* ---------- screen points (pixels) ---------- */
 
@@ -378,6 +381,17 @@
   // the region with this id, or null if there isn't one
   function findRegion(id) {
     return REGIONS.find(region => region.id === id) || null;
+  }
+
+  // kilometers between two spots on the earth
+  function kilometersBetween(lat1, lng1, lat2, lng2) {
+    const EARTH_RADIUS_KM = 6371;
+    const toRadians = degrees => degrees * Math.PI / 180;
+    const latChange = toRadians(lat2 - lat1);
+    const lngChange = toRadians(lng2 - lng1);
+    const a = Math.sin(latChange / 2) ** 2 +
+      Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(lngChange / 2) ** 2;
+    return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(a));
   }
 
   // true when a spot ([lng, lat]) is inside a region's edges
@@ -756,6 +770,56 @@
       return null;
     }
 
+    // the open region closest to the middle of the screen, if it's within nearKilometers of it
+    // (measured to the region's nearest edge, so being just off the coast counts as close)
+    nearestOpenRegion(nearKilometers) {
+      const center = this.gl.getCenter();
+      let closest = null;
+      let closestKilometers = nearKilometers;
+      for (const region of REGIONS) {
+        const isOpen = region.edges && OPEN_REGIONS.includes(region.id);
+        if (!isOpen) {
+          continue;
+        }
+        const [west, south, east, north] = region.edges;
+        const nearestLng = Math.min(east, Math.max(west, center.lng));
+        const nearestLat = Math.min(north, Math.max(south, center.lat));
+        const kilometers = kilometersBetween(center.lat, center.lng, nearestLat, nearestLng);
+        if (kilometers <= closestKilometers) {
+          closest = region;
+          closestKilometers = kilometers;
+        }
+      }
+      return closest;
+    }
+
+    // a smooth glide down into an open region, from wherever the camera is now
+    glideIntoRegion(region) {
+      if (this.glidingIn) {
+        return;
+      }
+      this.glidingIn = true;
+      this.stopSpin();
+      this.enterRegion(region, true); // its edges go on once the glide lands (see finishRegionSwitch)
+      this.gl.setMaxZoom(this.fullMaxZoom); // the world's zoom limit comes off before the glide starts
+      const [west, south, east, north] = region.edges;
+      const fit = this.gl.cameraForBounds([[west, south], [east, north]], { pitch: 0, bearing: 0 });
+      const GLIDE_MS = 2200;
+      const REGION_VIEW_TILT = 30;
+      this.gl.flyTo({
+        center: fit ? fit.center : regionMiddle(region),
+        zoom: fit ? fit.zoom : this.gl.getZoom() + 2,
+        pitch: REGION_VIEW_TILT,
+        bearing: 0,
+        duration: GLIDE_MS,
+        curve: 1.2,       // a gentle arc, not a big jump up and down
+        essential: true
+      });
+      this.gl.once('moveend', () => {
+        this.glidingIn = false;
+      });
+    }
+
     // true when zooming in is locked: looking at the whole world, and not over an open region
     worldIsLocked() {
       return this.inWholeWorld() && !this.openRegionAtCenter();
@@ -814,7 +878,16 @@
         this.enterRegion(openRegion, false);
         return;
       }
-      // zoomed in over an open region, then dragged off it: back out to the globe
+      // zoomed in a little and just off an open region (over the ocean or the next state):
+      // glide on into it instead of being pushed back out
+      if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01 && !this.leavingRegion) {
+        const closeBy = this.nearestOpenRegion(NEAR_AN_OPEN_REGION_KM);
+        if (closeBy) {
+          this.glideIntoRegion(closeBy);
+          return;
+        }
+      }
+      // zoomed in over an open region, then dragged far off it: back out to the globe
       // (not while the camera is rising out of a region on its way to the globe)
       if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01 && !this.leavingRegion) {
         this.showNoAccess();
@@ -919,9 +992,16 @@
         return;
       }
       const atTheLimit = this.gl.getZoom() >= WORLD_LOCK_ZOOM - 0.05;
-      if (atTheLimit) {
-        this.showNoAccess();
+      if (!atTheLimit || this.glidingIn) {
+        return;
       }
+      // close to an open region (Virginia, Florida): glide right into it instead of stopping
+      const closeBy = this.nearestOpenRegion(NEAR_AN_OPEN_REGION_KM);
+      if (closeBy) {
+        this.glideIntoRegion(closeBy);
+        return;
+      }
+      this.showNoAccess();
     }
 
     showNoAccess() {
