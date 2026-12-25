@@ -175,9 +175,90 @@
       corner.hidden = false;
       lastUpdated = Date.now();
       showingFor = spotKey;
+      // tell the rain, snow and clouds (weather-effects.js and sky-life.js)
+      lastWeather = { code: now.weather_code, isDay: now.is_day === 1, lat, lng };
+      tellTheSky();
     } catch (problem) {
       // offline, or the weather service is down: keep showing what was there
     }
+  }
+
+  /* ---------- the weather on the map ----------
+     Whenever the weather changes, or the map moves, this tells the rest of the app with a
+     "pins:weather" event: weather-effects.js makes it rain or snow on the map, and sky-life.js
+     turns its clouds gray. It only counts when the weather is for the place you're looking at
+     (the city you're zoomed into, or your home area); anywhere else the sky stays clear. */
+  const HOME_AREA_KM = 60;   // looking within this far of your home spot counts as looking at home
+  let lastWeather = null;    // { code, isDay, lat, lng } for the weather showing now
+
+  // how far apart two spots are, in kilometers (on a round Earth)
+  function kilometersApart(lat1, lng1, lat2, lng2) {
+    const EARTH_RADIUS_KM = 6371;
+    const toRadians = Math.PI / 180;
+    const latChange = (lat2 - lat1) * toRadians;
+    const lngChange = (lng2 - lng1) * toRadians;
+    const halfChord = Math.sin(latChange / 2) ** 2 +
+      Math.cos(lat1 * toRadians) * Math.cos(lat2 * toRadians) * Math.sin(lngChange / 2) ** 2;
+    return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(halfChord));
+  }
+
+  // true when the map is zoomed in on the place the weather is for
+  function weatherIsWhereYouLook() {
+    const mapElement = document.getElementById('map');
+    const pinsMap = mapElement && mapElement.pinsMap;
+    if (!lastWeather || !pinsMap || !pinsMap.gl) {
+      return false;
+    }
+    if (pinsMap.getZoom() < CITY_WEATHER_FROM_ZOOM) {
+      return false;
+    }
+    const middle = pinsMap.gl.getCenter();
+    return kilometersApart(middle.lat, middle.lng, lastWeather.lat, lastWeather.lng) <= HOME_AREA_KM;
+  }
+
+  /* What the weather looks like, from its weather code:
+       grayness: 0 (white clouds) to 1 (dark gray storm clouds)
+       clouds: how many clouds float over the buildings
+       rain / snow: 0 (none) to 1 (pouring) */
+  function lookOfTheSky(code) {
+    if (code === 0) {
+      return { grayness: 0, clouds: 2, rain: 0, snow: 0 };                // clear: keep it sunny
+    }
+    if (code === 1 || code === 2) {
+      return { grayness: 0.1, clouds: 7, rain: 0, snow: 0 };              // partly cloudy
+    }
+    if (code === 3) {
+      return { grayness: 0.55, clouds: 13, rain: 0, snow: 0 };            // overcast
+    }
+    if (code === 45 || code === 48) {
+      return { grayness: 0.5, clouds: 14, rain: 0, snow: 0 };             // fog
+    }
+    if (code >= 51 && code <= 57) {
+      return { grayness: 0.6, clouds: 14, rain: 0.3, snow: 0 };           // drizzle
+    }
+    if (code === 61 || code === 80) {
+      return { grayness: 0.65, clouds: 14, rain: 0.45, snow: 0 };         // light rain
+    }
+    if (code === 63 || code === 66 || code === 81) {
+      return { grayness: 0.75, clouds: 15, rain: 0.7, snow: 0 };          // rain
+    }
+    if (code === 65 || code === 67 || code === 82) {
+      return { grayness: 0.85, clouds: 16, rain: 0.95, snow: 0 };         // heavy rain
+    }
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+      const heavy = code === 75 || code === 86;
+      return { grayness: 0.45, clouds: 14, rain: 0, snow: heavy ? 0.9 : 0.55 };  // snow
+    }
+    if (code >= 95) {
+      return { grayness: 0.9, clouds: 16, rain: 1, snow: 0 };             // thunderstorm
+    }
+    return { grayness: 0, clouds: null, rain: 0, snow: 0 };
+  }
+
+  function tellTheSky() {
+    const here = weatherIsWhereYouLook();
+    const look = here ? lookOfTheSky(lastWeather.code) : { grayness: 0, clouds: null, rain: 0, snow: 0 };
+    document.dispatchEvent(new CustomEvent('pins:weather', { detail: look }));
   }
 
   function updateIfOld() {
@@ -198,6 +279,8 @@
     pinsMap.gl.on('movestart', () => corner.classList.add('dimmed'));
     pinsMap.gl.on('moveend', () => {
       corner.classList.remove('dimmed');
+      // looking at (or away from) the place the weather is for: the rain and clouds follow
+      tellTheSky();
       // the map stopped over a different city (or left one): switch to the weather there
       const home = homeSpot();
       const spot = cityYoureLookingAt() || home;

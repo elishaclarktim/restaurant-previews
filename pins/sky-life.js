@@ -111,6 +111,18 @@
     return (mixed >>> 0) / 4294967295;
   }
 
+  /* The real weather where you're looking (sent by weather.js as a "pins:weather" event):
+       grayness: 0 = white clouds, 1 = dark gray storm clouds
+       clouds: how many clouds there should be (null = not known: each day picks its own amount)
+     On a sunny day only a couple of white clouds float by; on a rainy one there are more, and gray. */
+  let skyWeather = { grayness: 0, clouds: null };
+  document.addEventListener('pins:weather', event => {
+    skyWeather = { grayness: event.detail.grayness || 0, clouds: event.detail.clouds };
+  });
+  const GRAY_CLOUD_DAY = 0x7d838c;    // the gray a rain cloud turns in daylight
+  const GRAY_CLOUD_NIGHT = 0x2a2f38;  // ...and at night
+  const GRAY_CLOUD_THICKER = 0.4;     // gray clouds are up to this much thicker (still soft and see-through)
+
   // the same "random" number all day, different tomorrow (so each day has its own amount of cloud)
   function todaysNumber() {
     return numberFor(new Date().toDateString());
@@ -290,6 +302,7 @@
         const eye = new THREE.Vector3(looking.east, looking.north, looking.height);
 
         matchTheLight();
+        keepCloudsToTheWeather(looking);
         keepFlocksAround(looking);
         for (const flock of sky.flocks) {
           moveFlock(flock, seconds, time);
@@ -361,6 +374,7 @@
         night: { sky: 0.45, sun: 0.2, sunColor: 0x9fb4ff, cloud: 0x4b5368, cloudThickness: 0.6, smoke: 0x6b7180 }
       };
       const look = looks[light] || looks.dusk;
+      sky.looks = looks;
       sky.lights.skyLight.intensity = look.sky;
       sky.lights.sun.intensity = look.sun;
       sky.lights.sun.color.setHex(look.sunColor);
@@ -612,8 +626,28 @@
       const thinning = smoothStep(cloud.size * 0.15, cloud.size * 0.9, distanceFromEye);
       for (const wisp of cloud.wisps) {
         wisp.lookAt(eye);
-        wisp.material.color.setHex(sky.look.cloud);
-        wisp.material.opacity = wisp.userData.strength * sky.look.cloudThickness * thinning * fade * 0.38;
+        // white on a nice day, turning gray (and a little thicker) when it's overcast or raining
+        const gray = sky.look === sky.looks.night ? GRAY_CLOUD_NIGHT : GRAY_CLOUD_DAY;
+        wisp.material.color.setHex(sky.look.cloud).lerp(new THREE.Color(gray), skyWeather.grayness);
+        const thicker = 1 + skyWeather.grayness * GRAY_CLOUD_THICKER;
+        wisp.material.opacity = wisp.userData.strength * sky.look.cloudThickness * thicker * thinning * fade * 0.38;
+      }
+    }
+
+    // the real weather says how many clouds there should be: add some, or let some go
+    function keepCloudsToTheWeather(looking) {
+      if (skyWeather.clouds === null) {
+        return; // weather not known here: today's own amount stays
+      }
+      let wantedCount = skyWeather.clouds;
+      if (slowComputer) {
+        wantedCount = Math.min(wantedCount, 6);
+      }
+      while (sky.clouds.length < wantedCount) {
+        sky.clouds.push(makeCloud(looking, false)); // new ones drift in from upwind
+      }
+      while (sky.clouds.length > wantedCount) {
+        removeThing(sky.clouds.pop().group);
       }
     }
 

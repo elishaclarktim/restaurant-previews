@@ -51,7 +51,7 @@
   const USE_GLOBE = setting('globe', true);
   const SHOW_BUILDINGS = setting('buildings', true);
   const FAR_BUILDINGS = setting('farBuildings', true);       // false = far buildings shrink away (lighter)
-  const ZOOMED_OUT_BUILDINGS = setting('zoomedOutBuildings', true); // buildings from app zoom 14 in, not just 16 (see addZoomedOutBuildings)
+  const ZOOMED_OUT_BUILDINGS = setting('zoomedOutBuildings', true); // buildings from app zoom 13 in, not just 16 (see addZoomedOutBuildings)
   // For checking what makes the app slow: add ?no3d to the end of the web address and the map
   // has no 3D buildings, trees or landmarks. Everything else stays the same.
   const NO_3D_FOR_CHECKING = new URLSearchParams(location.search).has('no3d');
@@ -103,8 +103,14 @@
   // the buildings shown while zoomed out, where Mapbox's map has none (see addZoomedOutBuildings)
   const ZOOMED_OUT_BUILDINGS_LAYER = 'pins-zoomed-out-buildings';
   const ZOOMED_OUT_BUILDINGS_MAP_DATA = 'https://tiles.openfreemap.org/planet'; // OpenFreeMap: free map data from OpenStreetMap
-  const ZOOMED_OUT_BUILDINGS_FROM_ZOOM = 13;  // map-engine zoom (app zoom 14): OpenFreeMap's data has buildings from here
-  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.1; // they rise out of the ground over this much zooming in (quickly, so they stand as far out as the map data allows)
+  const ZOOMED_OUT_BUILDINGS_FROM_ZOOM = 12;  // map-engine zoom (app zoom 13): buildings start showing from here
+                                              // (OpenFreeMap's data has buildings from its zoom 13 map squares; the
+                                              // layer asks for map squares one zoom closer than usual, see ZOOMED_OUT_BUILDINGS_TILE_SIZE)
+  const ZOOMED_OUT_BUILDINGS_RISE_ZOOMS = 0.6; // they rise out of the ground slowly over this much zooming in (and sink just as slowly)
+  // Asking for 256-pixel map squares (instead of the usual 512) makes the map load the next zoom's
+  // squares, with more detail. So buildings show one zoom level farther out (twice as far), and the
+  // far side of a tilted map (which uses less detailed squares) keeps its buildings standing longer.
+  const ZOOMED_OUT_BUILDINGS_TILE_SIZE = 256;
 
   // Below this map-engine zoom the globe is round. From here in it's flat, and the app's own
   // drawings over the map (event windows, birds) line up with it. (Mapbox's GLOBE_ZOOM_THRESHOLD_MAX)
@@ -1085,10 +1091,10 @@
 
     /* Buildings while zoomed out (zoomedOutBuildings in map-settings.js).
        Mapbox's map data only has buildings from app zoom 16 in, so zooming out a little made the
-       whole city disappear. OpenFreeMap's free map data (from OpenStreetMap) has them from app zoom
-       14 in, so these fill that stretch: the same color as Mapbox's, rising out of the ground the
-       same way. Once Mapbox's own buildings have finished rising (app zoom 16.3), these step aside.
-       Farther out than app zoom 14 there are no buildings in either map's data.
+       whole city disappear. OpenFreeMap's free map data (from OpenStreetMap) has them, so these fill
+       that stretch from app zoom 13 in: the same color as Mapbox's, slowly rising out of the ground
+       as you zoom in (and slowly sinking as you zoom out). Once Mapbox's own buildings have finished
+       rising (app zoom 16.3), these step aside.
        Light mode (slower phones) skips them: less to draw. */
     addZoomedOutBuildings() {
       if (!ZOOMED_OUT_BUILDINGS || !SHOW_BUILDINGS || NO_3D_FOR_CHECKING) {
@@ -1110,7 +1116,8 @@
       try {
         this.gl.addSource(ZOOMED_OUT_BUILDINGS_LAYER, {
           type: 'vector',
-          url: ZOOMED_OUT_BUILDINGS_MAP_DATA
+          url: ZOOMED_OUT_BUILDINGS_MAP_DATA,
+          tileSize: ZOOMED_OUT_BUILDINGS_TILE_SIZE
         });
         this.gl.addLayer({
           id: ZOOMED_OUT_BUILDINGS_LAYER,

@@ -1061,9 +1061,17 @@
     // Above the pin, like a profile card (the map slides the pin under the top middle of the
     // screen when it opens, see slidePinIntoPlace). Only when there's really no room above
     // (the pin is near the top of the screen) does it go under the pin.
+    // (a window with no news to scroll, like a city's preview, needs room for all of itself)
     const roomAbove = head.top - POINTER_SIZE - area.top;
-    const side = roomAbove >= SMALLEST_WINDOW_HEIGHT ? 'above' : 'below';
+    const roomNeeded = showsTheNewsNow() ? SMALLEST_WINDOW_HEIGHT : plannedWindowHeight();
+    const side = roomAbove >= roomNeeded ? 'above' : 'below';
     placeAboveOrUnderThePin(side, head, groundBox.top, windowWidth, area);
+  }
+
+  // true while the window shows a city's news (which scrolls); false for a city's preview,
+  // a landmark, or the welcome screen's "where it is"
+  function showsTheNewsNow() {
+    return Boolean(openCity && !openCity.isLandmark && !newsWindow.classList.contains('cn-preview'));
   }
 
   // a number kept between a smallest and a largest value
@@ -1077,7 +1085,9 @@
     const roomBelow = area.bottom - groundY - POINTER_SIZE;
     const room = side === 'above' ? roomAbove : roomBelow;
     const height = keepBetween(room, SMALLEST_WINDOW_HEIGHT, Math.min(cardHeight(), area.bottom - area.top));
-    newsWindow.style.maxHeight = height + 'px';
+    // the news scrolls inside the window, so it can be cut to the room there is.
+    // Anything else (a city's preview with its "Open the city page" button) is always all there.
+    newsWindow.style.maxHeight = showsTheNewsNow() ? height + 'px' : 'none';
     const windowHeight = newsWindow.offsetHeight;
 
     let top;
@@ -1128,8 +1138,7 @@
   // How tall the window will be once it's filled in: a city's news fills the whole card height
   // (it's still loading when the map slides); a landmark's window is only as tall as its words.
   function plannedWindowHeight() {
-    const showsTheNews = openCity && !openCity.isLandmark && !newsWindow.classList.contains('cn-preview');
-    if (showsTheNews) {
+    if (showsTheNewsNow()) {
       return cardHeight();
     }
     const maxHeightBefore = newsWindow.style.maxHeight;
