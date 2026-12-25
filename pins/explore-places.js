@@ -150,27 +150,44 @@
 
   // An event gets the first look whose words match its kind ("Concert", "Sports"...), or if none
   // do, its name. Anything else gets the plain calendar.
-  const MARKER_LOOKS = [
-    { color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|jazz|choir|opera|philharmonic|\bband\b|\bdj\b/ },
-    { color: '#3b82f6', icon: ICON_TROPHY, words: /game|sport|basketball|hockey|baseball|football|soccer|lacrosse|volleyball|wrestling|marathon|tournament|\bvs\.?\s|\brace\b|\bmatch\b/ },
-    { color: '#f59e0b', icon: ICON_TICKET, words: /show|theat|broadway|film|movie|comedy|ballet|dance|perform|musical|circus|magic|\bplay\b/ },
-    { color: '#ff3347', icon: ICON_MOON, words: /party|new year|nightlife|fireworks|countdown|happy hour|trivia|\bbar\b|\bclub\b/ },
-    { color: '#f97316', icon: ICON_FOOD, words: /food|wine|beer|brew|tasting|dinner|brunch|culinar|restaurant|cook|oyster|barbecue|\bbbq\b|market/ },
-    { color: '#eab308', icon: ICON_SPARKLE, words: /festival|\bfest\b|\bfair\b|parade|holiday|christmas|lights|santa|celebrat|carnival/ },
-    { color: '#22c55e', icon: ICON_LEAF, words: /zoo|animal|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|\bkids?\b|family|\bpark\b|beach/ },
-    { color: '#14b8a6', icon: ICON_COLUMNS, words: /museum|exhibit|gallery|class|workshop|lecture|talk|tour|history|science|library|place|\barts?\b/ },
-  ];
-  const PLAIN_LOOK = { color: '#8b5cf6', icon: ICON_CALENDAR };
+  // more icons for the event types below
+  const ICON_YOGA = '<circle cx="12" cy="4.5" r="2"/><path d="M12 7.5c-1 0-1.8.6-2.2 1.5L8 13H5a1 1 0 0 0 0 2h3.6a1 1 0 0 0 .9-.6l1-2.2V15l-3.3 3.3a1 1 0 0 0 1.4 1.4L12 16.4l3.4 3.3a1 1 0 0 0 1.4-1.4L13.5 15v-2.8l1 2.2a1 1 0 0 0 .9.6H19a1 1 0 0 0 0-2h-3l-1.8-4c-.4-.9-1.2-1.5-2.2-1.5z"/>';
+  const ICON_SMILE = '<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM8.5 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM7 13.5h10a5 5 0 0 1-10 0z"/>';
+  const ICON_BALLOON = '<path d="M12 2.5a6 6 0 0 0-6 6c0 3.6 2.8 7 5.2 7.4L10.5 17h3l-.7-1.1C15.2 15.5 18 12.1 18 8.5a6 6 0 0 0-6-6zM11.5 17.8c-.3 1.5.8 2.2.5 3.7h1c.3-1.5-.8-2.2-.5-3.7z"/>';
 
+  /* Every event is one of these types (its color, icon and name), worked out from the kind of event
+     its calendar gives it, then its name, then its description. The first type that matches wins,
+     so the order matters: "Yoga with puppies" is Fitness & wellness, not Outdoors & animals. */
+  const MARKER_LOOKS = [
+    { key: 'fitness', name: 'Fitness & wellness', color: '#06b6d4', icon: ICON_YOGA, words: /yoga|pilates|run club|\b5k\b|\b10k\b|fitness|workout|meditat|wellness|bootcamp|zumba|barre|spin class|cycling class|sound bath|tai chi|crossfit|stretch/ },
+    { key: 'comedy', name: 'Comedy', color: '#c084fc', icon: ICON_SMILE, words: /comedy|comedian|stand-?up|improv|funniest/ },
+    { key: 'music', name: 'Music', color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|jazz|choir|opera|philharmonic|\bband\b|\bdj\b|acoustic|bluegrass|\blive at\b|tour 20|classical|hip hop|rap\b|country\b|rock\b|tribute/ },
+    { key: 'nightlife', name: 'Bars & nightlife', color: '#ff3347', icon: ICON_MOON, words: /party|new year|nightlife|happy hour|trivia|karaoke|\bbar\b|\bpub\b|brewery|taproom|\bdrag\b|open mic|bingo|after dark|\b21\+|nightclub|cocktail|dance night|line dancing|silent disco/ },
+    { key: 'sports', name: 'Sports', color: '#3b82f6', icon: ICON_TROPHY, words: /game|sport|basketball|hockey|baseball|football|soccer|lacrosse|volleyball|wrestling|marathon|tournament|\bvs\.?\s|\brace\b|\bmatch\b|\bnba\b|\bnfl\b|\bncaa|minor league|golf|tennis|boxing|\bufc\b|motorsport|nascar|rodeo/ },
+    { key: 'food', name: 'Food & drink', color: '#f97316', icon: ICON_FOOD, words: /food|wine|beer|brew|tasting|dinner|brunch|culinar|restaurant|cook|oyster|barbecue|\bbbq\b|farmers market|chef|bakery|coffee|crab|chili/ },
+    { key: 'family', name: 'Family & kids', color: '#84cc16', icon: ICON_BALLOON, words: /\bkids?\b|family|children|storytime|story time|toddler|teen|puppet|\bbaby\b|tween|homeschool|santa|easter egg/ },
+    { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, words: /show|theat|broadway|film|movie|ballet|dance|perform|musical|circus|magic|\bplay\b|gallery|exhibit|\barts?\b|paint|poetry|author|book/ },
+    { key: 'festivals', name: 'Festivals & holidays', color: '#eab308', icon: ICON_SPARKLE, words: /festival|\bfest\b|\bfair\b|parade|holiday|christmas|lights|celebrat|carnival|kwanzaa|hanukkah|halloween|thanksgiving|fireworks|countdown/ },
+    { key: 'outdoors', name: 'Outdoors & animals', color: '#22c55e', icon: ICON_LEAF, words: /zoo|animal|puppies|puppy|dog|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|\bpark\b|beach|kayak|paddle|fishing|farm|\bboat/ },
+    { key: 'learning', name: 'Museums & learning', color: '#14b8a6', icon: ICON_COLUMNS, words: /museum|class|workshop|lecture|talk|tour|history|science|library|seminar|course|lesson|historic/ },
+  ];
+  const PLAIN_LOOK = { key: 'community', name: 'Community & more', color: '#8b5cf6', icon: ICON_CALENDAR };
+
+  // an event's type, worked out once and kept
+  const lookAnswers = new WeakMap();
   function lookFor(event) {
+    if (lookAnswers.has(event)) {
+      return lookAnswers.get(event);
+    }
     const kind = String(event.kind || '').toLowerCase();
     const name = String(event.title || '').toLowerCase();
-    const lookByKind = MARKER_LOOKS.find(look => look.words.test(kind));
-    if (lookByKind) {
-      return lookByKind;
-    }
-    const lookByName = MARKER_LOOKS.find(look => look.words.test(name));
-    return lookByName || PLAIN_LOOK;
+    const about = String(event.description || '').toLowerCase().slice(0, 300);
+    const look = MARKER_LOOKS.find(type => type.words.test(kind)) ||
+      MARKER_LOOKS.find(type => type.words.test(name)) ||
+      MARKER_LOOKS.find(type => type.words.test(about)) ||
+      PLAIN_LOOK;
+    lookAnswers.set(event, look);
+    return look;
   }
 
   // a short "when" for a marker:
@@ -1234,7 +1251,7 @@
   // Press it again (or another side bar button) and everything comes back.
   const EVENTS_AROUND_METERS = 60000;   // events this close to where you're looking get shown
   const EVENTS_VIEW_TILT = 60;          // degrees: tilted, so the windows stand up over the area
-  const BUSINESS_LAYERS = ['pins-business-dots', 'pins-business-names'];
+  const BUSINESS_LAYERS = ['pins-business-dots', 'pins-business-names', 'pins-business-far'];
 
   function showBusinesses(show) {
     const engine = pinsMap.gl;
@@ -1372,7 +1389,8 @@
       html += '<div class="ew-cover ef-cover"><img alt="" loading="lazy" src="' + safeAttribute(picture) + '"></div>';
     }
     html += '<div class="ew-body ef-body' + (picture ? '' : ' no-picture') + '">';
-    html += '<div class="xw-top"><span class="xw-kind">' + safe(event.kind) + '</span>';
+    const look = lookFor(event);
+    html += '<div class="xw-top"><span class="xw-kind ef-type"><svg viewBox="0 0 24 24" aria-hidden="true">' + look.icon + '</svg>' + safe(look.name) + '</span>';
     html += '<span class="ew-when">' + safe(event.when) + '</span></div>';
     html += '<h2 class="ew-title">' + safe(event.title) + '</h2>';
     html += '<div class="ef-where"><b>' + safe(place.venue) + '</b> · ' + safe(distanceText(item)) + '</div>';
@@ -1474,6 +1492,11 @@
         stepCity(Number(cityButton.dataset.cityStep));
         return;
       }
+      const typeButton = event.target.closest('[data-event-type]');
+      if (typeButton) {
+        showType(typeButton.dataset.eventType);
+        return;
+      }
       if (!event.target.closest('.ef-card, .ef-city')) {
         setEventsOnly(false, true);
       }
@@ -1495,7 +1518,7 @@
     html += '<button type="button" class="ef-city-step" data-city-step="-1"' + (previous ? '' : ' disabled') +
       ' aria-label="' + (previous ? 'Back to ' + safeAttribute(previous.label) : 'No city before this one') + '">‹</button>';
     html += '<div class="ef-city-name"><b>' + safe(city.label) + '</b>';
-    html += '<small>' + feed.items.length + (feed.items.length === 1 ? ' event' : ' events');
+    html += '<small>' + feed.cityItems.length + (feed.cityItems.length === 1 ? ' event' : ' events');
     if (next) {
       html += ' · swipe right for ' + safe(next.label);
     }
@@ -1504,14 +1527,62 @@
       ' aria-label="' + (next ? 'Next city: ' + safeAttribute(next.label) : 'No more cities') + '">›</button>';
     html += '<div class="ef-city-dots" aria-hidden="true">' +
       cities.map((other, index) => '<i' + (index === feed.cityIndex ? ' class="on"' : '') + '></i>').join('') + '</div>';
+    html += typeButtonsHtml();
     feed.cityBar.innerHTML = html;
+    const chosen = feed.cityBar.querySelector('.ef-type-button.on');
+    if (chosen) {
+      chosen.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
+  }
+
+  // the type buttons: All, then each type this city has (most events first), with how many
+  function typeButtonsHtml() {
+    if (feed.cityItems.length === 0) {
+      return '';
+    }
+    const counts = new Map();
+    for (const item of feed.cityItems) {
+      const look = lookFor(item.event);
+      counts.set(look, (counts.get(look) || 0) + 1);
+    }
+    const types = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    let html = '<div class="ef-types" role="group" aria-label="Kinds of events">';
+    html += '<button type="button" class="ef-type-button' + (feed.type === 'all' ? ' on' : '') + '" data-event-type="all">All <span>' + feed.cityItems.length + '</span></button>';
+    for (const [look, count] of types) {
+      html += '<button type="button" class="ef-type-button' + (feed.type === look.key ? ' on' : '') + '" data-event-type="' + look.key + '"' +
+        ' style="--kind:' + look.color + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' + look.icon + '</svg>' + safe(look.name) + ' <span>' + count + '</span></button>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  // the city's events of the chosen type, back at the first one
+  function showType(typeKey) {
+    feed.type = typeKey;
+    feed.items = typeKey === 'all' ? feed.cityItems : feed.cityItems.filter(item => lookFor(item.event).key === typeKey);
+    feed.drawn = 0;
+    feed.showing = null;
+    feed.list.innerHTML = '';
+    feed.list.scrollTop = 0;
+    drawMoreSlides(FEED_FIRST_SLIDES);
+    feed.cityBar.querySelectorAll('.ef-type-button').forEach(button => {
+      button.classList.toggle('on', button.dataset.eventType === typeKey);
+    });
+    feed.list.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    moveMapBehind(0);
   }
 
   // shows a city's events. direction: 1 slides in from the right, -1 from the left, 0 just shows
   function showCity(index, direction) {
     feed.cityIndex = index;
     const city = feed.cities[index];
-    feed.items = city ? feedItems(city, feed.me) : [];
+    feed.cityItems = city ? feedItems(city, feed.me) : [];
+    // keep the chosen type if this city has any of it
+    const typeKey = feed.type || 'all';
+    const ofType = feed.cityItems.filter(item => lookFor(item.event).key === typeKey);
+    feed.type = typeKey !== 'all' && ofType.length > 0 ? typeKey : 'all';
+    feed.items = feed.type === 'all' ? feed.cityItems : ofType;
     feed.drawn = 0;
     feed.showing = null;
     feed.list.innerHTML = '';
@@ -1553,7 +1624,8 @@
   function followSidewaysSwipes() {
     let start = null;
     feed.overlay.addEventListener('touchstart', event => {
-      if (event.touches.length !== 1) {
+      // the type buttons scroll sideways themselves: a swipe there doesn't change the city
+      if (event.touches.length !== 1 || event.target.closest('.ef-types')) {
         start = null;
         return;
       }

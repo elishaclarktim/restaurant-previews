@@ -42,6 +42,11 @@
   // business dots show from this map-engine zoom (neighborhood level) and closer.
   // It's how close the "find me" button zooms in, so stores show right where it lands.
   const BUSINESS_FIRST_ZOOM = setting('businessDotsFromZoom', 15) - ZOOM_OFFSET;
+  /* Before street level, with the map tilted: businesses far off toward the top of the screen
+     (in the distance) show as small dots, while the ones up close stay hidden until street level. */
+  const BUSINESS_FAR_FIRST_ZOOM = BUSINESS_FIRST_ZOOM - 3; // map-engine zoom the far dots start from
+  const BUSINESS_FAR_FROM_MIDDLE = 0.18;  // how far up from the middle "in the distance" starts (a share of the screen's height)
+  const BUSINESS_FAR_LEAST_TILT = 25;     // degrees: only when the map is tilted (flat, there's no distance)
   // Very sharp screens (phones, Retina Macs) have 2-3 times the pixels. Drawing the map at up to
   // 1.5 times is still crisp, and makes each frame much less work, so moving the map stays smooth.
   const MAX_MAP_SHARPNESS = setting('mostSharpness', 1.5);
@@ -1766,7 +1771,7 @@
         north: bounds.getNorth(),
         east: bounds.getEast(),
         // true when close enough that business dots are about to show (one zoom step early, so they're ready)
-        nearStreetLevel: this.gl.getZoom() >= BUSINESS_FIRST_ZOOM - 1
+        nearStreetLevel: this.gl.getZoom() >= BUSINESS_FAR_FIRST_ZOOM - 1
       };
     }
 
@@ -1813,9 +1818,10 @@
         minzoom: firstZoomShown,
         filter: isSingleBusiness,
         paint: {
-          'circle-radius': 7,
+          // small when they first show up, a little bigger as you zoom in closer
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], firstZoomShown, 3.5, firstZoomShown + 2, 6],
           'circle-color': dotColor,
-          'circle-stroke-width': 2,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], firstZoomShown, 1, firstZoomShown + 2, 1.8],
           'circle-stroke-color': '#ffffff',
           'circle-opacity': this.businessesHidden ? 0 : 1,
           'circle-stroke-opacity': this.businessesHidden ? 0 : 1,
@@ -1831,8 +1837,8 @@
         layout: {
           'text-field': ['get', 'name'],
           'text-font': labelFont,
-          'text-size': 12,
-          'text-offset': [0, 1.3],
+          'text-size': ['interpolate', ['linear'], ['zoom'], firstZoomShown, 9.5, firstZoomShown + 2, 12],
+          'text-offset': [0, 1.1],
           'text-anchor': 'top',
           'text-optional': true      // if names would overlap, hide the name but keep the dot
         },
@@ -1843,6 +1849,16 @@
           ...(USE_MAPBOX ? { 'text-emissive-strength': 1 } : {})     // same for the names
         }
       });
+
+      // far-off businesses, in the distance: tiny dots lying flat on the ground (so they shrink
+      // with distance), no names. Mapbox only: it's the one that can tell what's in the distance.
+      if (USE_MAPBOX) {
+        try {
+          this.addFarBusinessDots(dotColor, firstZoomShown);
+        } catch (error) {
+          console.warn('Far-off business dots could not be added', error); // the regular dots still work
+        }
+      }
 
       if (!CLUSTER_PINS) {
         return;
@@ -1885,6 +1901,48 @@
       });
     }
 
+    // a small round dot picture the far dots use (colored per business by Mapbox: "sdf" pictures take any color)
+    addFarBusinessDots(dotColor, firstZoomShown) {
+      const DOT_PIXELS = 32;
+      if (!this.gl.hasImage('pins-business-far-dot')) {
+        const canvas = document.createElement('canvas');
+        canvas.width = DOT_PIXELS;
+        canvas.height = DOT_PIXELS;
+        const pen = canvas.getContext('2d');
+        pen.fillStyle = '#fff';
+        pen.beginPath();
+        pen.arc(DOT_PIXELS / 2, DOT_PIXELS / 2, DOT_PIXELS / 2 - 2, 0, Math.PI * 2);
+        pen.fill();
+        const picture = pen.getImageData(0, 0, DOT_PIXELS, DOT_PIXELS);
+        this.gl.addImage('pins-business-far-dot', picture, { sdf: true, pixelRatio: 2 });
+      }
+      this.gl.addLayer({
+        id: 'pins-business-far',
+        type: 'symbol',
+        source: 'pins-businesses',
+        minzoom: BUSINESS_FAR_FIRST_ZOOM,
+        maxzoom: firstZoomShown,   // at street level the regular dots take over
+        // only in the distance (toward the top of a tilted map), never up close
+        filter: ['all',
+          ['>=', ['pitch'], BUSINESS_FAR_LEAST_TILT],
+          ['>', ['distance-from-center'], BUSINESS_FAR_FROM_MIDDLE]
+        ],
+        layout: {
+          'icon-image': 'pins-business-far-dot',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], BUSINESS_FAR_FIRST_ZOOM, 0.35, firstZoomShown, 0.6],
+          'icon-pitch-alignment': 'map',      // lying flat, so farther ones look smaller
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true
+        },
+        paint: {
+          'icon-color': dotColor,
+          'icon-opacity': this.businessesHidden ? 0 : 0.85,
+          'icon-emissive-strength': 1
+        }
+      });
+    }
+
     // fades the business dots out or back in (they step aside while you look at one person's pins)
     setBusinessesVisible(visible) {
       this.businessesHidden = !visible;
@@ -1895,6 +1953,10 @@
       this.gl.setPaintProperty('pins-business-dots', 'circle-opacity', opacity);
       this.gl.setPaintProperty('pins-business-dots', 'circle-stroke-opacity', opacity);
       this.gl.setPaintProperty('pins-business-names', 'text-opacity', opacity);
+      if (this.gl.getLayer('pins-business-far')) {
+        const FAR_STRENGTH = 0.85;
+        this.gl.setPaintProperty('pins-business-far', 'icon-opacity', visible ? FAR_STRENGTH : 0);
+      }
       if (this.gl.getLayer('pins-business-bubbles')) {
         const BUBBLE_STRENGTH = 0.92;   // the bubbles are a little see-through
         this.gl.setPaintProperty('pins-business-bubbles', 'circle-opacity', visible ? BUBBLE_STRENGTH : 0);

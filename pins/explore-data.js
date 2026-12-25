@@ -26,7 +26,7 @@
   const REFRESH_EVERY_MINUTES = 30;
   const REBUILD_EVERY_SECONDS = 60;    // how often finished events are dropped from the list
   const DAYS_AHEAD = 45;               // live calendars: events in the next 45 days
-  const EVENTS_PER_CALENDAR = 50;
+  const EVENTS_PER_CALENDAR = 100;      // the most a calendar can send at once
   const HOURS_IF_NO_END = 3;           // an event with no end time counts as over 3 hours after it starts
   const LONGEST_DESCRIPTION = 700;     // letters kept from an event's description
   const VIRGINIA = { south: 36.5, north: 39.5, west: -83.7, east: -75.2 }; // only places inside this box are kept

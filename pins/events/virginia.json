@@ -725,6 +725,18 @@
   {
    "site": "https://www.danvillemuseum.org",
    "name": "the Danville Museum's calendar"
+  },
+  {
+   "site": "https://www.styleweekly.com",
+   "name": "Style Weekly's calendar"
+  },
+  {
+   "site": "https://henrico.gov",
+   "name": "Henrico County's calendar"
+  },
+  {
+   "site": "https://visithampton.com",
+   "name": "Visit Hampton's calendar"
   }
  ]
 }

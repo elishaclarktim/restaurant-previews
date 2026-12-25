@@ -68,7 +68,7 @@ window.PINS_SETTINGS = {
   clusterPins: true,        // crowded pins fold into the nearest pin as a count, like "+3". Tap the count to zoom in.
   friendStacksUntilZoom: 16, // zoomed out farther than this, friends near each other share one bubble (faces and
                              // how many). From here in (where the buildings show) everyone has their own pin.
-  businessDotsFromZoom: 15, // shops and restaurants show from this zoom in
+  businessDotsFromZoom: 17, // shops and restaurants show from this zoom in (street level: street names showing)
   hotspots: false,          // red circles where lots of people pinned in this week. Off for now.
 
   /* ---------- where the map can go ---------- */
