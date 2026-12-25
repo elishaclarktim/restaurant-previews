@@ -17,3 +17,7 @@ window.PINS_MAPBOX_KEY = 'pk.eyJ1IjoiZWxpc2hhY2xhcmt0aW0iLCJhIjoiY214czR4eGhyMDQ
      2. Open "My Apps" and copy the "Consumer Key"
      3. Paste it between the quotes below and save */
 window.PINS_TICKETMASTER_KEY = '';
+
+/* events from SeatGeek (concerts, sports, comedy, theater all over Virginia), on the event windows.
+   Free. This is the "Client ID" from seatgeek.com/account/develop (never the Client Secret). */
+window.PINS_SEATGEEK_CLIENT_ID = 'NjQ0MTUwNjh8MTc5ODIyMTgwMS45ODAxNzMz';

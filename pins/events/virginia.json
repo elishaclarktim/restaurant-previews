@@ -665,6 +665,66 @@
     "about": "",
     "aboutFrom": ""
    }
+  },
+  {
+   "site": "https://www.discoverlynchburg.org",
+   "name": "Discover Lynchburg's calendar"
+  },
+  {
+   "site": "https://www.academycenter.org",
+   "name": "the Academy Center of the Arts' calendar",
+   "home": {
+    "venue": "Academy Center of the Arts",
+    "address": "600 Main St, Lynchburg, VA 24504",
+    "lat": 37.4176,
+    "lng": -79.1444,
+    "stars": null,
+    "reviews": "",
+    "ratingFrom": "",
+    "phone": "",
+    "website": "https://www.academycenter.org",
+    "hours": [],
+    "about": "",
+    "aboutFrom": ""
+   }
+  },
+  {
+   "site": "https://www.playroanoke.com",
+   "name": "Roanoke Parks and Recreation's calendar"
+  },
+  {
+   "site": "https://charlottesvillefamily.com",
+   "name": "Charlottesville Family's calendar"
+  },
+  {
+   "site": "https://www.frontiermuseum.org",
+   "name": "the Frontier Culture Museum's calendar",
+   "home": {
+    "venue": "Frontier Culture Museum",
+    "address": "1290 Richmond Rd, Staunton, VA 24401",
+    "lat": 38.1275,
+    "lng": -79.0452,
+    "stars": null,
+    "reviews": "",
+    "ratingFrom": "",
+    "phone": "",
+    "website": "https://www.frontiermuseum.org",
+    "hours": [],
+    "about": "",
+    "aboutFrom": ""
+   }
+  },
+  {
+   "site": "https://www.visitmartinsville.com",
+   "name": "Visit Martinsville's calendar"
+  },
+  {
+   "site": "https://www.visitculpeperva.com",
+   "name": "Visit Culpeper's calendar"
+  },
+  {
+   "site": "https://www.danvillemuseum.org",
+   "name": "the Danville Museum's calendar"
   }
  ]
 }

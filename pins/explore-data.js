@@ -10,6 +10,8 @@
         New events show up on the map by themselves, the moment a calendar adds them.
      3. Ticketmaster (concerts, sports, theater all over Virginia), only once a free Ticketmaster key
         is pasted into map-key.js.
+     4. SeatGeek (concerts, sports, comedy, theater all over Virginia, out west too), with the free
+        SeatGeek Client ID in map-key.js.
 
    Events that are over are never shown: every event's end time is checked whenever the list is
    rebuilt (once a minute), so they disappear right on time, even between refreshes.
@@ -360,6 +362,98 @@
     };
   }
 
+  // ---------- 4. SeatGeek (with the Client ID in map-key.js) ----------
+  const SEATGEEK_PER_PAGE = 500;
+  const SEATGEEK_MOST_PAGES = 4;   // up to 2,000 events in the next DAYS_AHEAD days
+
+  async function loadSeatGeek() {
+    const clientId = window.PINS_SEATGEEK_CLIENT_ID;
+    if (!clientId) {
+      return [];
+    }
+    const now = new Date().toISOString().slice(0, 19);
+    const lastDay = new Date(Date.now() + DAYS_AHEAD * 24 * 3600 * 1000).toISOString().slice(0, 19);
+    const found = [];
+    for (let page = 1; page <= SEATGEEK_MOST_PAGES; page++) {
+      const url = 'https://api.seatgeek.com/2/events?venue.state=VA&sort=datetime_utc.asc' +
+        '&datetime_utc.gte=' + now + '&datetime_utc.lte=' + lastDay +
+        '&per_page=' + SEATGEEK_PER_PAGE + '&page=' + page + '&client_id=' + encodeURIComponent(clientId);
+      let answer;
+      try {
+        answer = await (await fetch(url)).json();
+      } catch (unreachable) {
+        break; // keep what came in so far
+      }
+      const events = answer.events || [];
+      for (const event of events) {
+        const finished = fromSeatGeek(event);
+        if (finished) {
+          found.push(finished);
+        }
+      }
+      if (events.length < SEATGEEK_PER_PAGE) {
+        break; // that was the last page
+      }
+    }
+    return found;
+  }
+
+  // "concert" or "minor_league_baseball" → "Concert", "Minor league baseball"
+  function seatGeekKind(type) {
+    const words = String(type || 'event').replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  function fromSeatGeek(event) {
+    const venue = event.venue;
+    if (!venue || !venue.location) {
+      return null;
+    }
+    const lat = Number(venue.location.lat);
+    const lng = Number(venue.location.lon);
+    if (!insideVirginia(lat, lng)) {
+      return null;
+    }
+    // SeatGeek's times are world time (UTC). A show with no set time yet counts as all day.
+    const noTimeYet = event.time_tbd || event.datetime_tbd;
+    const start = noTimeYet ? startOfDay(event.datetime_local.slice(0, 10)) : fromWorldTime(event.datetime_utc.replace('T', ' '));
+    const end = noTimeYet ? endOfDay(event.datetime_local.slice(0, 10)) : start + HOURS_IF_NO_END * 3600 * 1000;
+    const performer = (event.performers || []).find(person => person.primary) || (event.performers || [])[0] || {};
+    const stats = event.stats || {};
+    const cost = stats.lowest_price ? 'From $' + Math.round(stats.lowest_price) : '';
+    const address = [venue.address, venue.extended_address].filter(Boolean).join(', ');
+    return {
+      id: 'seatgeek-' + event.id,
+      title: plainText(event.title),
+      kind: seatGeekKind(event.type),
+      when: noTimeYet ? whenText(start, end, true) : whenText(start, start, false).replace(/ – .*$/, ''),
+      start: start,
+      end: end,
+      priority: 1,
+      link: webAddress(event.url),
+      image: webAddress(performer.image),
+      cost: cost,
+      description: shortened(plainText(event.description || ''), LONGEST_DESCRIPTION),
+      verified: 'Live from SeatGeek',
+      place: {
+        key: placeKey(venue.name),
+        venue: venue.name,
+        address: address,
+        lat: lat,
+        lng: lng,
+        stars: null,
+        reviews: '',
+        ratingFrom: '',
+        phone: '',
+        website: '',
+        hours: [],
+        about: '',
+        aboutFrom: '',
+        placeLink: '',
+      },
+    };
+  }
+
   // ---------- grouping by place ----------
   // Rebuilt every minute: finished events drop out, and what's "on now" moves to the top.
   function rebuild() {
@@ -440,7 +534,7 @@
       // the hand-checked events show right away, while the live calendars load
       keepEvents(checkedByHand.concat(allEvents.filter(event => !event.id.startsWith('researched-'))));
 
-      const liveLists = await Promise.all(answer.feeds.map(loadCalendar).concat([loadTicketmaster()]));
+      const liveLists = await Promise.all(answer.feeds.map(loadCalendar).concat([loadTicketmaster(), loadSeatGeek()]));
       const live = [].concat(...liveLists);
       keepEvents(checkedByHand.concat(live));
     } catch (offline) {
