@@ -2334,6 +2334,85 @@
       `<button type="button" class="cp-reel-close" aria-label="Close">${CLOSE_ICON}</button>`;
     reelPlayer.querySelector('.cp-reel-close').addEventListener('click', () => closeReelPlayer());
     document.body.appendChild(reelPlayer);
+    followEdgeSwipe();
+  }
+
+  /* ---------- swiping back from the left edge ----------
+     Like a phone's back gesture: put your thumb on the left edge of a reel and drag across.
+     The reel follows your finger, getting a little smaller. Let go far enough over and it
+     shrinks back into its tile on the city page; let go early and it springs back. */
+  const EDGE_WIDTH = 28;            // pixels from the left edge where the swipe can start
+  const SWIPE_FAR_ENOUGH = 0.25;    // share of the screen's width that counts as "far enough"
+  let reelTopPinCount = 0;          // how many of the reels are the top pins (the rest are "keep exploring")
+  let reelFromTile = null;          // the tile the player was opened from
+
+  function followEdgeSwipe() {
+    let start = null;     // where the finger went down, while it's an edge swipe
+    let dragged = 0;      // how far across it has gone
+    reelPlayer.addEventListener('touchstart', event => {
+      const touch = event.touches[0];
+      const playerBox = reelPlayer.getBoundingClientRect();
+      const onTheLeftEdge = touch.clientX - playerBox.left <= EDGE_WIDTH;
+      start = event.touches.length === 1 && onTheLeftEdge ? { x: touch.clientX, y: touch.clientY } : null;
+      dragged = 0;
+    }, { passive: true });
+
+    reelPlayer.addEventListener('touchmove', event => {
+      if (!start) {
+        return;
+      }
+      const touch = event.touches[0];
+      const across = touch.clientX - start.x;
+      const down = touch.clientY - start.y;
+      const goingUpOrDown = Math.abs(down) > Math.abs(across) && dragged === 0;
+      if (goingUpOrDown) {
+        start = null; // it's a scroll to the next reel, not a swipe back
+        return;
+      }
+      event.preventDefault(); // the feed doesn't scroll while you swipe back
+      dragged = Math.max(0, across);
+      const width = reelPlayer.offsetWidth;
+      const height = reelPlayer.offsetHeight;
+      const shrink = 1 - (dragged / width) * 0.15;
+      // it shrinks toward its left middle (the corner turns about its top left, so move it down to match)
+      const stayCentered = (1 - shrink) * height / 2;
+      reelPlayer.style.transformOrigin = '0 0';
+      reelPlayer.style.transform = `translate(${dragged}px, ${stayCentered}px) scale(${shrink})`;
+      reelPlayer.style.borderRadius = '26px';
+    }, { passive: false });
+
+    const letGo = () => {
+      if (!start) {
+        return;
+      }
+      start = null;
+      const farEnough = dragged > reelPlayer.offsetWidth * SWIPE_FAR_ENOUGH;
+      if (farEnough) {
+        closeReelPlayer(false, true);
+        return;
+      }
+      // not far enough: spring back
+      const from = reelPlayer.style.transform;
+      reelPlayer.style.transform = '';
+      reelPlayer.animate([{ transform: from }, { transform: 'none' }], { duration: 260, easing: GROW_EASING });
+    };
+    reelPlayer.addEventListener('touchend', letGo);
+    reelPlayer.addEventListener('touchcancel', letGo);
+  }
+
+  // the tile a reel goes back into: its own tile in the top pins, or else the one it was opened from
+  function tileForReelOnScreen() {
+    const feed = reelPlayer.querySelector('.cp-reel-feed');
+    const reelNumber = Math.round(feed.scrollTop / Math.max(1, feed.clientHeight));
+    const topTiles = page ? page.querySelectorAll('.cp-top-strip .cp-top-tile') : [];
+    const isATopPin = reelNumber < reelTopPinCount && topTiles[reelNumber];
+    const tile = isATopPin ? topTiles[reelNumber] : reelFromTile;
+    if (tile && tile.isConnected) {
+      // bring it into view in the row first, so the reel has somewhere to land
+      tile.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+      return tile;
+    }
+    return null;
   }
 
   // full screen, starting at the pin you tapped; swipe (or scroll) up for the next one
@@ -2346,6 +2425,9 @@
       video.pause();
     }
     likesChanged = false;
+    reelTopPinCount = pins.length;
+    reelFromTile = fromTile;
+    reelPlayer.style.transform = '';
     const feed = reelPlayer.querySelector('.cp-reel-feed');
     feed.innerHTML = '';
     for (const pin of pins) {
@@ -2466,7 +2548,8 @@
     moreReelsWatcher.observe(feed.lastElementChild);
   }
 
-  function closeReelPlayer(atOnce) {
+  // intoTile: shrink back down into its tile on the city page (after a swipe back from the edge)
+  function closeReelPlayer(atOnce, intoTile) {
     if (!reelPlayer || reelPlayer.hidden) {
       return;
     }
@@ -2503,6 +2586,28 @@
       finish();
       return;
     }
+    const tile = intoTile ? tileForReelOnScreen() : null;
+    if (tile) {
+      // from where your finger left it, down into the tile
+      const playerBox = { left: parseFloat(reelPlayer.style.left), top: parseFloat(reelPlayer.style.top),
+        width: parseFloat(reelPlayer.style.width), height: parseFloat(reelPlayer.style.height) };
+      const tileBox = tile.getBoundingClientRect();
+      const fromNow = reelPlayer.style.transform || 'translate(0px, 0px) scale(1)';
+      reelPlayer.style.transformOrigin = '0 0';
+      const shrinking = reelPlayer.animate(
+        [
+          { transform: fromNow, borderRadius: '26px', opacity: 1 },
+          { transform: shrunkOnto(playerBox, tileBox), borderRadius: '16px', opacity: 0.6 }
+        ],
+        { duration: 340, easing: SHRINK_EASING }
+      );
+      shrinking.onfinish = () => {
+        reelPlayer.style.transform = '';
+        finish();
+      };
+      return;
+    }
+    reelPlayer.style.transform = '';
     const fading = reelPlayer.animate(
       [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.96)' }],
       { duration: 220, easing: SHRINK_EASING }
