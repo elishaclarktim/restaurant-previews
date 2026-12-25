@@ -111,13 +111,16 @@
      takes work, so while the map moves it's done a few times a second, not on every frame
      (the fading is smooth anyway). */
   const SMALLEST_WAIT_MS = 120;
+  const WAIT_WHILE_MOVING_MS = 400; // while the map moves, measuring less often keeps it smooth
   let checkWaiting = false;
   let lastCheck = 0;
   function checkSoon() {
     if (checkWaiting) {
       return;
     }
-    const waitMore = SMALLEST_WAIT_MS - (performance.now() - lastCheck);
+    const mapIsMoving = Boolean(watchedMap && watchedMap.gl.isMoving());
+    const smallestWait = mapIsMoving ? WAIT_WHILE_MOVING_MS : SMALLEST_WAIT_MS;
+    const waitMore = smallestWait - (performance.now() - lastCheck);
     checkWaiting = true;
     setTimeout(() => {
       checkWaiting = false;
@@ -126,8 +129,15 @@
     }, Math.max(0, waitMore));
   }
 
+  let watchedMap = null;
   function start(pinsMap) {
+    watchedMap = pinsMap;
     pinsMap.gl.on('render', checkSoon);
+    // and right when the map stops, so everything is sorted out the moment it settles
+    pinsMap.gl.on('moveend', () => {
+      lastCheck = 0;
+      checkSoon();
+    });
     setInterval(checkSoon, CHECK_EVERY_MS);
   }
 

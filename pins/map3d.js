@@ -1334,6 +1334,13 @@
         if (!bordersShowing || document.hidden) {
           return;
         }
+        // while you zoom, drag or turn the map, the beams hold still: changing their picture
+        // in the middle of a move makes the map stutter. They carry on once your hands are off.
+        const youAreMovingTheMap = this.gl.isZooming() || this.gl.isRotating() ||
+          (this.gl.dragPan && this.gl.dragPan.isActive());
+        if (youAreMovingTheMap) {
+          return;
+        }
         shift = (shift + BEAM_STEP) % 1;
         try {
           this.drawBeams(shift);
