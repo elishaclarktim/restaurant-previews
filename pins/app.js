@@ -2807,7 +2807,8 @@
         posts = postsOf(id);
       // your own cover photo if you've added one, otherwise a glow in your color
       const coverPhoto = u.cover ? `;background-image:url('${esc(u.cover)}')` : '';
-      return `<div class="cover${u.cover ? ' has-photo' : ''}" style="--c:${esc(u.color)}${coverPhoto}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
+      const dyed = u.dye && u.dye.length >= 2 ? ' dyed' : '';
+      return `<div class="cover${u.cover ? ' has-photo' : ''}${dyed}" style="${coverColorStyle(u)}${coverPhoto}">${me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : ''}</div>
     <div class="prof">
       <div class="prof-top"><span class="st-wrap">${storyAv(id, 96)}${me ? '<label class="st-add" aria-label="Add to your story"><input type="file" id="storyFile" accept="image/*" hidden>+</label>' : ''}</span><div class="actions">${me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id)}</div></div>
       <h2>@${esc(u.handle)}</h2>
@@ -5971,7 +5972,65 @@
       lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
       delete: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
       signout: '<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>',
+      color: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2 0-1.5-1.5-1.6-1.5-3 0-1 .8-1.5 1.8-1.5H17a4 4 0 0 0 4-4c0-4.2-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>',
     };
+
+    /* ---------- your profile color (Settings › Profile color) ----------
+       A solid color, or a tie-dye mix of two to four colors. The tie-dye shows on your profile's
+       cover; your main color (the mix's first color) is used for the little rings and borders. */
+    // every solid color to pick from: 24 hues around the color wheel, each bright, light and deep
+    const PROFILE_COLORS = (() => {
+      const colors = [];
+      const HUE_STEP = 15;
+      const shades = [[85, 55], [80, 70], [75, 40]]; // [saturation, lightness]: bright, light, deep
+      for (const [saturation, lightness] of shades) {
+        for (let hue = 0; hue < 360; hue += HUE_STEP) {
+          colors.push(`hsl(${hue}, ${saturation}%, ${lightness}%)`);
+        }
+      }
+      colors.push('#ffffff', '#b8bcc4', '#6b7078'); // and a few grays
+      return colors;
+    })();
+    // ready-made tie-dye mixes
+    const DYE_MIXES = [
+      ['Sunset', ['#ff5f6d', '#ffc371', '#c471ed']],
+      ['Ocean', ['#00c6ff', '#0072ff', '#00f5c4']],
+      ['Neon', ['#39ff14', '#ff00e6', '#00e5ff']],
+      ['Cotton candy', ['#ff9ad5', '#a0e7ff', '#fff1a8']],
+      ['Forest', ['#1e9e5a', '#b7e35a', '#0b6b5e']],
+      ['Galaxy', ['#5b2cff', '#ff3cac', '#2b86c5']],
+      ['Citrus', ['#ffd000', '#ff7a00', '#9be15d']],
+      ['Rainbow', ['#ff3b3b', '#ffb800', '#3ddc5a', '#2d8cff', '#a34bff']],
+      ['Fire', ['#ff2a00', '#ff8a00', '#ffd23f']],
+      ['Mint', ['#3dffb8', '#b4fff0', '#3fa7ff']],
+      ['Berry', ['#c2185b', '#7b1fa2', '#ff6f91']],
+      ['Peach', ['#ffb199', '#ff0844', '#ffd6a5']]
+    ];
+    const MOST_IN_A_MIX = 4;
+    let colorTab = 'solid';  // the Profile color page's tab: 'solid' or 'dye'
+    let mixDraft = [];       // the colors picked so far for your own tie-dye mix
+
+    // the tie-dye picture for a mix of colors: soft blots of each color over a swirl of all of them
+    function dyeBackground(colors) {
+      const blotSpots = ['18% 25%', '82% 20%', '30% 85%', '78% 78%', '50% 50%'];
+      const blots = colors.map((color, index) =>
+        `radial-gradient(circle at ${blotSpots[index % blotSpots.length]}, ${color} 0, transparent 55%)`);
+      const swirl = `conic-gradient(from 40deg at 50% 50%, ${[...colors, colors[0]].join(', ')})`;
+      return [...blots, swirl].join(', ');
+    }
+
+    // the style for a person's cover: their color, and their tie-dye if they have one
+    function coverColorStyle(u) {
+      let style = `--c:${esc(u.color)}`;
+      if (u.dye && u.dye.length >= 2) {
+        style += `;--dye:${esc(dyeBackground(u.dye))}`;
+      }
+      return style;
+    }
+
+    function swatchHtml(color, act, picked) {
+      return `<button type="button" class="color-swatch${picked ? ' on' : ''}" style="background:${esc(color)}" data-act="${act}" data-color="${esc(color)}" aria-label="${esc(color)}"></button>`;
+    }
     const myComments = () => S.posts.flatMap(p => (S.comments[p.id] || []).map(c => ({
       c,
       p
@@ -6044,7 +6103,9 @@
             liked = Object.keys(S.likes).length;
           return {
             title: 'Settings and activity',
-            html: `<h3 class="ex-h">Your activity</h3>
+            html: `<h3 class="ex-h">Profile</h3>
+      ${row('color', 'Profile color', S.me.dye ? 'Tie-dye' : 'Solid color')}
+      <h3 class="ex-h">Your activity</h3>
       ${row('activity', 'Your activity', `${liked} ${liked === 1 ? 'like' : 'likes'} · ${likedPlacesList().length} liked ${likedPlacesList().length === 1 ? 'place' : 'places'} · ${myComments().length} comments`)}
       ${row('archive', 'Archive', arch ? `${arch} archived ${arch === 1 ? 'pin' : 'pins'}` : 'Pins you hide from your profile')}
       ${row('comments', 'Comments', 'Everything you’ve commented')}${row('shares', 'Shares', 'Posts you’ve sent or shared')}
@@ -6055,6 +6116,48 @@
       <h3 class="ex-h">Account</h3>
       <button class="set-row" data-act="signout"><i>${SET_IC.signout}</i><span><b>Sign out</b><small>@${esc(S.me.handle)} stays saved on this device</small></span></button>
       ${row('delete', '<span class="danger-tx">Delete account</span>', 'Permanently remove your profile and everything you’ve posted')}`
+          };
+        },
+        color() {
+          const me = S.me;
+          const preview = `<div class="cover color-preview${me.dye ? ' dyed' : ''}" style="${coverColorStyle(me)}"></div>`;
+          const tabs = `<div class="color-tabs">
+            <button type="button" data-act="colortab" data-tab="solid" aria-pressed="${colorTab === 'solid'}">Solid</button>
+            <button type="button" data-act="colortab" data-tab="dye" aria-pressed="${colorTab === 'dye'}">Tie-dye</button>
+          </div>`;
+          let body = '';
+          if (colorTab === 'solid') {
+            const swatches = PROFILE_COLORS.map(color => swatchHtml(color, 'setcolor', !me.dye && me.color === color)).join('');
+            body = `<div class="color-grid">${swatches}</div>`;
+          } else {
+            const mixes = DYE_MIXES.map(([name, colors], index) => {
+              const picked = me.dye && me.dye.join() === colors.join();
+              return `<button type="button" class="dye-mix${picked ? ' on' : ''}" data-act="usedye" data-mix="${index}">
+                <span style="background:${esc(dyeBackground(colors))}"></span><small>${esc(name)}</small></button>`;
+            }).join('');
+            const slots = [];
+            for (let index = 0; index < MOST_IN_A_MIX; index++) {
+              const color = mixDraft[index];
+              slots.push(color
+                ? `<button type="button" class="mix-slot" style="background:${esc(color)}" data-act="mixremove" data-index="${index}" aria-label="Take this color out"></button>`
+                : '<span class="mix-slot empty"></span>');
+            }
+            const mixPreview = mixDraft.length >= 2
+              ? `<div class="mix-preview" style="background:${esc(dyeBackground(mixDraft))}"></div>`
+              : '<div class="mix-preview empty">Pick 2 to 4 colors below</div>';
+            const palette = PROFILE_COLORS.map(color => swatchHtml(color, 'mixadd', mixDraft.includes(color))).join('');
+            body = `<div class="dye-mixes">${mixes}</div>
+              <h3 class="ex-h">Mix your own</h3>
+              ${mixPreview}
+              <div class="mix-slots">${slots.join('')}
+                <button type="button" class="btn" data-act="mixclear">Clear</button>
+                <button type="button" class="btn primary" data-act="mixuse"${mixDraft.length >= 2 ? '' : ' disabled'}>Use this mix</button>
+              </div>
+              <div class="color-grid">${palette}</div>`;
+          }
+          return {
+            title: 'Profile color',
+            html: `${preview}${tabs}${body}`
           };
         },
         delete() {
@@ -10053,6 +10156,57 @@
       }
       case 'pncmts':
         openComments(b.dataset.pid);
+        break;
+      // Settings › Profile color
+      case 'colortab':
+        colorTab = b.dataset.tab;
+        renderPanel();
+        break;
+      case 'setcolor':
+        S.me.color = b.dataset.color;
+        delete S.me.dye;
+        save();
+        refresh();
+        renderPanel();
+        break;
+      case 'usedye': {
+        const colors = DYE_MIXES[Number(b.dataset.mix)][1];
+        S.me.dye = colors.slice();
+        S.me.color = colors[0];
+        save();
+        refresh();
+        renderPanel();
+        break;
+      }
+      case 'mixadd': {
+        const color = b.dataset.color;
+        if (mixDraft.includes(color)) {
+          mixDraft = mixDraft.filter(other => other !== color);
+        } else if (mixDraft.length < MOST_IN_A_MIX) {
+          mixDraft = [...mixDraft, color];
+        } else {
+          toast(`A mix can have up to ${MOST_IN_A_MIX} colors.`);
+        }
+        renderPanel();
+        break;
+      }
+      case 'mixremove':
+        mixDraft = mixDraft.filter((color, index) => index !== Number(b.dataset.index));
+        renderPanel();
+        break;
+      case 'mixclear':
+        mixDraft = [];
+        renderPanel();
+        break;
+      case 'mixuse':
+        if (mixDraft.length >= 2) {
+          S.me.dye = mixDraft.slice();
+          S.me.color = mixDraft[0];
+          save();
+          refresh();
+          renderPanel();
+          toast('Your tie-dye is on your profile.');
+        }
         break;
       case 'unarchive': {
         const p = postById(b.dataset.pid);

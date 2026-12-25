@@ -12168,3 +12168,121 @@ body.map-moving .region-switcher {
   padding: 11px 14px;
   font-size: 15px;
 }
+
+/* ---------- your profile color (Settings › Profile color, see app.js) ---------- */
+/* a tie-dye cover: the mix of colors instead of the single-color glow */
+.cover.dyed:not(.has-photo) {
+  background: var(--dye);
+}
+.cover.dyed:not(.has-photo)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, .45));
+  pointer-events: none;
+}
+.color-preview {
+  position: relative;
+  height: 110px;
+  margin: 4px 0 14px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.color-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.color-tabs button {
+  flex: 1;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 700 14px var(--font);
+  cursor: pointer;
+}
+.color-tabs button[aria-pressed="true"] {
+  background: #fff;
+  border-color: #fff;
+  color: #0b0b0c;
+}
+.color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 8px;
+}
+.color-swatch {
+  aspect-ratio: 1;
+  border: 2px solid rgba(255, 255, 255, .12);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform .15s;
+}
+.color-swatch:active {
+  transform: scale(.9);
+}
+.color-swatch.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .25);
+}
+.dye-mixes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 10px;
+}
+.dye-mix {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 12px var(--font);
+  cursor: pointer;
+}
+.dye-mix span {
+  height: 54px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, .12);
+}
+.dye-mix.on span {
+  border-color: #fff;
+}
+.dye-mix.on small {
+  color: #fff;
+}
+.mix-preview {
+  height: 70px;
+  border-radius: 16px;
+  margin-bottom: 10px;
+}
+.mix-preview.empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.mix-slots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mix-slot {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.mix-slot.empty {
+  border: 1px dashed var(--line);
+  cursor: default;
+}
+.mix-slots .btn:first-of-type {
+  margin-left: auto;
+}
