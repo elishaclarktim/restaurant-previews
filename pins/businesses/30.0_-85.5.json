@@ -4,14 +4,14 @@
 {"name": "Wewa Ace Hardware", "kind": "hardware shop", "group": "shop", "lat": 30.122011, "lng": -85.198594, "hours": "Mo-Sa 07:30-18:00; Su 12:00-17:00", "phone": "+1 850-639-4000"},
 {"name": "Wewa Outdoors and Pawn", "kind": "outdoor shop", "group": "shop", "lat": 30.100349, "lng": -85.20091, "phone": "+1-850-639-3202"},
 {"name": "Harold's Auto Parts", "kind": "car_parts shop", "group": "shop", "lat": 30.116037, "lng": -85.199466},
-{"name": "McDonald's", "kind": "fast_food", "group": "food", "lat": 30.442845, "lng": -85.048149},
-{"name": "Hardee's", "kind": "fast_food", "group": "food", "lat": 30.433379, "lng": -85.428304, "phone": "+1 850-722-7181"},
+{"name": "McDonald's", "kind": "fast_food", "group": "food", "lat": 30.442845, "lng": -85.048149, "website": "https://www.mcdonalds.com/us/en-us/location/fl/blountstown/20495-w-central-ave/12871.html", "outside": true},
+{"name": "Hardee's", "kind": "fast_food", "group": "food", "lat": 30.433379, "lng": -85.428304, "website": "https://locations.hardees.com/fl/youngstown/15821-hwy-231-n", "phone": "+1 850-722-7181", "logo": "https://locations.hardees.com/images/logo-hardees.f62d8baf.png", "logoBackground": "dark"},
 {"name": "Youngstown Motel", "kind": "motel", "group": "stay", "lat": 30.373624, "lng": -85.437974, "phone": "+1-850-722-4780"},
 {"name": "Food", "kind": "cafe", "group": "food", "lat": 30.455549, "lng": -85.071095},
 {"name": "Main Street Station", "kind": "restaurant", "group": "food", "lat": 30.446143, "lng": -85.045402},
-{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.47177, "lng": -85.422468},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.47177, "lng": -85.422468, "website": "https://www.dollargeneral.com/store-directory/fl/fountain/11981", "outside": true},
 {"name": "Family Dollar", "kind": "variety_store shop", "group": "shop", "lat": 30.105459, "lng": -85.201005},
-{"name": "Burger King", "kind": "fast_food", "group": "food", "lat": 30.442914, "lng": -85.049605, "hours": "Mo-Sa 06:00-22:00; Su 07:00-22:00", "phone": "+1 850-674-9477"},
-{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.376162, "lng": -85.437649},
-{"name": "Panhandle Pioneer Settlement", "kind": "museum", "group": "fun", "lat": 30.45636, "lng": -85.072294}
+{"name": "Burger King", "kind": "fast_food", "group": "food", "lat": 30.442914, "lng": -85.049605, "website": "https://www.bk.com/store-locator/store/restaurant_6713", "hours": "Mo-Sa 06:00-22:00; Su 07:00-22:00", "phone": "+1 850-674-9477"},
+{"name": "Dollar General", "kind": "variety_store shop", "group": "shop", "lat": 30.376162, "lng": -85.437649, "website": "https://www.dollargeneral.com/store-directory/fl/youngstown/8527", "outside": true},
+{"name": "Panhandle Pioneer Settlement", "kind": "museum", "group": "fun", "lat": 30.45636, "lng": -85.072294, "website": "https://panhandlepioneer.org/", "logo": "https://img1.wsimg.com/isteam/ip/5e7429ff-cbb1-405f-beb6-f5cbc445da64/Color%20Logo-0001-0001.jpg/:/rs=h:104,cg:true,m/qt=q:95", "logoBackground": "light"}
 ]

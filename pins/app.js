@@ -7955,11 +7955,16 @@
   }
 
   /* ---------- "Where are you?" search ----------
-     With nothing typed, it lists the places closest to you. As you type, it searches places
-     near you (closest first). Tap one to fill it in. Uses Photon, the same free place finder as Search. */
-  const NEARBY_PLACE_COUNT = 6;
+     With nothing typed, it lists the places closest to you. As you type, places near you show up
+     at every letter, from three places at once, each shown the moment it answers:
+       1. the businesses already on Pins' map (instant: they're in this app's own files)
+       2. Mapbox's place search (the same company as the map: accurate and quick)
+       3. Photon, a free place finder built on OpenStreetMap
+     Names that start with what you typed come first, then the closest. Tap one to fill it in. */
+  const NEARBY_PLACE_COUNT = 8;
   const NEARBY_RADIUS_KM = 0.5;     // with nothing typed: places within about a third of a mile
-  const PLACE_TYPING_WAIT_MS = 250; // search once you pause typing for this long
+  const PLACE_TYPING_WAIT_MS = 60;  // just long enough to skip letters typed in a burst
+  const FARTHEST_PLACE_KM = 80;     // places farther away than this are left out
   let placeSearchWait = 0;
   let placeSearchNumber = 0;        // only the newest search's answer is shown
 
@@ -7995,10 +8000,96 @@
     placeSearchWait = setTimeout(() => searchPlacesNearMe(typed), PLACE_TYPING_WAIT_MS);
   }
 
-  async function searchPlacesNearMe(typed) {
-    if (!draft) return;
-    const searchNumber = ++placeSearchNumber;
-    const spot = draft.getLatLng();
+  // the businesses on Pins' map around a spot, from the same files the map uses (kept once loaded)
+  const businessSquaresForSearch = new Map(); // square name → promise of its businesses
+  let businessSquareNames = null;              // promise of the list of squares that exist
+  function businessesAround(spot) {
+    const SQUARE = 0.5; // degrees, the same squares as the map's business files
+    if (!businessSquareNames) {
+      businessSquareNames = fetch('businesses/index.json').then(answer => answer.json()).then(names => new Set(names))
+        .catch(() => new Set());
+    }
+    return businessSquareNames.then(existing => {
+      const asking = [];
+      // this square, plus the next one over if you're near its edge
+      const NEAR_EDGE = 0.08;
+      for (const latShift of [-NEAR_EDGE, 0, NEAR_EDGE]) {
+        for (const lngShift of [-NEAR_EDGE, 0, NEAR_EDGE]) {
+          const south = Math.floor((spot.lat + latShift) / SQUARE) * SQUARE;
+          const west = Math.floor((spot.lng + lngShift) / SQUARE) * SQUARE;
+          const name = `${south.toFixed(1)}_${west.toFixed(1)}`;
+          if (!existing.has(name) || asking.some(item => item.name === name)) continue;
+          if (!businessSquaresForSearch.has(name)) {
+            businessSquaresForSearch.set(name, fetch(`businesses/${name}.json`).then(answer => answer.json()).catch(() => {
+              businessSquaresForSearch.delete(name);
+              return [];
+            }));
+          }
+          asking.push({ name, businesses: businessSquaresForSearch.get(name) });
+        }
+      }
+      return Promise.all(asking.map(item => item.businesses)).then(lists => lists.flat());
+    });
+  }
+
+  // how well a name matches what you typed: 3 starts with it, 2 a word starts with it, 1 has every word, 0 no
+  function nameMatch(name, typed) {
+    const cleanName = name.toLowerCase().replace(/[’']/g, '');
+    const cleanTyped = typed.toLowerCase().replace(/[’']/g, '').trim();
+    if (!cleanTyped) return 1;
+    if (cleanName.startsWith(cleanTyped)) return 3;
+    if (cleanName.includes(' ' + cleanTyped)) return 2;
+    const nameWords = cleanName.split(/[^a-z0-9&]+/);
+    const typedWords = cleanTyped.split(/\s+/);
+    const everyWordFound = typedWords.every(word => nameWords.some(nameWord => nameWord.startsWith(word)));
+    return everyWordFound ? 1 : 0;
+  }
+
+  // source 1: businesses on Pins' map
+  async function placesFromOurMap(typed, spot) {
+    const businesses = await businessesAround(spot);
+    const found = [];
+    for (const business of businesses) {
+      const match = nameMatch(business.name, typed);
+      if (!match) continue;
+      const meters = map.distance(spot, [business.lat, business.lng]);
+      if (!typed && meters > NEARBY_RADIUS_KM * 1000) continue;
+      found.push({ name: business.name, kind: String(business.kind || '').replace(/_/g, ' '), meters, match });
+    }
+    return found;
+  }
+
+  // source 2: Mapbox's place search. A "session" number ties one round of typing together (Mapbox counts by those)
+  let mapboxSearchSession = '';
+  function newMapboxSearchSession() {
+    const hex = () => Math.floor(Math.random() * 16).toString(16);
+    mapboxSearchSession = 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, hex);
+  }
+  async function placesFromMapbox(typed, spot) {
+    const key = window.PINS_MAPBOX_KEY;
+    if (!key || !typed) return [];
+    if (!mapboxSearchSession) newMapboxSearchSession();
+    const address = new URL('https://api.mapbox.com/search/searchbox/v1/suggest');
+    address.searchParams.set('q', typed);
+    address.searchParams.set('proximity', `${spot.lng.toFixed(5)},${spot.lat.toFixed(5)}`);
+    address.searchParams.set('limit', '10');
+    address.searchParams.set('types', 'poi,address,street,neighborhood,place');
+    address.searchParams.set('language', 'en');
+    address.searchParams.set('session_token', mapboxSearchSession);
+    address.searchParams.set('access_token', key);
+    const answer = await (await fetch(address)).json();
+    return (answer.suggestions || [])
+      .filter(place => place.name && place.feature_type !== 'brand' && place.feature_type !== 'category')
+      .map(place => {
+        const category = place.poi_category && place.poi_category[0];
+        const kind = category || place.feature_type || '';
+        const meters = typeof place.distance === 'number' ? place.distance : Infinity;
+        return { name: place.name, kind, meters, match: nameMatch(place.name, typed) || 1, street: place.address || '' };
+      });
+  }
+
+  // source 3: Photon (OpenStreetMap)
+  async function placesFromPhoton(typed, spot) {
     let address;
     if (typed) {
       address = new URL('https://photon.komoot.io/api/');
@@ -8017,26 +8108,62 @@
     address.searchParams.set('lat', spot.lat.toFixed(5));
     address.searchParams.set('lon', spot.lng.toFixed(5));
     address.searchParams.set('lang', 'en');
-    let places = [];
-    try {
-      const answer = await (await fetch(address)).json();
-      places = answer.features
-        .filter(feature => feature.properties.name && feature.properties.osm_value !== 'parking')
-        .map(feature => {
-          const [lng, lat] = feature.geometry.coordinates;
-          const kind = String(feature.properties.osm_value || '').replace(/_/g, ' ');
-          return { name: feature.properties.name, kind, meters: map.distance(spot, [lat, lng]) };
-        });
-    } catch (error) {
-      places = [];  // no connection: you can still type the place yourself
+    const answer = await (await fetch(address)).json();
+    return answer.features
+      .filter(feature => feature.properties.name && feature.properties.osm_value !== 'parking')
+      .map(feature => {
+        const [lng, lat] = feature.geometry.coordinates;
+        const kind = String(feature.properties.osm_value || '').replace(/_/g, ' ');
+        return { name: feature.properties.name, kind, meters: map.distance(spot, [lat, lng]), match: nameMatch(feature.properties.name, typed) || 1 };
+      });
+  }
+
+  function searchPlacesNearMe(typed) {
+    if (!draft) return;
+    const searchNumber = ++placeSearchNumber;
+    const spot = draft.getLatLng();
+    if (!typed) newMapboxSearchSession(); // an empty box starts a new round of typing
+    let everyPlace = [];
+    let sourcesDone = 0;
+    const SOURCE_COUNT = 3;
+
+    function arrived(places) {
+      if (searchNumber !== placeSearchNumber) return;  // a newer search already started
+      sourcesDone += 1;
+      everyPlace = everyPlace.concat(places);
+      const input = $('#placeIn');
+      if (!input || document.activeElement !== input) return; // you've left the box: keep the list closed
+      // closest good matches first; each name only once (the best one kept)
+      const near = everyPlace.filter(place => place.meters <= FARTHEST_PLACE_KM * 1000 || !isFinite(place.meters) && place.match);
+      // a weaker name match counts as if the place were farther away
+      const DISTANCE_TIMES_FOR_MATCH = { 3: 1, 2: 2, 1: 4 };
+      const rank = place => (isFinite(place.meters) ? place.meters : FARTHEST_PLACE_KM * 1000) * DISTANCE_TIMES_FOR_MATCH[place.match];
+      near.sort((a, b) => rank(a) - rank(b));
+      const listed = [];
+      const namesListed = new Set();
+      for (const place of near) {
+        const key = place.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (namesListed.has(key)) continue;
+        namesListed.add(key);
+        listed.push(place);
+      }
+      const allAnswered = sourcesDone >= SOURCE_COUNT;
+      if (!listed.length && !allAnswered) return; // wait for the others before saying "none found"
+      showPlaceChoices(listed.slice(0, NEARBY_PLACE_COUNT), typed);
     }
-    if (searchNumber !== placeSearchNumber) return;  // a newer search already started
-    const input = $('#placeIn');
-    if (!input || document.activeElement !== input) return; // you've left the box: keep the list closed
-    // closest first, each name only once
-    places.sort((a, b) => a.meters - b.meters);
-    places = places.filter((place, index) => places.findIndex(other => other.name === place.name) === index);
-    showPlaceChoices(places.slice(0, NEARBY_PLACE_COUNT), typed);
+    const nothing = () => arrived([]); // a source that can't be reached just adds nothing
+    placesFromOurMap(typed, spot).then(arrived, nothing);
+    placesFromMapbox(typed, spot).then(arrived, nothing);
+    placesFromPhoton(typed, spot).then(arrived, nothing);
+  }
+
+  // "Coffee shop · 141 Granby Street · 0.4 mi"
+  function placeDetails(place) {
+    const parts = [];
+    if (place.kind) parts.push(place.kind.charAt(0).toUpperCase() + place.kind.slice(1));
+    if (place.street) parts.push(place.street);
+    if (isFinite(place.meters)) parts.push(readableDistance(place.meters));
+    return esc(parts.join(' · '));
   }
 
   function showPlaceChoices(places, typed) {
@@ -8049,7 +8176,7 @@
     list.innerHTML = places.map(place => `
       <button type="button" class="place-choice" role="option" data-place-name="${esc(place.name)}">
         <b>${esc(place.name)}</b>
-        <small>${esc(place.kind.charAt(0).toUpperCase() + place.kind.slice(1))} · ${readableDistance(place.meters)}</small>
+        <small>${placeDetails(place)}</small>
       </button>`).join('');
   }
 
@@ -8999,13 +9126,14 @@
     map.off('click', onMapClick);
   }
 
-  function shrink(file) {
+  // reads a photo file into a JPEG, no longer than longestSide on its long side
+  function shrink(file, longestSide = 4096) {
     return new Promise((res, rej) => {
       const img = new Image(),
         url = URL.createObjectURL(file);
       img.onload = () => {
-        const LONGEST_SIDE = 2048; // big enough to stay sharp full screen
-        const s = Math.min(1, LONGEST_SIDE / Math.max(img.width, img.height));
+        // 4096 (the default) keeps photos at full quality: as big as a phone can draw, and most phone photos fit whole
+        const s = Math.min(1, longestSide / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * s);
         c.height = Math.round(img.height * s);
@@ -9070,19 +9198,148 @@
     el.innerHTML = `<div class="dp-strip">${slides}</div>${addMore}`;
   }
 
-  // tap a photo: see the whole thing, not cropped. Tap anywhere to close.
+  // tap a photo you're about to post: it opens full screen
   function viewDraftPhoto(index) {
-    const photo = draftPhotos[index];
-    if (!photo) return;
+    if (!draftPhotos[index]) return;
+    const tapped = document.querySelector(`.dp-photo[data-i="${index}"] img`);
+    openFullPhoto(draftPhotos, index, tapped);
+  }
+
+  /* ---------- seeing a photo full screen ----------
+     The photo grows out of where you tapped it until it fills the screen. Swipe sideways to see
+     the others. To leave, swipe the photo away up or down: it follows your finger while the black
+     fades, and letting go closes it (a short drag springs back). Escape closes it on a computer. */
+  const SWIPE_AWAY_DISTANCE = 110;   // pixels dragged up or down that close the photo
+  const SWIPE_AWAY_SPEED = 0.6;      // or a quick flick: pixels per millisecond
+  const FULL_PHOTO_GROW_MS = 280;
+
+  function openFullPhoto(photos, index, tappedElement) {
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const box = document.createElement('div');
-    box.className = 'draft-lightbox';
-    box.innerHTML = `<img src="${esc(photo)}" alt="">
-      <button type="button" class="ic dl-close" aria-label="Close">×</button>`;
+    box.className = 'full-photo';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Photo. Swipe up or down to close.');
+    box.tabIndex = -1;
+    const slides = photos.map(photo => `<div class="fp-slide"><img src="${esc(photo)}" alt="" draggable="false"></div>`).join('');
+    const counter = photos.length > 1 ? `<span class="fp-count">${index + 1} / ${photos.length}</span>` : '';
+    box.innerHTML = `<div class="fp-strip">${slides}</div>${counter}`;
     document.body.appendChild(box);
-    box.addEventListener('click', () => {
+    const strip = box.querySelector('.fp-strip');
+    strip.scrollLeft = index * strip.clientWidth;
+    box.focus({ preventScroll: true });
+
+    const slideShowing = () => Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+    const imageShowing = () => strip.children[slideShowing()].querySelector('img');
+    strip.addEventListener('scroll', () => {
+      const count = box.querySelector('.fp-count');
+      if (count) count.textContent = `${slideShowing() + 1} / ${photos.length}`;
+    }, { passive: true });
+
+    // where the photo really sits inside its slide (it's shrunk to fit, keeping its shape)
+    function photoRectangle(image) {
+      const slide = image.parentElement.getBoundingClientRect();
+      const fit = Math.min(slide.width / image.naturalWidth, slide.height / image.naturalHeight);
+      const width = image.naturalWidth * fit;
+      const height = image.naturalHeight * fit;
+      return { left: slide.left + (slide.width - width) / 2, top: slide.top + (slide.height - height) / 2, width, height };
+    }
+    // the transform that puts the full-screen photo over another rectangle
+    function transformOnto(image, target) {
+      const full = photoRectangle(image);
+      const scale = target.width / full.width;
+      const moveX = target.left + target.width / 2 - (full.left + full.width / 2);
+      const moveY = target.top + target.height / 2 - (full.top + full.height / 2);
+      return `translate(${moveX}px, ${moveY}px) scale(${scale})`;
+    }
+
+    // grow out of the tapped photo
+    const firstImage = imageShowing();
+    if (tappedElement && !reduceMotion) {
+      const grow = () => {
+        const from = tappedElement.getBoundingClientRect();
+        firstImage.style.transition = 'none';
+        firstImage.style.transform = transformOnto(firstImage, from);
+        box.style.setProperty('--fp-dark', '0');
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          firstImage.style.transition = `transform ${FULL_PHOTO_GROW_MS}ms cubic-bezier(.2, .8, .2, 1)`;
+          firstImage.style.transform = '';
+          box.style.setProperty('--fp-dark', '1');
+        }));
+      };
+      if (firstImage.complete && firstImage.naturalWidth) grow();
+      else firstImage.addEventListener('load', grow, { once: true });
+    }
+
+    let closing = false;
+    function close(direction) {
+      if (closing) return;
+      closing = true;
+      document.removeEventListener('keydown', onKey);
+      const image = imageShowing();
+      const showingTheTappedOne = slideShowing() === index && tappedElement && document.body.contains(tappedElement);
+      image.style.transition = `transform ${FULL_PHOTO_GROW_MS}ms cubic-bezier(.2, .8, .2, 1), opacity ${FULL_PHOTO_GROW_MS}ms ease`;
+      if (showingTheTappedOne && !reduceMotion && !direction) {
+        // shrink back into the photo it came from
+        image.style.transform = transformOnto(image, tappedElement.getBoundingClientRect());
+      } else {
+        // carry on off the screen the way it was swiped
+        const offScreen = (direction || 1) * innerHeight;
+        image.style.transform = `translateY(${offScreen}px) scale(.8)`;
+        image.style.opacity = '0';
+      }
+      box.style.setProperty('--fp-dark', '0');
       box.classList.add('closing');
-      setTimeout(() => box.remove(), 200);
+      setTimeout(() => box.remove(), FULL_PHOTO_GROW_MS + 20);
+    }
+    function onKey(event) {
+      if (event.key === 'Escape') close();
+    }
+    document.addEventListener('keydown', onKey);
+
+    // swiping the photo away
+    let drag = null;
+    box.addEventListener('pointerdown', event => {
+      if (closing || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      drag = { x: event.clientX, y: event.clientY, time: performance.now(), pulling: false, id: event.pointerId };
     });
+    box.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const movedDown = event.clientY - drag.y;
+      const movedAcross = event.clientX - drag.x;
+      if (!drag.pulling) {
+        const clearlyUpOrDown = Math.abs(movedDown) > 10 && Math.abs(movedDown) > Math.abs(movedAcross) * 1.2;
+        if (!clearlyUpOrDown) return;
+        drag.pulling = true;
+        try {
+          box.setPointerCapture(event.pointerId);
+        } catch (error) {}
+      }
+      const image = imageShowing();
+      const shrinkBy = Math.min(0.25, Math.abs(movedDown) / innerHeight * 0.5);
+      image.style.transition = 'none';
+      image.style.transform = `translate(${movedAcross * 0.4}px, ${movedDown}px) scale(${1 - shrinkBy})`;
+      box.style.setProperty('--fp-dark', String(Math.max(0, 1 - Math.abs(movedDown) / 350)));
+    });
+    function letGo(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const wasPulling = drag.pulling;
+      const movedDown = event.clientY - drag.y;
+      const speed = Math.abs(movedDown) / Math.max(1, performance.now() - drag.time);
+      drag = null;
+      if (!wasPulling) return;
+      if (Math.abs(movedDown) > SWIPE_AWAY_DISTANCE || speed > SWIPE_AWAY_SPEED) {
+        close(Math.sign(movedDown) || 1);
+        return;
+      }
+      // not far enough: spring back
+      const image = imageShowing();
+      image.style.transition = 'transform .25s cubic-bezier(.2, .8, .2, 1)';
+      image.style.transform = '';
+      box.style.setProperty('--fp-dark', '1');
+    }
+    box.addEventListener('pointerup', letGo);
+    box.addEventListener('pointercancel', letGo);
+    return { close };
   }
 
   // ⋯ on a photo: edit it, or take it off the post
@@ -9613,29 +9870,32 @@
     }
   }
 
-  async function findSongs(words) {
-    const searchWords = (words || 'top hits').trim().toLowerCase();
-    if (songSearchesDone.has(searchWords)) return songSearchesDone.get(searchWords);
-    const [fromApple, fromDeezer] = await Promise.allSettled([appleSongs(searchWords), deezerSongs(searchWords)]);
-    if (fromApple.status === 'rejected' && fromDeezer.status === 'rejected') {
-      throw new Error('neither music search answered');
+  // one catalog's songs for these words, remembered so the same words are never asked twice
+  function songsFrom(catalog, words) {
+    const key = `${catalog}:${words}`;
+    if (!songSearchesDone.has(key)) {
+      const asking = catalog === 'apple' ? appleSongs(words) : deezerSongs(words);
+      // a failed search is forgotten, so it can be tried again
+      asking.catch(() => songSearchesDone.delete(key));
+      songSearchesDone.set(key, asking);
     }
-    // Apple's first, then Deezer's, leaving out the same song found twice
+    return songSearchesDone.get(key);
+  }
+
+  // Deezer's songs first (they answer fastest), then Apple's, leaving out the same song found twice
+  function mergeSongs(fromDeezer, fromApple) {
     const songs = [];
     const alreadyListed = new Set();
     const songKey = song => `${song.title}|${song.artist}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
-    for (const catalog of [fromApple, fromDeezer]) {
-      if (catalog.status !== 'fulfilled') continue;
-      for (const song of catalog.value) {
+    for (const list of [fromDeezer, fromApple]) {
+      for (const song of list) {
         const key = songKey(song);
         if (alreadyListed.has(key)) continue;
         alreadyListed.add(key);
         songs.push(song);
       }
     }
-    const shown = songs.slice(0, MOST_SONGS_SHOWN);
-    songSearchesDone.set(searchWords, shown);
-    return shown;
+    return songs.slice(0, MOST_SONGS_SHOWN);
   }
 
   // the song picker: search, tap ▶ to hear it, tap the song to add it
@@ -9652,15 +9912,51 @@
     const list = picker.querySelector('.mp-list');
     let songs = [];
     let searchNumber = 0;
-    let typingWait = null;
-    const TYPING_WAIT_MS = 450; // waits for a pause in typing, so it doesn't search every letter
+    let appleWait = null;
+    /* Songs show up while you type: Deezer is asked at every letter (it answers fast and doesn't
+       mind), and Apple once you slow down for a moment (Apple only allows about 20 searches a
+       minute from one phone). Each catalog's songs show the moment they arrive. */
+    const APPLE_WAIT_MS = 350;
 
-    async function show(words) {
+    function show(words) {
       const thisSearch = ++searchNumber;
-      try {
-        const found = await findSongs(words);
-        if (thisSearch !== searchNumber) return; // a newer search started
+      const searchWords = (words || 'top hits').trim().toLowerCase();
+      let fromDeezer = [];
+      let fromApple = [];
+      let answered = 0;
+      let failed = 0;
+      const catalogsAsked = 2; // Deezer now, Apple in a moment
+      const isCurrent = () => thisSearch === searchNumber;
+
+      function arrived(catalog, found) {
+        if (!isCurrent()) return; // a newer search started
+        answered += 1;
+        if (catalog === 'apple') fromApple = found;
+        else fromDeezer = found;
+        drawSongs(mergeSongs(fromDeezer, fromApple), answered + failed >= catalogsAsked);
+      }
+      function failedToAnswer() {
+        if (!isCurrent()) return;
+        failed += 1;
+        const everyCatalogDone = answered + failed >= catalogsAsked;
+        if (everyCatalogDone && !answered) {
+          list.innerHTML = '<p class="muted mp-note">Couldn’t reach the music search. Check your connection.</p>';
+        } else if (everyCatalogDone) {
+          drawSongs(mergeSongs(fromDeezer, fromApple), true);
+        }
+      }
+
+      songsFrom('deezer', searchWords).then(found => arrived('deezer', found), failedToAnswer);
+      clearTimeout(appleWait);
+      appleWait = setTimeout(() => {
+        if (!isCurrent()) return;
+        songsFrom('apple', searchWords).then(found => arrived('apple', found), failedToAnswer);
+      }, APPLE_WAIT_MS);
+    }
+
+    function drawSongs(found, finished) {
         songs = found;
+        if (!songs.length && !finished) return; // keep the last list up until someone has songs
         list.innerHTML = songs.length ? songs.map((song, index) => `
           <div class="mp-song" role="listitem">
             <button type="button" class="mp-pick" data-pick="${index}">
@@ -9669,9 +9965,6 @@
             </button>
             <button type="button" class="mp-play" data-play="${index}" aria-label="Play a bit of ${esc(song.title)}">${SONG_PLAY_ICON}</button>
           </div>`).join('') : '<p class="muted mp-note">No songs found. Try other words.</p>';
-      } catch (error) {
-        list.innerHTML = '<p class="muted mp-note">Couldn’t reach the music search. Check your connection.</p>';
-      }
     }
 
     function closePicker() {
@@ -9681,8 +9974,7 @@
     }
 
     input.addEventListener('input', () => {
-      clearTimeout(typingWait);
-      typingWait = setTimeout(() => show(input.value.trim()), TYPING_WAIT_MS);
+      show(input.value.trim());
     });
     picker.addEventListener('click', event => {
       if (event.target === picker || event.target.closest('.mp-close')) {
@@ -9740,10 +10032,222 @@
         <button type="button" class="mc-btn" data-act="previewmusic" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? PAUSE_ICON : SONG_PLAY_ICON}</button>
         <button type="button" class="mc-btn" data-act="removemusic" aria-label="Remove song">×</button>
       </div>
-      <label class="song-part">Start the song at <output>0:${String(draftMusic.start || 0).padStart(2, '0')}</output>
-        <input type="range" id="songStart" min="0" max="${SONG_PART_LONGEST_START}" step="1" value="${draftMusic.start || 0}">
-      </label>`;
+      ${songWaveHtml(draftMusic)}`;
+    drawSongShape(draftMusic);
+    followThePlayhead();
   }
+
+  /* ---------- the song's waveform ----------
+     Under the song you picked: the shape of the song's sound, drawn as bars (worked out from
+     the song itself). Slide your finger along it to hear any part. The bright box is the part
+     that plays on your post: where you leave it is where the song starts.
+     Apple and Deezer only let apps play a 30-second clip of each song, so the waveform is that clip. */
+  const SONG_CLIP_SECONDS = 30;
+  const SONG_PART_SECONDS = SONG_CLIP_SECONDS - SONG_PART_LONGEST_START; // the part that plays on a post
+  const WAVE_BARS = 64;
+  const SEEK_EVERY_MS = 90;     // while sliding, jump the song at most this often (smoother on phones)
+  const songShapes = new Map(); // a song's preview address → its bar heights (0 to 1)
+
+  function clockTime(seconds) {
+    const whole = Math.max(0, Math.round(seconds));
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+  }
+
+  // made-up bars to show until the real shape has been worked out
+  function standInShape(song) {
+    let seed = 7;
+    for (const letter of `${song.title}${song.artist}`) seed = (seed * 31 + letter.charCodeAt(0)) | 0;
+    const heights = [];
+    for (let bar = 0; bar < WAVE_BARS; bar++) {
+      seed = (Math.imul(seed ^ (seed >>> 15), 2246822507) + 1) | 0;
+      heights.push(0.3 + ((seed >>> 0) % 1000) / 1000 * 0.5);
+    }
+    return heights;
+  }
+
+  // downloads the clip and measures how loud each slice of it is
+  async function measureSongShape(song) {
+    if (songShapes.has(song.preview)) return songShapes.get(song.preview);
+    const response = await fetch(song.preview);
+    const sound = await response.arrayBuffer();
+    const AudioMaker = window.AudioContext || window.webkitAudioContext;
+    const audio = new AudioMaker();
+    const decoded = await new Promise((resolve, reject) => audio.decodeAudioData(sound, resolve, reject));
+    if (audio.close) audio.close();
+    const samples = decoded.getChannelData(0);
+    const samplesPerBar = Math.floor(samples.length / WAVE_BARS);
+    const SAMPLE_SKIP = 16; // every 16th sample is plenty to measure loudness
+    const loudness = [];
+    for (let bar = 0; bar < WAVE_BARS; bar++) {
+      let total = 0;
+      let counted = 0;
+      for (let i = bar * samplesPerBar; i < (bar + 1) * samplesPerBar; i += SAMPLE_SKIP) {
+        total += samples[i] * samples[i];
+        counted += 1;
+      }
+      loudness.push(Math.sqrt(total / Math.max(1, counted)));
+    }
+    const loudest = Math.max(...loudness, 0.0001);
+    const heights = loudness.map(level => 0.12 + 0.88 * Math.sqrt(level / loudest));
+    songShapes.set(song.preview, heights);
+    return heights;
+  }
+
+  function barsHtml(heights) {
+    return heights.map(height => `<i style="height:${Math.round(height * 100)}%"></i>`).join('');
+  }
+
+  function songWaveHtml(song) {
+    const heights = songShapes.get(song.preview) || standInShape(song);
+    const start = song.start || 0;
+    return `<div class="song-wave-row">
+        <div class="song-wave" id="songWave" role="slider" tabindex="0" aria-label="Where the song starts on your post"
+          aria-valuemin="0" aria-valuemax="${SONG_PART_LONGEST_START}" aria-valuenow="${start}" aria-valuetext="${clockTime(start)}"
+          style="--part-start:${start / SONG_CLIP_SECONDS * 100}%;--part-end:${(start + SONG_PART_SECONDS) / SONG_CLIP_SECONDS * 100}%">
+          <div class="sw-bars">${barsHtml(heights)}</div>
+          <div class="sw-bars lit" aria-hidden="true">${barsHtml(heights)}</div>
+          <div class="sw-part" aria-hidden="true"></div>
+          <span class="sw-playhead" aria-hidden="true"></span>
+        </div>
+        <div class="sw-times"><span>Starts at <b class="sw-start">${clockTime(start)}</b></span><span>Slide to hear any part</span></div>
+      </div>`;
+  }
+
+  // swaps the stand-in bars for the song's real shape once it's measured
+  function drawSongShape(song) {
+    if (songShapes.has(song.preview)) return;
+    measureSongShape(song).then(heights => {
+      const wave = document.getElementById('songWave');
+      if (!wave || !draftMusic || draftMusic.preview !== song.preview) return;
+      for (const bars of wave.querySelectorAll('.sw-bars')) bars.innerHTML = barsHtml(heights);
+    }).catch(() => {
+      // couldn't download it (an old link, or no connection): the stand-in bars stay
+    });
+  }
+
+  function showSongStart(wave, start) {
+    wave.style.setProperty('--part-start', `${start / SONG_CLIP_SECONDS * 100}%`);
+    wave.style.setProperty('--part-end', `${(start + SONG_PART_SECONDS) / SONG_CLIP_SECONDS * 100}%`);
+    wave.setAttribute('aria-valuenow', start);
+    wave.setAttribute('aria-valuetext', clockTime(start));
+    const label = wave.parentElement.querySelector('.sw-start');
+    if (label) label.textContent = clockTime(start);
+  }
+
+  // the thin line that shows where the song is while it plays
+  let playheadRunning = false;
+  function followThePlayhead() {
+    if (playheadRunning) return;
+    playheadRunning = true;
+    function step() {
+      const wave = document.getElementById('songWave');
+      if (!wave || !draftMusic) {
+        playheadRunning = false;
+        return;
+      }
+      const playingThisSong = songOn && songOn.preview === draftMusic.preview && !songPlayer.paused;
+      wave.classList.toggle('playing', playingThisSong);
+      if (playingThisSong) {
+        const where = Math.min(1, songPlayer.currentTime / SONG_CLIP_SECONDS);
+        wave.style.setProperty('--playhead', `${where * 100}%`);
+      }
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  // hears the song from a moment in the clip
+  function hearSongAt(seconds) {
+    const wasMuted = musicMuted;
+    musicMuted = false; // you asked to hear it
+    playSong(draftMusic);
+    musicMuted = wasMuted;
+    try {
+      songPlayer.currentTime = seconds;
+    } catch (error) {
+      // not loaded far enough yet: it starts from the beginning
+    }
+  }
+
+  // sliding along the waveform
+  let waveSlide = null;
+  document.addEventListener('pointerdown', event => {
+    const wave = event.target.closest('#songWave');
+    if (!wave || !draftMusic) return;
+    event.preventDefault();
+    const box = wave.getBoundingClientRect();
+    const secondsAt = clientX => Math.max(0, Math.min(SONG_CLIP_SECONDS, (clientX - box.left) / box.width * SONG_CLIP_SECONDS));
+    const startNow = draftMusic.start || 0;
+    const touched = secondsAt(event.clientX);
+    const grabbedThePart = touched >= startNow && touched <= startNow + SONG_PART_SECONDS;
+    waveSlide = { wave, secondsAt, x: event.clientX, startNow, grabbedThePart, lastSeek: 0 };
+    draftMusic.scrubbing = true;
+    wave.classList.add('sliding');
+    try {
+      wave.setPointerCapture(event.pointerId);
+    } catch (error) {}
+    moveWaveSlide(event.clientX, true);
+  });
+  function moveWaveSlide(clientX, rightAway) {
+    const slide = waveSlide;
+    const fingerSeconds = slide.secondsAt(clientX);
+    let start;
+    let hearFrom;
+    if (slide.grabbedThePart) {
+      // dragging the bright box: it moves with your finger, and you hear where it starts
+      const moved = (clientX - slide.x) / slide.wave.getBoundingClientRect().width * SONG_CLIP_SECONDS;
+      start = slide.startNow + moved;
+      hearFrom = null;
+    } else {
+      // sliding anywhere else: you hear right where your finger is, and the box follows
+      start = fingerSeconds;
+      hearFrom = fingerSeconds;
+    }
+    start = Math.round(Math.max(0, Math.min(SONG_PART_LONGEST_START, start)));
+    if (hearFrom === null) hearFrom = start;
+    draftMusic.start = start;
+    showSongStart(slide.wave, start);
+    slide.wave.style.setProperty('--playhead', `${hearFrom / SONG_CLIP_SECONDS * 100}%`);
+    const now = Date.now();
+    if (rightAway || now - slide.lastSeek > SEEK_EVERY_MS) {
+      slide.lastSeek = now;
+      hearSongAt(hearFrom);
+    }
+  }
+  document.addEventListener('pointermove', event => {
+    if (!waveSlide) return;
+    moveWaveSlide(event.clientX, false);
+  });
+  function endWaveSlide() {
+    if (!waveSlide) return;
+    waveSlide.wave.classList.remove('sliding');
+    waveSlide = null;
+    if (draftMusic) delete draftMusic.scrubbing;
+  }
+  document.addEventListener('pointerup', endWaveSlide);
+  document.addEventListener('pointercancel', endWaveSlide);
+  // arrow keys move the start a second at a time
+  document.addEventListener('keydown', event => {
+    const wave = event.target.closest && event.target.closest('#songWave');
+    if (!wave || !draftMusic) return;
+    const keySteps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+    if (!(event.key in keySteps)) return;
+    event.preventDefault();
+    draftMusic.start = Math.max(0, Math.min(SONG_PART_LONGEST_START, (draftMusic.start || 0) + keySteps[event.key]));
+    showSongStart(wave, draftMusic.start);
+    hearSongAt(draftMusic.start);
+  });
+
+  // on a post, the song plays just its part (from where it starts, for SONG_PART_SECONDS) over and over
+  songPlayer.addEventListener('timeupdate', () => {
+    if (!songOn || songOn.scrubbing) return;
+    const pickingASong = document.querySelector('.music-picker'); // the picker plays the whole clip
+    if (pickingASong) return;
+    const start = songOn.start || 0;
+    const pastThePart = songPlayer.currentTime >= start + SONG_PART_SECONDS;
+    const beforeThePart = songPlayer.currentTime < start - 0.5; // the clip looped back to 0:00
+    if (pastThePart || beforeThePart) songPlayer.currentTime = start;
+  });
 
   // playing the right song for the post on screen (see followPost)
   function syncPostMusic(pid) {
@@ -9782,26 +10286,170 @@
     });
   }
 
+  /* ---------- the dial slider ----------
+     A ruler of tick marks that slides under a fixed needle in the middle, like the dial on a camera.
+     Drag it left or right (or use the arrow keys) and the number above the needle changes.
+     The ticks between the resting point and the value light up. Double-tap puts it back to rest.
+     Every slider in the photo editor is one of these. */
+  const DIAL_TICK_GAP = 9;        // pixels between tick marks
+  const DIAL_TICKS_WANTED = 80;   // about how many ticks a dial has from end to end
+  const DIAL_MAJOR_EVERY = 5;     // every fifth tick is a taller one
+  const DOUBLE_TAP_MS = 300;
+
+  function dialHtml(name, label) {
+    return `<div class="dial" data-dial="${name}" role="slider" tabindex="0" aria-label="${esc(label)}">
+        <span class="dial-label">${esc(label)}</span>
+        <output class="dial-number"></output>
+        <div class="dial-window"><div class="dial-ruler"></div><span class="dial-needle"></span></div>
+      </div>`;
+  }
+
+  // brings a dial to life. options: min, max, step, value, rest (where it lights up from and
+  // double-tap goes back to), format(value) for the number, onChange(value) while it moves
+  function setUpDial(dial, options) {
+    const { min, max, step, format, onChange } = options;
+    const rest = options.rest === undefined ? Math.max(min, Math.min(max, 0)) : options.rest;
+    let value = options.value;
+    const ruler = dial.querySelector('.dial-ruler');
+    const number = dial.querySelector('.dial-number');
+    dial.setAttribute('aria-valuemin', min);
+    dial.setAttribute('aria-valuemax', max);
+
+    // the gap between ticks, in the dial's own units: a round number near the wanted tick count
+    const roughTickStep = (max - min) / DIAL_TICKS_WANTED;
+    let tickStep = step;
+    for (const times of [1, 2, 5, 10, 20, 25, 50, 100]) {
+      tickStep = step * times;
+      if (tickStep >= roughTickStep) break;
+    }
+    const tickCount = Math.round((max - min) / tickStep);
+    const ticks = [];
+    let ticksHtml = '';
+    for (let k = 0; k <= tickCount; k++) {
+      const tickValue = min + k * tickStep;
+      const major = k % DIAL_MAJOR_EVERY === 0;
+      const atRest = Math.abs(tickValue - rest) < tickStep / 2;
+      ticksHtml += `<i class="dial-tick${major ? ' major' : ''}${atRest ? ' rest' : ''}" style="left:${k * DIAL_TICK_GAP}px"></i>`;
+      ticks.push(tickValue);
+    }
+    ruler.innerHTML = ticksHtml;
+    ruler.style.width = `${tickCount * DIAL_TICK_GAP}px`;
+    const tickElements = [...ruler.children];
+
+    function roundToStep(raw) {
+      const stepped = Math.round((raw - min) / step) * step + min;
+      const tidy = Number(stepped.toFixed(4)); // no 0.30000000000000004
+      return Math.max(min, Math.min(max, tidy));
+    }
+
+    function show() {
+      const offset = (value - min) / tickStep * DIAL_TICK_GAP;
+      ruler.style.transform = `translateX(${-offset}px)`;
+      number.textContent = format(value);
+      dial.setAttribute('aria-valuenow', value);
+      dial.setAttribute('aria-valuetext', format(value));
+      const low = Math.min(rest, value);
+      const high = Math.max(rest, value);
+      tickElements.forEach((tick, k) => {
+        tick.classList.toggle('lit', ticks[k] >= low - 1e-9 && ticks[k] <= high + 1e-9 && value !== rest);
+      });
+      dial.classList.toggle('moved', value !== rest);
+    }
+
+    function change(newValue) {
+      if (newValue === value) return;
+      const crossedRest = (value - rest) * (newValue - rest) <= 0 && newValue !== value;
+      value = newValue;
+      if (crossedRest && navigator.vibrate) navigator.vibrate(6); // a little click at the middle (Android)
+      show();
+      onChange(value);
+    }
+
+    // dragging: the ruler follows your finger
+    let drag = null;
+    let lastTapTime = 0;
+    dial.addEventListener('pointerdown', event => {
+      const now = Date.now();
+      if (now - lastTapTime < DOUBLE_TAP_MS) {
+        change(rest);
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
+      drag = { x: event.clientX, startValue: value };
+      dial.classList.add('dragging');
+      try {
+        dial.setPointerCapture(event.pointerId);
+      } catch (error) {}
+    });
+    dial.addEventListener('pointermove', event => {
+      if (!drag) return;
+      const moved = event.clientX - drag.x;
+      if (Math.abs(moved) > 4) lastTapTime = 0; // a drag, not a tap
+      let raw = drag.startValue - moved / DIAL_TICK_GAP * tickStep;
+      // the resting point is a little sticky, so it's easy to land on
+      if (Math.abs(raw - rest) < tickStep * 0.6) raw = rest;
+      change(roundToStep(raw));
+    });
+    const letGo = () => {
+      drag = null;
+      dial.classList.remove('dragging');
+    };
+    dial.addEventListener('pointerup', letGo);
+    dial.addEventListener('pointercancel', letGo);
+    dial.addEventListener('keydown', event => {
+      const keySteps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+      if (!(event.key in keySteps)) return;
+      event.preventDefault();
+      change(roundToStep(value + keySteps[event.key] * step));
+    });
+
+    show();
+    return {
+      set(newValue) {
+        value = roundToStep(newValue);
+        show();
+      }
+    };
+  }
+
   /* ---------- photo editor ----------
-     Filters, adjustments (brightness, contrast, saturation, warmth, fade, vignette, sharpness)
-     and cropping (shape, zoom, move, turn, straighten). Everything is worked out from the original
-     photo each time, so you can change your mind as often as you like. */
+     Filters, adjustments (brightness, contrast, saturation, warmth, tint, highlights, shadows,
+     fade, vignette, grain, sharpness) and cropping. Cropping: drag any side of the box (or a
+     corner) to cut the photo down, pinch the photo to zoom, drag it to move it, turn it, straighten it.
+     Everything is worked out from the original photo each time, so you can change your mind as often as you like. */
   const EDIT_DEFAULTS = {
     filter: 'none',
-    brightness: 0, contrast: 0, saturation: 0, warmth: 0, fade: 0, vignette: 0, sharpness: 0,
-    shape: 'original', zoom: 1, moveX: 0, moveY: 0, turns: 0, straighten: 0
+    brightness: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, highlights: 0, shadows: 0,
+    fade: 0, vignette: 0, grain: 0, sharpness: 0,
+    shape: 'original', zoom: 1, moveX: 0, moveY: 0, turns: 0, straighten: 0,
+    // the crop box: how far each side is pulled in, as a part of the photo's width or height
+    cropLeft: 0, cropTop: 0, cropRight: 0, cropBottom: 0
   };
+  // the settings that change the photo's shape and framing (not its colors)
+  const FRAMING_KEYS = ['shape', 'zoom', 'moveX', 'moveY', 'turns', 'straighten', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom'];
   // each filter nudges the same sliders you can move yourself
   const PHOTO_FILTERS = [
     ['none', 'Original', {}],
     ['bright', 'Bright', { brightness: 12, contrast: 8, saturation: 8 }],
     ['vivid', 'Vivid', { contrast: 18, saturation: 35 }],
+    ['pop', 'Pop', { contrast: 25, saturation: 45, highlights: -15, shadows: 10 }],
+    ['crisp', 'Crisp', { sharpness: 45, contrast: 15, highlights: -10, shadows: 12 }],
     ['warm', 'Golden', { warmth: 35, saturation: 10, brightness: 4 }],
+    ['tropic', 'Tropic', { saturation: 30, warmth: 15, tint: -10, brightness: 5 }],
     ['cool', 'Breeze', { warmth: -30, brightness: 4 }],
-    ['fade', 'Faded', { fade: 45, contrast: -10, saturation: -15 }],
-    ['sunset', 'Sunset', { warmth: 45, contrast: 12, saturation: 18, vignette: 30 }],
+    ['coast', 'Coast', { warmth: -15, contrast: 20, saturation: 20, highlights: 10 }],
     ['ocean', 'Ocean', { warmth: -40, saturation: 15, contrast: 10 }],
+    ['sunset', 'Sunset', { warmth: 45, contrast: 12, saturation: 18, vignette: 30 }],
+    ['dusk', 'Dusk', { warmth: 20, tint: 25, contrast: 10, vignette: 20 }],
+    ['dreamy', 'Dreamy', { brightness: 10, fade: 30, highlights: 20, saturation: -5, tint: 10 }],
+    ['fade', 'Faded', { fade: 45, contrast: -10, saturation: -15 }],
+    ['matte', 'Matte', { fade: 40, contrast: -20, shadows: 15 }],
+    ['film', 'Film', { fade: 25, grain: 35, warmth: 10, contrast: -5 }],
+    ['retro', 'Retro', { warmth: 30, fade: 30, tint: 15, saturation: -10, grain: 20 }],
+    ['moody', 'Moody', { contrast: 15, shadows: -20, saturation: -25, warmth: -10, vignette: 35 }],
     ['mono', 'Mono', { saturation: -100 }],
+    ['silver', 'Silver', { saturation: -100, highlights: 20, fade: 20, grain: 20 }],
     ['noir', 'Noir', { saturation: -100, contrast: 35, vignette: 40 }]
   ];
   const ADJUST_TOOLS = [
@@ -9809,19 +10457,28 @@
     ['contrast', 'Contrast', -100, 100],
     ['saturation', 'Saturation', -100, 100],
     ['warmth', 'Warmth', -100, 100],
+    ['tint', 'Tint', -100, 100],
+    ['highlights', 'Highlights', -100, 100],
+    ['shadows', 'Shadows', -100, 100],
     ['fade', 'Fade', 0, 100],
     ['vignette', 'Vignette', 0, 100],
+    ['grain', 'Grain', 0, 100],
     ['sharpness', 'Sharpen', 0, 100]
   ];
+  // [key, name, width per height]. "Free" is any shape you drag the sides to.
   const CROP_SHAPES = [
+    ['free', 'Free', null],
     ['original', 'Original', null],
     ['square', 'Square', 1],
     ['portrait', '4:5', 4 / 5],
     ['tall', '3:4', 3 / 4],
+    ['story', '9:16', 9 / 16],
     ['wide', '16:9', 16 / 9]
   ];
-  const PREVIEW_SIZE = 720;   // the longest side of the preview while you edit (kept small so it's quick)
-  const SAVED_SIZE = 2048;    // the longest side of the finished photo
+  const PREVIEW_SIZE = 720;     // the longest side of the preview while you edit (kept small so it's quick)
+  const LARGEST_SAVED_SIZE = 4096; // the most a finished photo's longest side can be (phones can't draw bigger)
+  const SMALLEST_CROP = 0.12;   // the crop box can't get narrower or shorter than this part of the photo
+  const MOST_ZOOM = 5;
 
   // the sliders' total: what you set yourself plus what the filter adds
   function totalAdjustments(settings) {
@@ -9834,32 +10491,48 @@
     return total;
   }
 
-  // draws the photo turned, cropped and edited, onto a new canvas no longer than longestSide
-  function drawEditedPhoto(image, settings, longestSide) {
-    const angle = (settings.turns * 90 + settings.straighten) * Math.PI / 180;
+  // the photo's own shape (width per height) once turned
+  function turnedShape(image, settings) {
     const turnedSideways = settings.turns % 2 === 1;
     const photoWide = turnedSideways ? image.naturalHeight : image.naturalWidth;
     const photoTall = turnedSideways ? image.naturalWidth : image.naturalHeight;
-    const shape = CROP_SHAPES.find(item => item[0] === settings.shape) || CROP_SHAPES[0];
-    const widthPerHeight = shape[2] || photoWide / photoTall;
+    return photoWide / photoTall;
+  }
+
+  // draws the photo turned, cropped and edited, onto a new canvas no longer than longestSide.
+  // wholeFrame: draw everything, ignoring the crop box (the Crop tab shows the box on top instead)
+  function drawEditedPhoto(image, settings, longestSide, wholeFrame) {
+    const angle = (settings.turns * 90 + settings.straighten) * Math.PI / 180;
+    const frameShape = turnedShape(image, settings);
+    const cropLeft = wholeFrame ? 0 : settings.cropLeft;
+    const cropTop = wholeFrame ? 0 : settings.cropTop;
+    const keptWide = wholeFrame ? 1 : 1 - settings.cropLeft - settings.cropRight;
+    const keptTall = wholeFrame ? 1 : 1 - settings.cropTop - settings.cropBottom;
+    const widthPerHeight = frameShape * keptWide / keptTall;
     // the finished size
     const width = widthPerHeight >= 1 ? longestSide : Math.round(longestSide * widthPerHeight);
     const height = widthPerHeight >= 1 ? Math.round(longestSide / widthPerHeight) : longestSide;
+    // the size the whole (uncropped) frame would be at this scale
+    const frameWidth = width / keptWide;
+    const frameHeight = height / keptTall;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const pen = canvas.getContext('2d');
+    pen.imageSmoothingQuality = 'high';
     // how big the photo has to be so it fills the frame even when tilted
     const cos = Math.abs(Math.cos(angle));
     const sin = Math.abs(Math.sin(angle));
     const fillScale = Math.max(
-      (width * cos + height * sin) / image.naturalWidth,
-      (width * sin + height * cos) / image.naturalHeight
+      (frameWidth * cos + frameHeight * sin) / image.naturalWidth,
+      (frameWidth * sin + frameHeight * cos) / image.naturalHeight
     );
     const scale = fillScale * settings.zoom;
     pen.fillStyle = '#000';
     pen.fillRect(0, 0, width, height);
-    pen.translate(width / 2 + settings.moveX * width, height / 2 + settings.moveY * height);
+    // slide the frame so the crop box's corner is at the canvas's corner
+    pen.translate(-cropLeft * frameWidth, -cropTop * frameHeight);
+    pen.translate(frameWidth / 2 + settings.moveX * frameWidth, frameHeight / 2 + settings.moveY * frameHeight);
     pen.rotate(angle);
     pen.scale(scale, scale);
     pen.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
@@ -9868,13 +10541,33 @@
     return canvas;
   }
 
+  // the longest side the finished photo can have without making up pixels the photo doesn't have
+  function fullQualitySize(image, settings) {
+    const turnedSideways = settings.turns % 2 === 1;
+    const photoWide = turnedSideways ? image.naturalHeight : image.naturalWidth;
+    const photoTall = turnedSideways ? image.naturalWidth : image.naturalHeight;
+    const keptWide = 1 - settings.cropLeft - settings.cropRight;
+    const keptTall = 1 - settings.cropTop - settings.cropBottom;
+    const realPixels = Math.max(photoWide * keptWide, photoTall * keptTall) / settings.zoom;
+    return Math.round(Math.min(LARGEST_SAVED_SIZE, realPixels));
+  }
+
   // how far the photo can be moved before an edge would show (as a part of the frame's size)
   function farthestMove(settings) {
     const room = (settings.zoom - 1) / 2;
     return { x: room, y: room };
   }
 
-  // brightness, contrast, saturation, warmth, fade, vignette and sharpness, pixel by pixel
+  // the same random-looking number for the same pixel every time, so grain doesn't flicker
+  function grainNoise(pixelNumber) {
+    let hash = Math.imul(pixelNumber ^ 0x9e3779b9, 0x85ebca6b);
+    hash ^= hash >>> 13;
+    hash = Math.imul(hash, 0xc2b2ae35);
+    hash ^= hash >>> 16;
+    return ((hash >>> 0) % 1000) / 1000 - 0.5; // between -0.5 and 0.5
+  }
+
+  // every color adjustment, pixel by pixel
   function adjustColors(pen, width, height, adjust) {
     const nothingToDo = ADJUST_TOOLS.every(([key]) => !adjust[key]);
     if (nothingToDo) return;
@@ -9885,8 +10578,14 @@
     const contrast = (259 * (contrastLevel + 255)) / (255 * (259 - contrastLevel));
     const saturation = 1 + adjust.saturation / 100;
     const warmth = adjust.warmth * 0.35;
+    const tint = adjust.tint * 0.3;           // more than 0: pinker. Less than 0: greener
+    const highlights = adjust.highlights * 0.6;
+    const shadows = adjust.shadows * 0.6;
     const fade = adjust.fade / 100 * 0.3;
     const vignette = adjust.vignette / 100 * 0.7;
+    // grain is measured against the photo's size, so it looks the same in the preview and the saved photo
+    const grain = adjust.grain * 0.9;
+    const grainSize = Math.max(1, Math.round(Math.max(width, height) / 900));
     const middleX = width / 2;
     const middleY = height / 2;
     const cornerDistance = Math.hypot(middleX, middleY);
@@ -9900,6 +10599,16 @@
         red += brightness;
         green += brightness;
         blue += brightness;
+        // highlights and shadows: only the bright parts, or only the dark parts, get lighter or darker
+        if (highlights || shadows) {
+          const light = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+          const brightShare = Math.max(0, Math.min(1, (light - 0.45) / 0.55));
+          const darkShare = Math.max(0, Math.min(1, (0.55 - light) / 0.55));
+          const lift = highlights * brightShare * brightShare + shadows * darkShare * darkShare;
+          red += lift;
+          green += lift;
+          blue += lift;
+        }
         // contrast: push away from (or toward) the middle grey
         red = contrast * (red - 128) + 128;
         green = contrast * (green - 128) + 128;
@@ -9912,6 +10621,10 @@
         // warmth: more orange, or more blue
         red += warmth;
         blue -= warmth;
+        // tint: more magenta, or more green
+        red += tint * 0.4;
+        green -= tint;
+        blue += tint * 0.4;
         // fade: lifts the darks and softens the brights, like an old print
         red = red * (1 - fade) + 75 * fade;
         green = green * (1 - fade) + 75 * fade;
@@ -9923,6 +10636,13 @@
           red *= darken;
           green *= darken;
           blue *= darken;
+        }
+        // grain: a fine speckle, like film
+        if (grain) {
+          const speck = grainNoise(Math.floor(y / grainSize) * 65536 + Math.floor(x / grainSize)) * grain;
+          red += speck;
+          green += speck;
+          blue += speck;
         }
         pixels[i] = red;      // the canvas keeps every value between 0 and 255 by itself
         pixels[i + 1] = green;
@@ -9981,7 +10701,19 @@
       <div class="pe-stage">
         <div class="pe-frame">
           <canvas class="pe-canvas"></canvas>
-          <div class="pe-grid" aria-hidden="true"></div>
+          <div class="pe-crop" aria-hidden="true">
+            <div class="pe-crop-box">
+              <div class="pe-grid"></div>
+              <span class="pe-handle side" data-sides="top"></span>
+              <span class="pe-handle side" data-sides="bottom"></span>
+              <span class="pe-handle side" data-sides="left"></span>
+              <span class="pe-handle side" data-sides="right"></span>
+              <span class="pe-handle corner" data-sides="top left"></span>
+              <span class="pe-handle corner" data-sides="top right"></span>
+              <span class="pe-handle corner" data-sides="bottom left"></span>
+              <span class="pe-handle corner" data-sides="bottom right"></span>
+            </div>
+          </div>
         </div>
         <p class="pe-hint"></p>
       </div>
@@ -9994,8 +10726,10 @@
     document.body.appendChild(editor);
     const canvas = editor.querySelector('.pe-canvas');
     const frame = editor.querySelector('.pe-frame');
+    const cropBox = editor.querySelector('.pe-crop-box');
     const tools = editor.querySelector('.pe-tools');
     const hint = editor.querySelector('.pe-hint');
+    let zoomDial = null; // the Crop tab's zoom dial, so pinching can move it too
 
     // redraw the preview, at most once per screen refresh
     let drawWaiting = false;
@@ -10005,13 +10739,52 @@
       drawWaiting = true;
       requestAnimationFrame(() => {
         drawWaiting = false;
-        const shown = showingOriginal ? { ...EDIT_DEFAULTS, shape: settings.shape, zoom: settings.zoom,
-          moveX: settings.moveX, moveY: settings.moveY, turns: settings.turns, straighten: settings.straighten } : settings;
-        const drawn = drawEditedPhoto(image, shown, PREVIEW_SIZE);
+        let shown = settings;
+        if (showingOriginal) {
+          // the original colors, with the same framing
+          shown = { ...EDIT_DEFAULTS };
+          for (const key of FRAMING_KEYS) shown[key] = settings[key];
+        }
+        const cropping = tab === 'crop';
+        const drawn = drawEditedPhoto(image, shown, PREVIEW_SIZE, cropping);
         canvas.width = drawn.width;
         canvas.height = drawn.height;
         canvas.getContext('2d').drawImage(drawn, 0, 0);
+        placeCropBox();
       });
+    }
+
+    // the crop box sits over the whole photo, with each side pulled in
+    function placeCropBox() {
+      cropBox.style.left = `${settings.cropLeft * 100}%`;
+      cropBox.style.top = `${settings.cropTop * 100}%`;
+      cropBox.style.right = `${settings.cropRight * 100}%`;
+      cropBox.style.bottom = `${settings.cropBottom * 100}%`;
+    }
+
+    // a shape button: the biggest box of that shape, in the middle
+    function useShape(shapeKey) {
+      settings.shape = shapeKey;
+      const shape = CROP_SHAPES.find(item => item[0] === shapeKey);
+      if (shapeKey === 'free') return;
+      if (shapeKey === 'original') {
+        settings.cropLeft = 0;
+        settings.cropTop = 0;
+        settings.cropRight = 0;
+        settings.cropBottom = 0;
+        return;
+      }
+      const frameShape = turnedShape(image, settings);
+      const wanted = shape[2];
+      let keptWide = 1;
+      let keptTall = 1;
+      if (wanted > frameShape) {
+        keptTall = frameShape / wanted;
+      } else {
+        keptWide = wanted / frameShape;
+      }
+      settings.cropLeft = settings.cropRight = (1 - keptWide) / 2;
+      settings.cropTop = settings.cropBottom = (1 - keptTall) / 2;
     }
 
     function filterButtonsHtml() {
@@ -10023,8 +10796,8 @@
     function drawFilterPreviews() {
       const SMALL_SIZE = 120;
       for (const small of tools.querySelectorAll('[data-filter-preview]')) {
-        const look = { ...settings, filter: small.dataset.filterPreview, shape: 'square' };
-        for (const [key] of ADJUST_TOOLS) look[key] = 0; // just the filter, so they're easy to compare
+        const look = { ...EDIT_DEFAULTS, turns: settings.turns, straighten: settings.straighten,
+          filter: small.dataset.filterPreview };
         const drawn = drawEditedPhoto(image, look, SMALL_SIZE);
         small.width = drawn.width;
         small.height = drawn.height;
@@ -10032,29 +10805,68 @@
       }
     }
 
-    function adjustHtml() {
+    function showAdjust() {
       const [key, name, lowest, highest] = ADJUST_TOOLS.find(item => item[0] === tool);
       const chips = ADJUST_TOOLS.map(([toolKey, toolName]) =>
         `<button type="button" class="pe-chip${toolKey === tool ? ' on' : ''}${settings[toolKey] ? ' changed' : ''}" data-tool="${toolKey}">${toolName}</button>`).join('');
-      return `<div class="pe-chips">${chips}</div>
-        <div class="pe-slider-row">
-          <input type="range" class="pe-slider" min="${lowest}" max="${highest}" step="1" value="${settings[key]}" aria-label="${name}">
-          <output class="pe-value">${settings[key]}</output>
-          <button type="button" class="pe-reset" data-reset="${key}">Reset</button>
-        </div>`;
+      tools.innerHTML = `<div class="pe-chips">${chips}</div>${dialHtml(key, name)}`;
+      setUpDial(tools.querySelector('.dial'), {
+        min: lowest,
+        max: highest,
+        step: 1,
+        value: settings[key],
+        rest: 0,
+        format: value => value > 0 && lowest < 0 ? `+${value}` : String(value),
+        onChange: value => {
+          settings[key] = value;
+          const chip = tools.querySelector(`[data-tool="${key}"]`);
+          if (chip) chip.classList.toggle('changed', value !== 0);
+          redraw();
+        }
+      });
+      // the chosen tool scrolls into view
+      const chosenChip = tools.querySelector('.pe-chip.on');
+      if (chosenChip) chosenChip.scrollIntoView({ inline: 'center', block: 'nearest' });
     }
 
-    function cropHtml() {
+    function showCrop() {
       const shapes = CROP_SHAPES.map(([key, name]) =>
         `<button type="button" class="pe-chip${settings.shape === key ? ' on' : ''}" data-shape="${key}">${name}</button>`).join('');
-      return `<div class="pe-chips">${shapes}
-          <button type="button" class="pe-chip" data-turn aria-label="Turn a quarter turn">↻ Turn</button></div>
-        <label class="pe-slider-row"><span>Straighten</span>
-          <input type="range" class="pe-slider" data-crop="straighten" min="-15" max="15" step="0.5" value="${settings.straighten}">
-          <output class="pe-value">${settings.straighten}°</output></label>
-        <label class="pe-slider-row"><span>Zoom</span>
-          <input type="range" class="pe-slider" data-crop="zoom" min="1" max="3" step="0.01" value="${settings.zoom}">
-          <output class="pe-value">${settings.zoom.toFixed(1)}×</output></label>`;
+      tools.innerHTML = `<div class="pe-chips">${shapes}
+          <button type="button" class="pe-chip" data-turn aria-label="Turn a quarter turn">↻ Turn</button>
+          <button type="button" class="pe-chip" data-reset-crop>Reset</button></div>
+        <div class="pe-dials">${dialHtml('straighten', 'Straighten')}${dialHtml('zoom', 'Zoom')}</div>`;
+      setUpDial(tools.querySelector('[data-dial="straighten"]'), {
+        min: -15,
+        max: 15,
+        step: 0.5,
+        value: settings.straighten,
+        rest: 0,
+        format: value => `${value > 0 ? '+' : ''}${value}°`,
+        onChange: value => {
+          settings.straighten = value;
+          redraw();
+        }
+      });
+      zoomDial = setUpDial(tools.querySelector('[data-dial="zoom"]'), {
+        min: 1,
+        max: MOST_ZOOM,
+        step: 0.05,
+        value: settings.zoom,
+        rest: 1,
+        format: value => `${value.toFixed(1)}×`,
+        onChange: value => {
+          settings.zoom = value;
+          keepInside();
+          redraw();
+        }
+      });
+    }
+
+    function markShapeChips() {
+      tools.querySelectorAll('[data-shape]').forEach(chip => {
+        chip.classList.toggle('on', chip.dataset.shape === settings.shape);
+      });
     }
 
     function showTab() {
@@ -10062,17 +10874,19 @@
         button.classList.toggle('on', button.dataset.tab === tab);
       }
       editor.classList.toggle('cropping', tab === 'crop');
+      zoomDial = null;
       if (tab === 'filters') {
         tools.innerHTML = `<div class="pe-filters">${filterButtonsHtml()}</div>`;
         drawFilterPreviews();
         hint.textContent = 'Press and hold the photo to see the original';
       } else if (tab === 'adjust') {
-        tools.innerHTML = adjustHtml();
+        showAdjust();
         hint.textContent = 'Press and hold the photo to see the original';
       } else {
-        tools.innerHTML = cropHtml();
-        hint.textContent = 'Drag the photo to move it';
+        showCrop();
+        hint.textContent = 'Drag the sides or corners to crop · pinch to zoom · drag to move';
       }
+      redraw();
     }
 
     // keeps the photo from being moved past its edges
@@ -10099,22 +10913,13 @@
       const toolButton = event.target.closest('[data-tool]');
       if (toolButton) {
         tool = toolButton.dataset.tool;
-        tools.innerHTML = adjustHtml();
-        return;
-      }
-      const resetButton = event.target.closest('[data-reset]');
-      if (resetButton) {
-        settings[resetButton.dataset.reset] = 0;
-        tools.innerHTML = adjustHtml();
-        redraw();
+        showAdjust();
         return;
       }
       const shapeButton = event.target.closest('[data-shape]');
       if (shapeButton) {
-        settings.shape = shapeButton.dataset.shape;
-        settings.moveX = 0;
-        settings.moveY = 0;
-        tools.innerHTML = cropHtml();
+        useShape(shapeButton.dataset.shape);
+        markShapeChips();
         redraw();
         return;
       }
@@ -10122,6 +10927,15 @@
         settings.turns = (settings.turns + 1) % 4;
         settings.moveX = 0;
         settings.moveY = 0;
+        // the photo's shape just flipped: fit the crop box to it again
+        useShape(settings.shape === 'free' ? 'original' : settings.shape);
+        markShapeChips();
+        redraw();
+        return;
+      }
+      if (event.target.closest('[data-reset-crop]')) {
+        for (const key of FRAMING_KEYS) settings[key] = EDIT_DEFAULTS[key];
+        showCrop();
         redraw();
         return;
       }
@@ -10130,9 +10944,8 @@
         return;
       }
       if (event.target.closest('.pe-done')) {
-        // never bigger than the photo you started with
-        const photoLongestSide = Math.max(image.naturalWidth, image.naturalHeight);
-        const finished = drawEditedPhoto(image, settings, Math.min(SAVED_SIZE, photoLongestSide));
+        // full quality: as many pixels as the photo really has in the part you kept
+        const finished = drawEditedPhoto(image, settings, fullQualitySize(image, settings));
         const JPEG_QUALITY = 0.9;
         draftPhotos[index] = finished.toDataURL('image/jpeg', JPEG_QUALITY);
         edit.settings = { ...settings };
@@ -10141,62 +10954,159 @@
       }
     });
 
-    editor.addEventListener('input', event => {
-      const slider = event.target.closest('.pe-slider');
-      if (!slider) return;
-      const value = Number(slider.value);
-      const valueLabel = slider.parentElement.querySelector('.pe-value');
-      if (slider.dataset.crop === 'straighten') {
-        settings.straighten = value;
-        valueLabel.textContent = `${value}°`;
-      } else if (slider.dataset.crop === 'zoom') {
-        settings.zoom = value;
-        keepInside();
-        valueLabel.textContent = `${value.toFixed(1)}×`;
+    /* touching the photo.
+       Crop tab: a side or corner of the box → move that side. One finger on the photo → move it.
+       Two fingers → pinch to zoom (and move). Other tabs: press and hold to see the original. */
+    const HOLD_TO_COMPARE_MS = 220;
+    const fingers = new Map(); // pointer id → where it is
+    let gesture = null;
+    let holdTimer = null;
+
+    function distanceBetweenFingers() {
+      const [first, second] = [...fingers.values()];
+      return Math.hypot(first.x - second.x, first.y - second.y);
+    }
+    function middleOfFingers() {
+      const points = [...fingers.values()];
+      const x = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+      const y = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+      return { x, y };
+    }
+    // starts moving or pinching from wherever the fingers are now
+    function startMoveOrPinch() {
+      const middle = middleOfFingers();
+      gesture = {
+        kind: fingers.size >= 2 ? 'pinch' : 'move',
+        x: middle.x,
+        y: middle.y,
+        moveX: settings.moveX,
+        moveY: settings.moveY,
+        zoom: settings.zoom,
+        distance: fingers.size >= 2 ? distanceBetweenFingers() : 0
+      };
+    }
+
+    frame.addEventListener('pointerdown', event => {
+      fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      try {
+        frame.setPointerCapture(event.pointerId);
+      } catch (error) {}
+      if (tab !== 'crop') {
+        holdTimer = setTimeout(() => {
+          showingOriginal = true;
+          redraw();
+        }, HOLD_TO_COMPARE_MS);
+        return;
+      }
+      const handle = event.target.closest('.pe-handle');
+      if (handle && fingers.size === 1) {
+        gesture = {
+          kind: 'sides',
+          sides: handle.dataset.sides.split(' '),
+          x: event.clientX,
+          y: event.clientY,
+          start: {
+            left: settings.cropLeft, top: settings.cropTop, right: settings.cropRight, bottom: settings.cropBottom
+          }
+        };
+        editor.classList.add('pulling-side');
+        return;
+      }
+      startMoveOrPinch();
+    });
+
+    frame.addEventListener('pointermove', event => {
+      if (!fingers.has(event.pointerId)) return;
+      fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (!gesture) return;
+      const box = canvas.getBoundingClientRect();
+      if (gesture.kind === 'sides') {
+        pullSides((event.clientX - gesture.x) / box.width, (event.clientY - gesture.y) / box.height);
       } else {
-        settings[tool] = value;
-        valueLabel.textContent = value;
-        const chip = tools.querySelector(`[data-tool="${tool}"]`);
-        if (chip) chip.classList.toggle('changed', value !== 0);
+        const middle = middleOfFingers();
+        if (gesture.kind === 'pinch' && fingers.size >= 2) {
+          const zoom = gesture.zoom * distanceBetweenFingers() / gesture.distance;
+          settings.zoom = Math.max(1, Math.min(MOST_ZOOM, zoom));
+          if (zoomDial) zoomDial.set(settings.zoom);
+        }
+        settings.moveX = gesture.moveX + (middle.x - gesture.x) / box.width;
+        settings.moveY = gesture.moveY + (middle.y - gesture.y) / box.height;
+        keepInside();
       }
       redraw();
     });
 
-    // on the Crop tab, drag the photo to move it. On the others, press and hold to compare with the original.
-    const HOLD_TO_COMPARE_MS = 220;
-    let drag = null;
-    let holdTimer = null;
-    frame.addEventListener('pointerdown', event => {
-      if (tab === 'crop') {
-        drag = { x: event.clientX, y: event.clientY, moveX: settings.moveX, moveY: settings.moveY };
-        try {
-          frame.setPointerCapture(event.pointerId);
-        } catch (error) {}
-        return;
+    // dragging a side (or two sides, at a corner) of the crop box
+    function pullSides(acrossShare, downShare) {
+      const start = gesture.start;
+      const crop = { ...start };
+      const sides = gesture.sides;
+      if (sides.includes('left')) crop.left = start.left + acrossShare;
+      if (sides.includes('right')) crop.right = start.right - acrossShare;
+      if (sides.includes('top')) crop.top = start.top + downShare;
+      if (sides.includes('bottom')) crop.bottom = start.bottom - downShare;
+      // never past the photo's edge, never smaller than the smallest box
+      for (const side of ['left', 'top', 'right', 'bottom']) crop[side] = Math.max(0, crop[side]);
+      if (1 - crop.left - crop.right < SMALLEST_CROP) {
+        if (sides.includes('left')) crop.left = 1 - crop.right - SMALLEST_CROP;
+        else crop.right = 1 - crop.left - SMALLEST_CROP;
       }
-      holdTimer = setTimeout(() => {
-        showingOriginal = true;
-        redraw();
-      }, HOLD_TO_COMPARE_MS);
-    });
-    frame.addEventListener('pointermove', event => {
-      if (!drag) return;
-      const box = canvas.getBoundingClientRect();
-      settings.moveX = drag.moveX + (event.clientX - drag.x) / box.width;
-      settings.moveY = drag.moveY + (event.clientY - drag.y) / box.height;
-      keepInside();
-      redraw();
-    });
-    const letGo = () => {
-      drag = null;
+      if (1 - crop.top - crop.bottom < SMALLEST_CROP) {
+        if (sides.includes('top')) crop.top = 1 - crop.bottom - SMALLEST_CROP;
+        else crop.bottom = 1 - crop.top - SMALLEST_CROP;
+      }
+      const lockedShape = CROP_SHAPES.find(item => item[0] === settings.shape)[2];
+      const atCorner = sides.length === 2;
+      if (lockedShape && atCorner) {
+        // a corner of a fixed shape (like Square): the box grows and shrinks but keeps its shape
+        const frameShape = turnedShape(image, settings);
+        const keptWide = 1 - crop.left - crop.right;
+        let keptTall = keptWide * frameShape / lockedShape;
+        const roomTall = sides.includes('top') ? 1 - start.bottom : 1 - start.top;
+        keptTall = Math.min(keptTall, roomTall);
+        const fittedWide = keptTall * lockedShape / frameShape;
+        if (sides.includes('left')) crop.left = 1 - crop.right - fittedWide;
+        else crop.right = 1 - crop.left - fittedWide;
+        if (sides.includes('top')) crop.top = 1 - crop.bottom - keptTall;
+        else crop.bottom = 1 - crop.top - keptTall;
+      } else if (settings.shape !== 'free') {
+        // pulling one side changes the shape: it's a free crop now
+        settings.shape = 'free';
+        markShapeChips();
+      }
+      settings.cropLeft = crop.left;
+      settings.cropTop = crop.top;
+      settings.cropRight = crop.right;
+      settings.cropBottom = crop.bottom;
+    }
+
+    function letGo(event) {
+      fingers.delete(event.pointerId);
       clearTimeout(holdTimer);
       if (showingOriginal) {
         showingOriginal = false;
         redraw();
       }
-    };
+      editor.classList.remove('pulling-side');
+      // one finger still down after a pinch: carry on moving from here
+      if (fingers.size && tab === 'crop' && gesture && gesture.kind !== 'sides') {
+        startMoveOrPinch();
+      } else if (!fingers.size) {
+        gesture = null;
+      }
+    }
     frame.addEventListener('pointerup', letGo);
     frame.addEventListener('pointercancel', letGo);
+
+    // a trackpad pinch (or ctrl + scroll wheel) zooms too
+    frame.addEventListener('wheel', event => {
+      if (tab !== 'crop' || !event.ctrlKey) return;
+      event.preventDefault();
+      settings.zoom = Math.max(1, Math.min(MOST_ZOOM, settings.zoom * Math.exp(-event.deltaY / 100)));
+      keepInside();
+      if (zoomDial) zoomDial.set(settings.zoom);
+      redraw();
+    }, { passive: false });
 
     function closeEditor() {
       editor.classList.add('closing');
@@ -10204,7 +11114,6 @@
     }
 
     showTab();
-    redraw();
   }
 
   /* ---------- friend requests ---------- */
@@ -10998,16 +11907,6 @@
         onPlaceTyping();
       }
       if (e.target.id === 'avZoom') setZoom(+e.target.value);
-      if (e.target.id === 'songStart' && draftMusic) {
-        draftMusic.start = Number(e.target.value);
-        e.target.parentElement.querySelector('output').textContent = `0:${String(draftMusic.start).padStart(2, '0')}`;
-        // hear the new starting point
-        const wasMuted = musicMuted;
-        musicMuted = false;
-        playSong(draftMusic);
-        songPlayer.currentTime = draftMusic.start;
-        musicMuted = wasMuted;
-      }
     }); body.addEventListener('change', e => {
     if (e.target.id === 'avIn' && e.target.files[0]) {
       const f = e.target.files[0];
@@ -11017,7 +11916,8 @@
     if (e.target.id === 'coverIn' && e.target.files[0]) {
       const coverFile = e.target.files[0];
       e.target.value = '';
-      shrink(coverFile)
+      const COVER_SIZE = 2048; // a cover photo doesn't need to be bigger than this
+      shrink(coverFile, COVER_SIZE)
         .then(showPendingCover)
         .catch(() => toast('Couldn’t open that photo. Try another one.'));
     }

@@ -1,5 +1,5 @@
 [
 {"name": "Whitey's Restaurant", "kind": "restaurant", "group": "food", "lat": 29.923662, "lng": -83.594682},
 {"name": "Keaton Beach Bums", "kind": "restaurant", "group": "food", "lat": 29.83196, "lng": -83.594842},
-{"name": "Hunt Brothers Pizza", "kind": "fast_food", "group": "food", "lat": 29.896841, "lng": -83.617546}
+{"name": "Hunt Brothers Pizza", "kind": "fast_food", "group": "food", "lat": 29.896841, "lng": -83.617546, "website": "https://www.huntbrotherspizza.com/location-details/91874/", "logo": "https://www.huntbrotherspizza.com/wp-content/uploads/2019/06/logo.jpg", "logoBackground": "light"}
 ]

@@ -1,7 +1,7 @@
 [
 {"name": "Two Blondes Liquor and Gifts", "kind": "gift shop", "group": "shop", "lat": 29.980317, "lng": -84.383801},
 {"name": "La Cantina Grill", "kind": "restaurant", "group": "food", "lat": 29.992417, "lng": -84.395316},
-{"name": "Alligator Point", "kind": "attraction", "group": "fun", "lat": 29.902608, "lng": -84.407663},
+{"name": "Alligator Point", "kind": "attraction", "group": "fun", "lat": 29.902608, "lng": -84.407663, "website": "https://en.wikipedia.org/wiki/Alligator_Point,_Florida", "logo": "https://www.wikimedia.org/static/images/wmf-hor-googpub.png", "logoBackground": "light"},
 {"name": "Tropical Trader Shrimp Company", "kind": "restaurant", "group": "food", "lat": 29.980732, "lng": -84.382952},
 {"name": "Hair and Salon Boutique", "kind": "hairdresser shop", "group": "shop", "lat": 29.980476, "lng": -84.383818},
 {"name": "Angelo & Sons", "kind": "restaurant", "group": "food", "lat": 29.976851, "lng": -84.382773},

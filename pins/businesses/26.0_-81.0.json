@@ -1,5 +1,5 @@
 [
-{"name": "Miccosukee Service Plaza", "kind": "convenience shop", "group": "shop", "lat": 26.175343, "lng": -80.855006, "hours": "24/7", "phone": "+19542179942"},
+{"name": "Miccosukee Service Plaza", "kind": "convenience shop", "group": "shop", "lat": 26.175343, "lng": -80.855006, "website": "https://miccosukee.com/service-plaza/", "outside": true, "hours": "24/7", "phone": "+19542179942"},
 {"name": "Glades Cafe", "kind": "cafe", "group": "food", "lat": 26.175209, "lng": -80.854973},
 {"name": "Ah-Tah-Thi-Ki Museum", "kind": "attraction", "group": "fun", "lat": 26.325375, "lng": -80.999827, "hours": "Mo-Su 09:00-18:00"},
 {"name": "Junior Cypress Rodeo and Entertainment Center", "kind": "attraction", "group": "fun", "lat": 26.307003, "lng": -80.969495},

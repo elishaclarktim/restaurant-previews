@@ -12318,3 +12318,393 @@ body.map-moving .region-switcher {
   color: rgba(255, 255, 255, .7);
   font-size: 14px;
 }
+
+/* ---------- photo editor: crop box with pull-able sides and corners ---------- */
+.pe-frame {
+  overflow: hidden
+}
+
+.pe-canvas {
+  max-height: calc(100vh - 360px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+}
+
+.pe-crop {
+  position: absolute;
+  inset: 0;
+  display: none
+}
+
+.photo-editor.cropping .pe-crop {
+  display: block
+}
+
+.pe-crop-box {
+  position: absolute;
+  /* everything outside the box is dimmed */
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .58);
+  outline: 1.5px solid rgba(255, 255, 255, .95)
+}
+
+.pe-crop-box .pe-grid {
+  border: 0;
+  opacity: 0
+}
+
+/* the thirds grid shows while you move or crop */
+.photo-editor.cropping .pe-frame:active .pe-grid,
+.photo-editor.pulling-side .pe-grid {
+  opacity: 1
+}
+
+.pe-handle {
+  position: absolute;
+  z-index: 2;
+  touch-action: none
+}
+
+/* a bigger invisible area around each handle, so it's easy to grab with a finger */
+.pe-handle::before {
+  content: '';
+  position: absolute;
+  inset: -16px
+}
+
+.pe-handle.side::after {
+  content: '';
+  position: absolute;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, .5)
+}
+
+.pe-handle[data-sides="top"],
+.pe-handle[data-sides="bottom"] {
+  left: 50%;
+  width: 34px;
+  height: 4px;
+  margin-left: -17px;
+  cursor: ns-resize
+}
+
+.pe-handle[data-sides="top"] { top: -2px }
+.pe-handle[data-sides="bottom"] { bottom: -2px }
+
+.pe-handle[data-sides="top"]::after,
+.pe-handle[data-sides="bottom"]::after {
+  inset: 0
+}
+
+.pe-handle[data-sides="left"],
+.pe-handle[data-sides="right"] {
+  top: 50%;
+  width: 4px;
+  height: 34px;
+  margin-top: -17px;
+  cursor: ew-resize
+}
+
+.pe-handle[data-sides="left"] { left: -2px }
+.pe-handle[data-sides="right"] { right: -2px }
+
+.pe-handle[data-sides="left"]::after,
+.pe-handle[data-sides="right"]::after {
+  inset: 0
+}
+
+/* corners: thick white L shapes */
+.pe-handle.corner {
+  width: 22px;
+  height: 22px;
+  border: 0 solid #fff;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, .55))
+}
+
+.pe-handle[data-sides="top left"] { top: -3px; left: -3px; border-top-width: 4px; border-left-width: 4px; cursor: nwse-resize }
+.pe-handle[data-sides="top right"] { top: -3px; right: -3px; border-top-width: 4px; border-right-width: 4px; cursor: nesw-resize }
+.pe-handle[data-sides="bottom left"] { bottom: -3px; left: -3px; border-bottom-width: 4px; border-left-width: 4px; cursor: nesw-resize }
+.pe-handle[data-sides="bottom right"] { bottom: -3px; right: -3px; border-bottom-width: 4px; border-right-width: 4px; cursor: nwse-resize }
+
+/* ---------- the dial slider: a ruler that slides under a fixed needle ---------- */
+.pe-dials {
+  display: grid;
+  gap: 4px
+}
+
+.dial {
+  position: relative;
+  padding-top: 22px;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: ew-resize
+}
+
+.dial-label {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  color: rgba(255, 255, 255, .55);
+  font: 600 11px/1 var(--font);
+  letter-spacing: .04em;
+  text-transform: uppercase
+}
+
+/* the value, right above the needle */
+.dial-number {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 46px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  font: 700 12px/1.1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: background .2s ease, color .2s ease, transform .15s ease
+}
+
+.dial.moved .dial-number {
+  background: #ffd24a;
+  color: #000
+}
+
+.dial.dragging .dial-number {
+  transform: translateX(-50%) scale(1.12)
+}
+
+/* the window the ruler slides through: its ends fade away */
+.dial-window {
+  position: relative;
+  height: 34px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent)
+}
+
+.dial-ruler {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1)
+}
+
+.dial.dragging .dial-ruler {
+  transition: none
+}
+
+.dial-tick {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  margin: -5px 0 0 -1px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, .32);
+  transition: background .12s ease, height .12s ease
+}
+
+.dial-tick.major {
+  height: 18px;
+  margin-top: -9px;
+  background: rgba(255, 255, 255, .55)
+}
+
+/* the resting point (0, or 1× for zoom): a little dot above it */
+.dial-tick.rest::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: -1.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .8)
+}
+
+/* the ticks between the resting point and the value glow */
+.dial-tick.lit {
+  background: #ffd24a
+}
+
+.dial-needle {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255, 210, 74, .6)
+}
+
+.dial:focus-visible .dial-window {
+  outline: 2px solid rgba(255, 255, 255, .4);
+  outline-offset: 2px;
+  border-radius: 8px
+}
+
+/* ---------- the song's waveform: slide along it to hear any part ---------- */
+.song-wave-row {
+  margin-top: 10px
+}
+
+.song-wave {
+  position: relative;
+  height: 52px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .06);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  outline: none
+}
+
+.song-wave:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .45)
+}
+
+.sw-bars {
+  position: absolute;
+  inset: 8px 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none
+}
+
+.sw-bars i {
+  flex: 1;
+  min-height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .28);
+  transition: height .35s ease
+}
+
+/* the same bars again, bright, showing only inside the part that plays */
+.sw-bars.lit {
+  clip-path: inset(0 calc(100% - var(--part-end)) 0 var(--part-start))
+}
+
+.sw-bars.lit i {
+  background: linear-gradient(to top, #ff3347, #ff8a5c)
+}
+
+/* the box around the part that plays */
+.sw-part {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: var(--part-start);
+  width: calc(var(--part-end) - var(--part-start));
+  border: 2px solid #fff;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 4px 14px rgba(255, 51, 71, .25);
+  pointer-events: none;
+  transition: left .12s ease, width .12s ease
+}
+
+.song-wave.sliding .sw-part {
+  transition: none;
+  border-color: #ffd24a
+}
+
+/* where the song is right now */
+.sw-playhead {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: var(--playhead, 0%);
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, .8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease
+}
+
+.song-wave.playing .sw-playhead,
+.song-wave.sliding .sw-playhead {
+  opacity: 1
+}
+
+.sw-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px
+}
+
+.sw-times b {
+  color: var(--white);
+  font-variant-numeric: tabular-nums
+}
+
+/* ---------- a photo full screen: swipe it up or down to close ---------- */
+.full-photo {
+  --fp-dark: 1;
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+  background: rgba(0, 0, 0, calc(var(--fp-dark) * .97));
+  transition: background .25s ease;
+  touch-action: none;
+  outline: none
+}
+
+.fp-strip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x
+}
+
+.fp-strip::-webkit-scrollbar {
+  display: none
+}
+
+.fp-slide {
+  flex: 0 0 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  scroll-snap-align: center;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom)
+}
+
+.fp-slide img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  will-change: transform
+}
+
+.fp-count {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .5);
+  color: #fff;
+  font: 650 12.5px/1 var(--font);
+  opacity: var(--fp-dark);
+  pointer-events: none
+}
