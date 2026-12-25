@@ -1086,7 +1086,7 @@
     const openPageRow = newsWindow.querySelector('.cn-open-page');
     openPageRow.hidden = !bigPage;
     if (bigPage) {
-      openPageRow.innerHTML = `<b>Open the ${city.name} page</b><small>Local news, top pins, top restaurants and the city board</small><span aria-hidden="true">›</span>`;
+      openPageRow.innerHTML = `<b>${city.name} City Page</b><small>Local news, Top pins, Top Restaurants and Town Square</small><span aria-hidden="true">›</span>`;
     }
 
     // the globe holds still while you read (it turns again when the window closes)

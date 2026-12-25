@@ -1655,9 +1655,8 @@
     page.scrollTop = 0;
     page.setAttribute('aria-label', `${cityPage.fullName}, ${city.state}`);
 
-    // Opened from a city pin: the whole screen, over the side bar too.
-    // Opened from the side bar's City page button: the usual window (the maximize button fills the screen).
-    pageMaximized = !pageButton;
+    // always the window in the middle, with the blurred map around it (like the events feed)
+    pageMaximized = false;
     const box = pageBox();
     setPageBox(box);
     updateMaximizeButton();
@@ -1855,9 +1854,8 @@
     page.innerHTML =
       `<header class="cp-cover" style="${tieDyeStyle(city.name)}">` +
         '<div class="cp-tools">' +
-          `<button class="cp-close cp-maximize" type="button" aria-label="Full screen">${MAXIMIZE_ICON}</button>` +
-          `<button class="cp-close cp-shrink" type="button" aria-label="Shrink back to the pin">${SHRINK_ICON}</button>` +
-          `<button class="cp-close" type="button" aria-label="Close the ${cityPage.fullName} page">${CLOSE_ICON}</button>` +
+          // one button: minimizes the page all the way (back into its pin, or the City button)
+          `<button class="cp-close cp-minimize" type="button" aria-label="Minimize the ${cityPage.fullName} city page">${SHRINK_ICON}</button>` +
         '</div>' +
         '<div class="cp-cover-words">' +
           '<p class="cp-kicker">City page</p>' +
@@ -1875,18 +1873,16 @@
       // side by side in the same order. A red dot (.cp-dot) means something new in that part.
       '<nav class="cp-tabs" role="tablist">' +
         '<button type="button" role="tab" data-part="news" aria-selected="true">News<span class="cp-dot" hidden></span></button>' +
-        '<button type="button" role="tab" data-part="eat" aria-selected="false">Top restaurants</button>' +
-        '<button type="button" role="tab" data-part="board" aria-selected="false">Town square<span class="cp-dot" hidden></span></button>' +
+        '<button type="button" role="tab" data-part="eat" aria-selected="false">Top Restaurants</button>' +
+        '<button type="button" role="tab" data-part="board" aria-selected="false">Town Square<span class="cp-dot" hidden></span></button>' +
       '</nav>' +
       '<div class="cp-columns" data-showing="news">' +
         '<section class="cp-part cp-news" data-part="news"><h3 class="cp-part-title">Local news<span class="cp-dot" hidden></span></h3><div class="cp-news-list"><p class="cp-note">Loading the news…</p></div></section>' +
-        `<section class="cp-part cp-eat" data-part="eat"><h3 class="cp-part-title">Top restaurants <small>Voted by locals · ${monthName()}</small></h3><ol class="cp-restaurants"></ol></section>` +
-        '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">Town square<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><div class="cp-kind-filter" role="group" aria-label="Show"></div><ol class="cp-posts"></ol></section>' +
+        `<section class="cp-part cp-eat" data-part="eat"><h3 class="cp-part-title">Top Restaurants <small>Voted by locals · ${monthName()}</small></h3><ol class="cp-restaurants"></ol></section>` +
+        '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">Town Square<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><div class="cp-kind-filter" role="group" aria-label="Show"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
 
-    page.querySelector('.cp-close:not(.cp-shrink):not(.cp-maximize)').addEventListener('click', () => closeCityPage());
-    page.querySelector('.cp-maximize').addEventListener('click', () => toggleMaximize());
-    page.querySelector('.cp-shrink').addEventListener('click', () => shrinkToSmallWindow());
+    page.querySelector('.cp-minimize').addEventListener('click', () => closeCityPage());
     for (const tab of page.querySelectorAll('.cp-tabs button')) {
       tab.addEventListener('click', () => showPart(tab.dataset.part));
     }

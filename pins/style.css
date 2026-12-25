@@ -13501,3 +13501,70 @@ html.event-feed-open body.map-moving .region-switcher {
 .ef-details .ew-cover {
   cursor: pointer
 }
+
+/* ---------- the city page, in the events feed's style ----------
+   The map behind is blurred (not darkened), and the page is a dark glass window with a soft glow. */
+.focus-city #map {
+  filter: blur(12px)
+}
+
+.city-page-backdrop {
+  background: rgba(4, 6, 10, .12);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none
+}
+
+.city-page {
+  border: 0;
+  background: rgba(12, 13, 15, .9);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 22px rgba(255, 255, 255, .06),
+    0 0 60px rgba(255, 255, 255, .04),
+    0 24px 60px rgba(0, 0, 0, .45)
+}
+
+/* the Virginia pill steps aside while a city page is open, like in the events feed */
+html.focus-city .region-switcher {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+/* ---------- long events: the words scroll inside the card ----------
+   Scrolling on the words reads the rest of that event (and stops at its end: it doesn't carry on to
+   the next one). Scrolling on the picture at the top goes to the next event. Nothing is cut short. */
+.ef-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none
+}
+
+.ef-body::-webkit-scrollbar {
+  display: none
+}
+
+.ef-description {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible
+}
+
+.ef-count {
+  padding-bottom: 6px
+}
+
+/* the card can grow a little taller, with less room around it above and below */
+.ef-slide {
+  padding: 22px 90px
+}
+
+.ef-cover {
+  height: min(28vh, 230px)
+}
+
+.ef-slide {
+  padding: 30px 90px
+}

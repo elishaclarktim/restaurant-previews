@@ -151,6 +151,7 @@
   // An event gets the first look whose words match its kind ("Concert", "Sports"...), or if none
   // do, its name. Anything else gets the plain calendar.
   // more icons for the event types below
+  const ICON_DUMBBELL = '<path d="M2.5 10h1.5V8a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1v3h9V8a1 1 0 0 1 1-1H19a1 1 0 0 1 1 1v2h1.5a1 1 0 0 1 0 2H20v2a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1v-1h-9v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2H2.5a1 1 0 0 1 0-2z"/>';
   const ICON_YOGA = '<circle cx="12" cy="4.5" r="2"/><path d="M12 7.5c-1 0-1.8.6-2.2 1.5L8 13H5a1 1 0 0 0 0 2h3.6a1 1 0 0 0 .9-.6l1-2.2V15l-3.3 3.3a1 1 0 0 0 1.4 1.4L12 16.4l3.4 3.3a1 1 0 0 0 1.4-1.4L13.5 15v-2.8l1 2.2a1 1 0 0 0 .9.6H19a1 1 0 0 0 0-2h-3l-1.8-4c-.4-.9-1.2-1.5-2.2-1.5z"/>';
   const ICON_SMILE = '<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM8.5 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM7 13.5h10a5 5 0 0 1-10 0z"/>';
   const ICON_BALLOON = '<path d="M12 2.5a6 6 0 0 0-6 6c0 3.6 2.8 7 5.2 7.4L10.5 17h3l-.7-1.1C15.2 15.5 18 12.1 18 8.5a6 6 0 0 0-6-6zM11.5 17.8c-.3 1.5.8 2.2.5 3.7h1c.3-1.5-.8-2.2-.5-3.7z"/>';
@@ -159,7 +160,10 @@
      its calendar gives it, then its name, then its description. The first type that matches wins,
      so the order matters: "Yoga with puppies" is Fitness & wellness, not Outdoors & animals. */
   const MARKER_LOOKS = [
-    { key: 'fitness', name: 'Fitness & wellness', color: '#06b6d4', icon: ICON_YOGA, words: /yoga|pilates|run club|\b5k\b|\b10k\b|fitness|workout|meditat|wellness|bootcamp|zumba|barre|spin class|cycling class|sound bath|tai chi|crossfit|stretch/ },
+    // yoga and calm things first, so "Yoga with puppies" is here, not under animals
+    { key: 'fitness', name: 'Yoga & wellness', color: '#06b6d4', icon: ICON_YOGA, words: /yoga|pilates|meditat|wellness|barre|sound bath|tai chi|stretch|breathwork|reiki/ },
+    // working out, indoors and outdoors: classes, rides, runs, paddling, climbing...
+    { key: 'gym', name: 'Gym & exercise', color: '#ef4444', icon: ICON_DUMBBELL, words: /\bgym\b|workout|work out|fitness|exercise|bootcamp|boot camp|crossfit|hiit|zumba|\bspin\b|spin class|spinning|cycling|cyclist|bike ride|bike tour|group ride|\bbik(e|ing)\b|mountain bike|\bride\b.*\bmiles?\b|run club|running club|fun run|\b5k\b|\b10k\b|half marathon|marathon|triathlon|duathlon|trail run|\bjog|kayak|paddle ?board|paddling|\bsup\b|canoe|rowing|climbing|bouldering|hike|hiking|walking club|swim|strength|weightlift|kettlebell|boxing class|kickboxing|martial arts|obstacle|\bplunge\b/ },
     { key: 'comedy', name: 'Comedy', color: '#c084fc', icon: ICON_SMILE, words: /comedy|comedian|stand-?up|improv|funniest/ },
     { key: 'music', name: 'Music', color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|jazz|choir|opera|philharmonic|\bband\b|\bdj\b|acoustic|bluegrass|\blive at\b|tour 20|classical|hip hop|rap\b|country\b|rock\b|tribute/ },
     { key: 'nightlife', name: 'Bars & nightlife', color: '#ff3347', icon: ICON_MOON, words: /party|new year|nightlife|happy hour|trivia|karaoke|\bbar\b|\bpub\b|brewery|taproom|\bdrag\b|open mic|bingo|after dark|\b21\+|nightclub|cocktail|dance night|line dancing|silent disco/ },
