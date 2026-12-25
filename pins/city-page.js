@@ -1337,7 +1337,7 @@
     backdrop = document.createElement('div');
     backdrop.className = 'city-page-backdrop';
     backdrop.hidden = true;
-    backdrop.addEventListener('click', () => closeCityPage());
+    backdrop.addEventListener('click', () => minimizeCityPage());
     document.body.appendChild(backdrop);
 
     page = document.createElement('section');
@@ -1348,6 +1348,13 @@
     document.body.appendChild(page);
     followSwipeToExit();
     followDragAcrossTabs();
+    // a tap on the see-through space (where you see the map), not on a card: back to the small window
+    page.addEventListener('click', event => {
+      const onTheMap = event.target === page || event.target.matches('.cp-columns, .cp-cover, .cp-tabs, .cp-membership');
+      if (onTheMap) {
+        minimizeCityPage();
+      }
+    });
     // while a city page is open, the map focuses on the city pins: the events, people's pins and
     // businesses step aside (style.css: .focus-city), and come back when it closes
     new MutationObserver(() => {
@@ -1398,6 +1405,14 @@
     return false;
   }
 
+  /* Swiping sideways on the city page:
+     - Over News / Top Restaurants / Town Square: the part follows your finger, and letting go
+       goes to the next part (finger to the left) or the one before (to the right).
+     - A big swipe there (past DRAMATIC_SHARE of the screen) turns into swiping the whole page away.
+     - Anywhere else on the page: the whole page follows your finger and swipes away. */
+  const PART_SWIPE_PIXELS = 50;   // how far sideways a swipe goes to change the part
+  const DRAMATIC_SHARE = 0.4;     // a swipe over the parts this far across takes the whole page away
+
   function followSwipeToExit() {
     let swipe = null;
     page.addEventListener('touchstart', event => {
@@ -1408,54 +1423,69 @@
         return;
       }
       const touch = event.touches[0];
-      // anywhere on the page, a swipe to the left or the right takes the page away (like Instagram)
+      const overTheParts = phoneTabsShowing() && Boolean(event.target.closest('.cp-columns'));
       swipe = {
         x: touch.clientX,
         y: touch.clientY,
         time: performance.now(),
         following: false,
         moved: 0,
-        onAnEdge: true,      // (either way works, from anywhere)
-        overTheParts: false, // (sideways swipes no longer change the part: the pills do that)
+        mode: overTheParts ? 'part' : 'page', // what follows the finger
       };
     }, { passive: true });
+
+    // the part showing right now (News, Top Restaurants or Town Square)
+    function shownPart() {
+      return page.querySelector('.cp-part[data-part="' + partShowing() + '"]');
+    }
+
+    function movePage(across) {
+      const share = Math.min(1, Math.abs(across) / innerWidth);
+      page.style.transform = `translateX(${across}px)`;
+      page.style.opacity = String(1 - share * 0.5);
+      backdrop.style.opacity = String(Math.max(0.2, 1 - share));
+    }
 
     page.addEventListener('touchmove', event => {
       if (!swipe) {
         return;
       }
       const touch = event.touches[0];
-      const movedRight = touch.clientX - swipe.x;
-      const movedUpOrDown = Math.abs(touch.clientY - swipe.y);
+      const across = touch.clientX - swipe.x;
+      const upOrDown = Math.abs(touch.clientY - swipe.y);
       if (!swipe.following) {
-        // from an edge, left works as well as right
-        const movedSideways = swipe.onAnEdge ? Math.abs(movedRight) : movedRight;
-        const clearlyScrolling = movedUpOrDown > 14 || movedSideways < -14;
+        const clearlyScrolling = upOrDown > 14 && upOrDown > Math.abs(across);
         if (clearlyScrolling) {
           swipe = null;
           return;
         }
-        const clearlySideways = movedSideways > 10 && movedSideways > movedUpOrDown * 1.2;
+        const clearlySideways = Math.abs(across) > 10 && Math.abs(across) > upOrDown * 1.2;
         if (!clearlySideways) {
           return;
         }
-        // swiping right over the parts goes back a part; only from News (the first) does it close
-        const onFirstPart = partShowing() === PART_ORDER[0];
-        if (swipe.overTheParts && !onFirstPart) {
-          swipe = null;
-          return;
-        }
         swipe.following = true;
-        swipe.x = touch.clientX; // follow from here, so the page doesn't jump
+        swipe.x = touch.clientX; // follow from here, so nothing jumps
         page.classList.add('swiping-away');
       }
-      // from an edge it follows the finger either way; otherwise only to the right
-      const followed = touch.clientX - swipe.x;
-      swipe.moved = swipe.onAnEdge ? followed : Math.max(0, followed);
-      const share = Math.min(1, Math.abs(swipe.moved) / innerWidth);
-      page.style.transform = `translateX(${swipe.moved}px)`;
-      page.style.opacity = String(1 - share * 0.5);
-      backdrop.style.opacity = String(Math.max(0.2, 1 - share));
+      swipe.moved = touch.clientX - swipe.x;
+      // a big swipe over the parts: from here on it's the whole page that goes
+      if (swipe.mode === 'part' && Math.abs(swipe.moved) > innerWidth * DRAMATIC_SHARE) {
+        swipe.mode = 'page';
+        const part = shownPart();
+        if (part) {
+          part.style.transform = '';
+          part.style.opacity = '';
+        }
+      }
+      if (swipe.mode === 'part') {
+        const part = shownPart();
+        if (part) {
+          part.style.transform = `translateX(${swipe.moved}px)`;
+          part.style.opacity = String(1 - Math.min(0.6, Math.abs(swipe.moved) / innerWidth));
+        }
+        return;
+      }
+      movePage(swipe.moved);
     }, { passive: true });
 
     function letGo() {
@@ -1464,9 +1494,33 @@
         return;
       }
       const moved = swipe.moved;
+      const mode = swipe.mode;
       const speed = Math.abs(moved) / Math.max(1, performance.now() - swipe.time);
       swipe = null;
       page.classList.remove('swiping-away');
+
+      if (mode === 'part') {
+        const part = shownPart();
+        const step = moved < 0 ? 1 : -1;
+        const newPlace = PART_ORDER.indexOf(partShowing()) + step;
+        const changePart = Math.abs(moved) > PART_SWIPE_PIXELS && newPlace >= 0 && newPlace < PART_ORDER.length;
+        if (part) {
+          const from = part.style.transform || 'none';
+          const fromOpacity = part.style.opacity || '1';
+          part.style.transform = '';
+          part.style.opacity = '';
+          if (!changePart) {
+            // not far enough (or no part that way): spring back
+            part.animate([{ transform: from, opacity: fromOpacity }, { transform: 'none', opacity: 1 }],
+              { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+          }
+        }
+        if (changePart) {
+          showPart(PART_ORDER[newPlace], step);
+        }
+        return;
+      }
+
       const startOpacity = page.style.opacity || '1';
       page.style.opacity = '';
       if (Math.abs(moved) > SWIPE_EXIT_DISTANCE || speed > SWIPE_EXIT_SPEED) {
@@ -1689,10 +1743,22 @@
   }
 
   // the shrink button: back to the small window on the pin (or, with no pin to go back to, closed)
+  // back to where it came from: the small window on the map (opened from a pin),
+  // or into the City button (opened from the side bar)
+  function minimizeCityPage() {
+    if (pageButton) {
+      closeCityPage();
+      return;
+    }
+    shrinkToSmallWindow();
+  }
+
   function shrinkToSmallWindow() {
     if (!page || page.hidden || closing) {
       return;
     }
+    closeThread(true);
+    sideBarAway(false);
     if (pageButton) {
       pageButton.classList.remove('on');
       pageButton = null;
@@ -2720,8 +2786,7 @@
      Like a phone's back gesture: put your thumb on the left edge of a reel and drag across.
      The reel follows your finger, getting a little smaller. Let go far enough over and it
      shrinks back into its tile on the city page; let go early and it springs back. */
-  const EDGE_WIDTH = 28;            // pixels from the left edge where the swipe can start
-  const SWIPE_FAR_ENOUGH = 0.25;    // share of the screen's width that counts as "far enough"
+  const SWIPE_FAR_ENOUGH = 0.18;    // share of the screen's width that counts as "far enough"
   let reelTopPinCount = 0;          // how many of the reels are the top pins (the rest are "keep exploring")
   let reelFromTile = null;          // the tile the player was opened from
 
@@ -2729,10 +2794,9 @@
     let start = null;     // where the finger went down, while it's an edge swipe
     let dragged = 0;      // how far across it has gone
     reelPlayer.addEventListener('touchstart', event => {
+      // a sideways swipe from anywhere on the reel (either way) takes you back, like Instagram
       const touch = event.touches[0];
-      const playerBox = reelPlayer.getBoundingClientRect();
-      const onTheLeftEdge = touch.clientX - playerBox.left <= EDGE_WIDTH;
-      start = event.touches.length === 1 && onTheLeftEdge ? { x: touch.clientX, y: touch.clientY } : null;
+      start = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
       dragged = 0;
     }, { passive: true });
 
@@ -2748,15 +2812,16 @@
         start = null; // it's a scroll to the next reel, not a swipe back
         return;
       }
+      const SIDEWAYS_START = 8; // a few pixels sideways before it follows (so taps stay taps)
+      if (dragged === 0 && Math.abs(across) < SIDEWAYS_START) {
+        return;
+      }
       event.preventDefault(); // the feed doesn't scroll while you swipe back
-      dragged = Math.max(0, across);
+      dragged = across;
       const width = reelPlayer.offsetWidth;
-      const height = reelPlayer.offsetHeight;
-      const shrink = 1 - (dragged / width) * 0.15;
-      // it shrinks toward its left middle (the corner turns about its top left, so move it down to match)
-      const stayCentered = (1 - shrink) * height / 2;
-      reelPlayer.style.transformOrigin = '0 0';
-      reelPlayer.style.transform = `translate(${dragged}px, ${stayCentered}px) scale(${shrink})`;
+      const shrink = 1 - (Math.abs(dragged) / width) * 0.2;
+      reelPlayer.style.transformOrigin = 'center center';
+      reelPlayer.style.transform = `translateX(${dragged}px) scale(${shrink})`;
       reelPlayer.style.borderRadius = '26px';
     }, { passive: false });
 
@@ -2765,7 +2830,10 @@
         return;
       }
       start = null;
-      const farEnough = dragged > reelPlayer.offsetWidth * SWIPE_FAR_ENOUGH;
+      if (dragged === 0) {
+        return;
+      }
+      const farEnough = Math.abs(dragged) > reelPlayer.offsetWidth * SWIPE_FAR_ENOUGH;
       if (farEnough) {
         closeReelPlayer(false, true);
         return;
@@ -2794,6 +2862,26 @@
     return null;
   }
 
+  /* How the full-screen player looks sitting exactly on a tile: made smaller evenly until it's as
+     wide as the tile, moved onto it, and its top and bottom cut off to the tile's height. */
+  const REEL_GROW_MS = 400;
+  const TILE_CORNER = 16;
+  function reelSittingOnTile(tileBox) {
+    const screenWidth = innerWidth;
+    const screenHeight = innerHeight;
+    const scale = tileBox.width / screenWidth;
+    const moveX = (tileBox.left + tileBox.width / 2) - screenWidth / 2;
+    const moveY = (tileBox.top + tileBox.height / 2) - screenHeight / 2;
+    // (in the player's own size, before it's made smaller)
+    const shownHeight = tileBox.height / scale;
+    const cutTopAndBottom = Math.max(0, (screenHeight - shownHeight) / 2);
+    const corner = TILE_CORNER / scale;
+    return {
+      transform: 'translate(' + moveX + 'px, ' + moveY + 'px) scale(' + scale + ')',
+      clipPath: 'inset(' + cutTopAndBottom + 'px 0px ' + cutTopAndBottom + 'px 0px round ' + corner + 'px)',
+    };
+  }
+
   // full screen, starting at the pin you tapped; swipe (or scroll) up for the next one
   function openReelPlayer(city, viewer, pins, startIndex, fromTile) {
     if (!reelPlayer) {
@@ -2807,17 +2895,17 @@
     reelTopPinCount = pins.length;
     reelFromTile = fromTile;
     reelPlayer.style.transform = '';
+    reelPlayer.style.borderRadius = '';
     const feed = reelPlayer.querySelector('.cp-reel-feed');
     feed.innerHTML = '';
     for (const pin of pins) {
       feed.appendChild(makeFullReel(city, viewer, pin));
     }
-    // it fills the city page's window, exactly
-    const pageBox = page.getBoundingClientRect();
-    reelPlayer.style.left = pageBox.left + 'px';
-    reelPlayer.style.top = pageBox.top + 'px';
-    reelPlayer.style.width = pageBox.width + 'px';
-    reelPlayer.style.height = pageBox.height + 'px';
+    // it fills the whole screen
+    reelPlayer.style.left = '0px';
+    reelPlayer.style.top = '0px';
+    reelPlayer.style.width = innerWidth + 'px';
+    reelPlayer.style.height = innerHeight + 'px';
     reelPlayer.hidden = false;
     feed.scrollTop = startIndex * feed.clientHeight;
 
@@ -2849,13 +2937,13 @@
     }
     keepExploringAfter(city, viewer, pins, feed);
 
-    // it grows out of the tile you tapped, until it fills the page's window
-    const tileBox = fromTile.getBoundingClientRect();
-    const fromClip = 'inset(' + (tileBox.top - pageBox.top) + 'px ' + (pageBox.right - tileBox.right) + 'px ' +
-      (pageBox.bottom - tileBox.bottom) + 'px ' + (tileBox.left - pageBox.left) + 'px round 16px)';
+    // it grows out of the tile you tapped until it fills the screen, keeping its shape
+    // (like Instagram: the picture grows, nothing is stretched)
+    const onTile = reelSittingOnTile(fromTile.getBoundingClientRect());
+    reelPlayer.style.transformOrigin = 'center center';
     reelPlayer.animate(
-      [{ clipPath: fromClip }, { clipPath: 'inset(0px 0px 0px 0px round 26px)' }],
-      { duration: 420, easing: GROW_EASING }
+      [onTile, { transform: 'none', clipPath: 'inset(0px 0px 0px 0px round 0px)' }],
+      { duration: REEL_GROW_MS, easing: 'cubic-bezier(.2, .9, .25, 1)' }
     );
     reelPlayer.querySelector('.cp-reel-close').focus({ preventScroll: true });
   }
@@ -2967,18 +3055,18 @@
     }
     const tile = intoTile ? tileForReelOnScreen() : null;
     if (tile) {
-      // from where your finger left it, down into the tile
-      const playerBox = { left: parseFloat(reelPlayer.style.left), top: parseFloat(reelPlayer.style.top),
-        width: parseFloat(reelPlayer.style.width), height: parseFloat(reelPlayer.style.height) };
-      const tileBox = tile.getBoundingClientRect();
+      // from where your finger left it, back down into the tile, keeping its shape
+      const onTile = reelSittingOnTile(tile.getBoundingClientRect());
       const fromNow = reelPlayer.style.transform || 'translate(0px, 0px) scale(1)';
-      reelPlayer.style.transformOrigin = '0 0';
+      reelPlayer.style.transformOrigin = 'center center';
+      reelPlayer.style.borderRadius = '';
       const shrinking = reelPlayer.animate(
         [
-          { transform: fromNow, borderRadius: '26px', opacity: 1 },
-          { transform: shrunkOnto(playerBox, tileBox), borderRadius: '16px', opacity: 0.6 }
+          { transform: fromNow, clipPath: 'inset(0px 0px 0px 0px round 26px)', opacity: 1 },
+          { transform: onTile.transform, clipPath: onTile.clipPath, opacity: 1, offset: 0.9 },
+          { transform: onTile.transform, clipPath: onTile.clipPath, opacity: 0 }
         ],
-        { duration: 340, easing: SHRINK_EASING }
+        { duration: 360, easing: SHRINK_EASING }
       );
       shrinking.onfinish = () => {
         reelPlayer.style.transform = '';

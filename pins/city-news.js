@@ -1016,6 +1016,11 @@
     newsWindow.className = 'city-news';
     newsWindow.hidden = true;
     newsWindow.setAttribute('aria-live', 'polite');
+    // while this window is open, the map behind it is blurred so its words are easy to read
+    // (style.css: .city-window-open; the pins themselves stay sharp)
+    new MutationObserver(() => {
+      document.documentElement.classList.toggle('city-window-open', !newsWindow.hidden);
+    }).observe(newsWindow, { attributes: true, attributeFilter: ['hidden'] });
     newsWindow.innerHTML =
       '<header class="cn-top">' +
         `<span class="cn-icon">${PLACE_ICON}</span>` +

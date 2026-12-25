@@ -14048,3 +14048,14 @@ html.focus-city .region-switcher {
 .cp-post.open {
   background: rgba(16, 18, 22, .45)
 }
+
+/* ---------- a city pin's small window open: the map behind is blurred so its words stand out.
+   Only the map's picture is blurred (the canvas), not the pins on it. ---------- */
+.city-window-open #map canvas {
+  filter: blur(8px) saturate(120%)
+}
+
+/* the small window itself a little less see-through, for the words */
+.city-news {
+  background: var(--city-hue), rgba(14, 16, 20, .55)
+}
