@@ -2331,7 +2331,7 @@
         ${photo ? `<span class="pp-photo">${mini(photo)}</span>` : ''}
         <span class="pp-text">
           <b>📍 ${esc(c.name)}</b>
-          <small>${ago(post.ts)} · ${clockTime(post.ts)}${c.n > 1 ? ` · ${c.n} posts here` : ''}</small>
+          <small>${ago(post.ts)}${c.n > 1 ? ` · ${c.n} posts here` : ''}</small>
           ${post.caption ? `<span class="pp-cap">${esc(post.caption)}</span>` : ''}
         </span>`;
       postPeek.setAttribute('aria-label', `Post at ${c.name}. Tap to open it`);
@@ -5525,12 +5525,13 @@
       const u = U(p.userId),
         n = p.photos.length,
         hide = anon(p);
-      const when = hide ? (Date.now() - p.ts < WEEK ? 'this week' : 'a while ago') : new Date(p.ts).toLocaleString([], {
-        weekday: 'long',
+      // just the date ("December 22"; the year too if it wasn't this year)
+      const pinnedDate = new Date(p.ts);
+      const sameYear = pinnedDate.getFullYear() === new Date().getFullYear();
+      const when = hide ? (Date.now() - p.ts < WEEK ? 'this week' : 'a while ago') : pinnedDate.toLocaleDateString([], {
         month: 'long',
         day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit'
+        year: sameYear ? undefined : 'numeric'
       });
       const head = hide ?
         `<span class="vp-who">${avatar(null, 36)}</span><span class="vp-id"><span class="vp-name anon">Private account</span>
@@ -5543,11 +5544,11 @@
     <div class="vp-media">${n
       ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
       : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}${photoMuteButtonHtml(p)}</div>
-    <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : `${ago(p.ts)} · ${clockTime(p.ts)}`}</time>
+    <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : ago(p.ts)}</time>
     ${socialBar(p)}
     ${p.caption ? `<p class="vp-cap">${hide ? '' : `<b>${esc(u.handle)}</b> `}${esc(p.caption)}</p>` : ''}
     ${commentsOf(p).length ? `<button class="vp-more" data-act="cmts" data-pid="${esc(p.id)}">View all ${commentsOf(p).length} comments</button>` : ''}
-    <p class="vp-date">Pinned ${when}</p>
+    <p class="vp-date">${hide ? 'Pinned ' + when : when}</p>
     ${credits(p.photos)}
   </article>`;
     }
@@ -5995,18 +5996,61 @@
 
     /* swiping through a post's photos: the photos follow your finger, and the smallest swipe
        (more than a few pixels) goes to the next or previous photo. No more getting stuck on the same one. */
-    const PHOTO_SWIPE_MIN = 12;   // pixels sideways that count as a swipe to the next photo
+    /* Swiping through a post's photos, like Instagram:
+         - the photos follow your finger exactly, and the next one slides in from the side as you drag
+         - let go past a little way (or flick) and it glides on to that photo; otherwise it settles back
+         - the browser doesn't scroll them by itself any more (that fought the finger and felt slow),
+           so the app moves them, and glides them with its own quick slow-down */
+    const PHOTO_SWIPE_MIN = 12;      // pixels sideways that count as a swipe to the next photo
+    const PHOTO_FLICK_SPEED = 0.3;   // pixels per millisecond: a quick flick goes on even if it's short
+    const PHOTO_EDGE_PULL = 0.3;     // past the last photo, it only gives a little (a soft stretch)
     let photoSwipe = null;
+
+    // glides the photos to one photo, slowing down as it lands (quicker when it's nearly there)
+    function glidePhotosTo(strip, index) {
+      const lastIndex = strip.children.length - 1;
+      const goTo = Math.max(0, Math.min(lastIndex, index));
+      const from = strip.scrollLeft;
+      const to = goTo * strip.clientWidth;
+      const distance = to - from;
+      const duration = Math.min(320, Math.max(180, Math.abs(distance) * 0.6));
+      const startedAt = performance.now();
+      strip.glideId = (strip.glideId || 0) + 1;
+      const glideId = strip.glideId;
+      strip.style.transform = '';
+      function step(now) {
+        if (strip.glideId !== glideId) return; // a new swipe took over
+        const share = Math.min(1, (now - startedAt) / duration);
+        const eased = 1 - Math.pow(1 - share, 3);
+        strip.scrollLeft = from + distance * eased;
+        if (share < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
     viewerBody.addEventListener('touchstart', event => {
       const strip = event.target.closest('.vp-photos');
       if (!strip || event.touches.length !== 1 || strip.children.length < 2) {
         photoSwipe = null;
         return;
       }
+      strip.glideId = (strip.glideId || 0) + 1; // a glide still going stops right under the finger
       const touch = event.touches[0];
       const index = Math.round(strip.scrollLeft / strip.clientWidth);
-      photoSwipe = { strip, startX: touch.clientX, startY: touch.clientY, index, sideways: null, movedX: 0 };
+      photoSwipe = {
+        strip,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        startScroll: strip.scrollLeft,
+        index,
+        sideways: null,
+        movedX: 0,
+        lastX: touch.clientX,
+        lastTime: event.timeStamp,
+        speed: 0
+      };
     }, { passive: true });
+
     viewerBody.addEventListener('touchmove', event => {
       if (!photoSwipe) return;
       const touch = event.touches[0];
@@ -6016,36 +6060,66 @@
         photoSwipe.sideways = Math.abs(movedX) > Math.abs(movedY);
       }
       if (!photoSwipe.sideways) return;
-      const { strip, index } = photoSwipe;
+      const { strip, index, startScroll } = photoSwipe;
       const lastIndex = strip.children.length - 1;
       // on the first photo, a swipe right is for closing the posts (see "swipe right to leave")
-      if (index === 0 && movedX > 0) return;
-      if (index === lastIndex && movedX < 0) return;
+      if (index === 0 && movedX > 0 && startScroll <= 2) return;
+      // how fast the finger is going (smoothed a little), for flicks
+      const timePassed = Math.max(1, event.timeStamp - photoSwipe.lastTime);
+      photoSwipe.speed = photoSwipe.speed * 0.4 + ((touch.clientX - photoSwipe.lastX) / timePassed) * 0.6;
+      photoSwipe.lastX = touch.clientX;
+      photoSwipe.lastTime = event.timeStamp;
       photoSwipe.movedX = movedX;
-      strip.scrollLeft = index * strip.clientWidth - movedX;  // follow the finger
+      const wanted = startScroll - movedX;
+      const furthest = lastIndex * strip.clientWidth;
+      if (wanted > furthest) {
+        // past the last photo: a soft stretch instead of a hard stop
+        strip.scrollLeft = furthest;
+        strip.style.transform = `translate3d(${-(wanted - furthest) * PHOTO_EDGE_PULL}px, 0, 0)`;
+      } else {
+        strip.style.transform = '';
+        strip.scrollLeft = Math.max(0, wanted);  // follow the finger exactly
+      }
     }, { passive: true });
-    viewerBody.addEventListener('touchend', () => {
+
+    function letGoOfPhotos() {
       if (!photoSwipe || !photoSwipe.sideways) {
         photoSwipe = null;
         return;
       }
-      const { strip, index, movedX } = photoSwipe;
+      const { strip, index, movedX, speed } = photoSwipe;
       photoSwipe = null;
+      // a soft stretch past the last photo springs back
+      if (strip.style.transform) {
+        strip.animate([{ transform: strip.style.transform }, { transform: 'translate3d(0, 0, 0)' }],
+          { duration: 260, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+        strip.style.transform = '';
+      }
       let goTo = index;
-      if (movedX <= -PHOTO_SWIPE_MIN) goTo = index + 1;
-      if (movedX >= PHOTO_SWIPE_MIN) goTo = index - 1;
-      goTo = Math.max(0, Math.min(strip.children.length - 1, goTo));
-      strip.scrollTo({ left: goTo * strip.clientWidth, behavior: 'smooth' });
+      const flickedLeft = speed < -PHOTO_FLICK_SPEED;
+      const flickedRight = speed > PHOTO_FLICK_SPEED;
+      if (movedX <= -PHOTO_SWIPE_MIN || flickedLeft) goTo = index + 1;
+      if (movedX >= PHOTO_SWIPE_MIN || flickedRight) goTo = index - 1;
+      glidePhotosTo(strip, goTo);
+    }
+    viewerBody.addEventListener('touchend', letGoOfPhotos, { passive: true });
+    viewerBody.addEventListener('touchcancel', letGoOfPhotos, { passive: true });
+
+    // on a computer: a sideways swipe on the trackpad goes to the next or previous photo
+    viewerBody.addEventListener('wheel', event => {
+      const strip = event.target.closest && event.target.closest('.vp-photos');
+      if (!strip || Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 20) return;
+      const now = performance.now();
+      if (now - (strip.lastWheelStep || 0) < 450) return; // one photo per swipe
+      strip.lastWheelStep = now;
+      const index = Math.round(strip.scrollLeft / strip.clientWidth);
+      glidePhotosTo(strip, index + (event.deltaX > 0 ? 1 : -1));
     }, { passive: true });
 
     // tapping a dot slides to that photo
     function slideToPhoto(dot) {
       const strip = dot.closest('.vp-media').querySelector('.vp-photos');
-      const index = Number(dot.dataset.index);
-      strip.scrollTo({
-        left: index * strip.clientWidth,
-        behavior: 'smooth'
-      });
+      glidePhotosTo(strip, Number(dot.dataset.index));
     }
     // keep the bright dot on the photo you're looking at while you swipe (once per screen frame at most)
     viewerBody.addEventListener('scroll', event => {

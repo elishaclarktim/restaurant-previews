@@ -1585,10 +1585,12 @@
         openDetails(Number(slide.dataset.index), card);
         return;
       }
-      // only a tap outside the whole events column closes the feed (a tap in the room around
-      // a card, or the end of a swipe, isn't a tap outside)
+      // a tap anywhere that isn't on an event card, the city bar or a button closes the feed:
+      // the map around it, the space between the cards, right up against a card's edge,
+      // from the very top of the screen to the very bottom. (The end of a swipe isn't a tap.)
       const justSwiped = performance.now() < (feed.noTapsUntil || 0);
-      if (!justSwiped && !event.target.closest('.ef-column')) {
+      const onSomething = event.target.closest('.ef-card, .ef-city, .ef-exit, a, button, input, select, label');
+      if (!justSwiped && !onSomething) {
         setEventsOnly(false, true);
       }
     });

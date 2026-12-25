@@ -14924,13 +14924,14 @@ body {
   transition: filter .4s ease, scale .4s ease
 }
 
-.event-feed-open #map,
 .focus-city #map,
 .profile-open #map,
 .picture-open #map {
   transition: filter .4s ease, scale .4s ease;
   scale: 1.08
 }
+
+/* (the events feed keeps its map at its own size: enlarging it there used too much of the phone's memory) */
 
 /* the @name row normally cuts off long names; while typing it lets the label above show */
 .prof-name-row h2.prof-handle-editing {
@@ -15107,4 +15108,29 @@ button.st-add {
   background:
     linear-gradient(150deg, color-mix(in srgb, var(--my-c, #ff3347) 30%, transparent), color-mix(in srgb, var(--my-c, #ff3347) 8%, transparent) 70%),
     var(--pane)
+}
+
+/* ---------- a post's photos: the app moves them (app.js "Swiping through a post's photos") ----------
+   The browser no longer scrolls them sideways by itself: that fought the finger and made it slow.
+   Up and down still scrolls the posts as usual. */
+.vp-photos {
+  overflow-x: hidden;
+  scroll-snap-type: none;
+  touch-action: pan-y;
+  will-change: scroll-position
+}
+
+.vp-photos .ph {
+  scroll-snap-stop: normal
+}
+
+/* ---------- looking at a profile picture: the profile behind it is blurred too ----------
+   (the see-through blur on the picture's layer doesn't reach the profile on iPhones, so the
+   profile itself is blurred, and fades back sharp when the picture glides home) */
+.picture-open #pop,
+.picture-open #explore,
+.picture-open #panel {
+  filter: blur(16px) saturate(120%);
+  opacity: .8;
+  transition: filter .4s ease, opacity .4s ease
 }
