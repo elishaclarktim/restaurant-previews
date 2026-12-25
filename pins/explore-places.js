@@ -1297,17 +1297,56 @@
   let feed = null;                    // the open feed: { overlay, list, items, drawn, cameraBefore, showing }
   let feedTimer = null;
 
-  // every upcoming event around where you're looking, closest first (soonest first at the same place)
-  function feedItems() {
+  /* The feed goes city by city: swipe up for the next event in this city (closest first),
+     swipe right for the next closest city. Every event belongs to the city pin it's closest to
+     (if one is within CITY_REACH_METERS). The first city is the one closest to where you are
+     (or to where you're looking, if you're looking somewhere else). */
+  const CITY_REACH_METERS = 60000;
+  const SIDEWAYS_SWIPE_PIXELS = 60;   // a sideways swipe this long changes the city
+
+  function feedCities() {
     const middle = pinsMap.gl.getCenter();
     const me = window.PinsWhereIAm ? window.PinsWhereIAm() : null;
-    const countFromMe = Boolean(me) && metersApart(me.lat, me.lng, middle.lat, middle.lng) < NEAR_ME_METERS;
-    const from = countFromMe ? me : middle;
+    const youAreHere = Boolean(me) && metersApart(me.lat, me.lng, middle.lat, middle.lng) < NEAR_ME_METERS;
+    const start = youAreHere ? me : middle;
+    const cityNews = window.PinsCityNews;
+    const cities = (cityNews && cityNews.allCities ? cityNews.allCities() : []).map(city => ({ ...city, groups: [] }));
+    if (cities.length === 0) {
+      // no city pins to go by: one list of everything around where you're looking
+      cities.push({ name: 'Near you', label: 'Near you', lat: start.lat, lng: start.lng, groups: placesNearby() });
+    } else {
+      for (const group of groups) {
+        if (upcomingAt(group).length === 0) {
+          continue;
+        }
+        let closest = null;
+        let closestMeters = CITY_REACH_METERS;
+        for (const city of cities) {
+          const meters = metersApart(city.lat, city.lng, group.place.lat, group.place.lng);
+          if (meters < closestMeters) {
+            closestMeters = meters;
+            closest = city;
+          }
+        }
+        if (closest) {
+          closest.groups.push(group);
+        }
+      }
+    }
+    const withEvents = cities.filter(city => city.groups.length > 0);
+    withEvents.sort((a, b) => metersApart(start.lat, start.lng, a.lat, a.lng) - metersApart(start.lat, start.lng, b.lat, b.lng));
+    return { cities: withEvents, me: youAreHere ? me : (me || null) };
+  }
+
+  // a city's events, closest first: from you if you're in that city, otherwise from its middle
+  function feedItems(city, me) {
+    const youAreInIt = Boolean(me) && metersApart(me.lat, me.lng, city.lat, city.lng) < CITY_REACH_METERS;
+    const from = youAreInIt ? me : city;
     const items = [];
-    for (const group of placesNearby()) {
+    for (const group of city.groups) {
       const meters = metersApart(from.lat, from.lng, group.place.lat, group.place.lng);
       for (const event of upcomingAt(group)) {
-        items.push({ group, event, meters, countFromMe });
+        items.push({ group, event, meters, countFromMe: youAreInIt, cityName: city.label });
       }
     }
     items.sort((a, b) => (a.meters - b.meters) || (a.event.start - b.event.start));
@@ -1320,7 +1359,7 @@
     if (miles < 0.1) {
       return amount;
     }
-    return amount + (item.countFromMe ? ' away' : ' from here');
+    return amount + (item.countFromMe ? ' away' : ' from downtown ' + item.cityName);
   }
 
   function feedSlideHtml(item, index, total) {
@@ -1396,22 +1435,23 @@
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap outside to close.');
-    overlay.innerHTML = '<div class="ef-list"></div>';
+    overlay.innerHTML = '<div class="ef-column"><div class="ef-city"></div><div class="ef-list"></div></div>';
     document.body.appendChild(overlay);
     document.documentElement.classList.add('event-feed-open');
+    const found = feedCities();
     feed = {
       overlay,
       list: overlay.querySelector('.ef-list'),
-      items: feedItems(),
+      cityBar: overlay.querySelector('.ef-city'),
+      cities: found.cities,
+      me: found.me,
+      cityIndex: 0,
+      items: [],
       drawn: 0,
       cameraBefore,
     };
-    if (feed.items.length === 0) {
-      feed.list.innerHTML = '<article class="ef-slide"><div class="ef-card ef-empty"><h2 class="ew-title">No events coming up around here yet</h2>' +
-        '<p class="ew-description">Move the map somewhere else and press Events again.</p></div></article>';
-    } else {
-      drawMoreSlides(FEED_FIRST_SLIDES);
-    }
+    showCity(0, 0);
+    followSidewaysSwipes();
     // near the end of what's there: add the next few
     feed.list.addEventListener('scroll', () => {
       if (!feed) {
@@ -1427,13 +1467,111 @@
       feed.mapTimer = setTimeout(() => moveMapBehind(onSlide), MAP_FOLLOWS_AFTER_MS);
     }, { passive: true });
     moveMapBehind(0);
-    // a tap outside the window (anywhere that isn't a card) closes it all
+    // a tap outside the window (anywhere that isn't a card or the city bar) closes it all
     overlay.addEventListener('click', event => {
-      if (!event.target.closest('.ef-card')) {
+      const cityButton = event.target.closest('[data-city-step]');
+      if (cityButton) {
+        stepCity(Number(cityButton.dataset.cityStep));
+        return;
+      }
+      if (!event.target.closest('.ef-card, .ef-city')) {
         setEventsOnly(false, true);
       }
     });
     requestAnimationFrame(() => overlay.classList.add('open'));
+  }
+
+  // the bar above the events: this city's name, how many events, and the next city
+  function drawCityBar() {
+    const cities = feed.cities;
+    if (cities.length === 0) {
+      feed.cityBar.innerHTML = '';
+      return;
+    }
+    const city = cities[feed.cityIndex];
+    const previous = cities[feed.cityIndex - 1];
+    const next = cities[feed.cityIndex + 1];
+    let html = '';
+    html += '<button type="button" class="ef-city-step" data-city-step="-1"' + (previous ? '' : ' disabled') +
+      ' aria-label="' + (previous ? 'Back to ' + safeAttribute(previous.label) : 'No city before this one') + '">‹</button>';
+    html += '<div class="ef-city-name"><b>' + safe(city.label) + '</b>';
+    html += '<small>' + feed.items.length + (feed.items.length === 1 ? ' event' : ' events');
+    if (next) {
+      html += ' · swipe right for ' + safe(next.label);
+    }
+    html += '</small></div>';
+    html += '<button type="button" class="ef-city-step" data-city-step="1"' + (next ? '' : ' disabled') +
+      ' aria-label="' + (next ? 'Next city: ' + safeAttribute(next.label) : 'No more cities') + '">›</button>';
+    html += '<div class="ef-city-dots" aria-hidden="true">' +
+      cities.map((other, index) => '<i' + (index === feed.cityIndex ? ' class="on"' : '') + '></i>').join('') + '</div>';
+    feed.cityBar.innerHTML = html;
+  }
+
+  // shows a city's events. direction: 1 slides in from the right, -1 from the left, 0 just shows
+  function showCity(index, direction) {
+    feed.cityIndex = index;
+    const city = feed.cities[index];
+    feed.items = city ? feedItems(city, feed.me) : [];
+    feed.drawn = 0;
+    feed.showing = null;
+    feed.list.innerHTML = '';
+    feed.list.scrollTop = 0;
+    if (feed.items.length === 0) {
+      feed.list.innerHTML = '<article class="ef-slide"><div class="ef-card ef-empty"><h2 class="ew-title">No events coming up around here yet</h2>' +
+        '<p class="ew-description">Move the map somewhere else and press Events again.</p></div></article>';
+    } else {
+      drawMoreSlides(FEED_FIRST_SLIDES);
+    }
+    drawCityBar();
+    if (direction) {
+      const from = direction > 0 ? '60px' : '-60px';
+      feed.list.animate(
+        [{ transform: 'translateX(' + from + ')', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' }
+      );
+    }
+    moveMapBehind(0);
+  }
+
+  function stepCity(step) {
+    if (!feed) {
+      return;
+    }
+    const index = feed.cityIndex + step;
+    if (index < 0 || index >= feed.cities.length) {
+      // no city that way: a little bump so it's clear
+      feed.list.animate(
+        [{ transform: 'none' }, { transform: 'translateX(' + (step > 0 ? 14 : -14) + 'px)' }, { transform: 'none' }],
+        { duration: 260, easing: 'ease-out' }
+      );
+      return;
+    }
+    showCity(index, step);
+  }
+
+  // a sideways swipe on the events: to the right for the next city, to the left to go back
+  function followSidewaysSwipes() {
+    let start = null;
+    feed.overlay.addEventListener('touchstart', event => {
+      if (event.touches.length !== 1) {
+        start = null;
+        return;
+      }
+      start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }, { passive: true });
+    feed.overlay.addEventListener('touchend', event => {
+      if (!start || !feed) {
+        return;
+      }
+      const touch = event.changedTouches[0];
+      const across = touch.clientX - start.x;
+      const down = touch.clientY - start.y;
+      start = null;
+      const clearlySideways = Math.abs(across) > SIDEWAYS_SWIPE_PIXELS && Math.abs(across) > Math.abs(down) * 1.5;
+      if (clearlySideways) {
+        stepCity(across > 0 ? 1 : -1);
+      }
+    }, { passive: true });
   }
 
   /* The map behind the blur goes to where the event on screen is. It can hardly be seen, so it's
@@ -1446,6 +1584,7 @@
     }
     feed.showing = index;
     const place = feed.items[index].group.place;
+    feed.cameraBehind = place;
     pinsMap.gl.easeTo({
       center: [place.lng, place.lat],
       zoom: MAP_ZOOM_BEHIND,
@@ -1473,8 +1612,18 @@
   }
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && feed) {
+    if (!feed) {
+      return;
+    }
+    if (event.key === 'Escape') {
       setEventsOnly(false, true);
+    }
+    // the arrow keys change the city on a computer
+    if (event.key === 'ArrowRight') {
+      stepCity(1);
+    }
+    if (event.key === 'ArrowLeft') {
+      stepCity(-1);
     }
   });
 

@@ -12897,3 +12897,124 @@ body.map-moving .region-switcher {
 .event-feed-open .pinwrap {
   visibility: hidden
 }
+
+/* ---------- the event feed, city by city: the city bar sits above the events ---------- */
+.ef-column {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(600px, calc(100vw - 2 * 80px));
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-50%) translateY(40px) scale(.96);
+  transition: transform .45s cubic-bezier(.2, .9, .25, 1.05)
+}
+
+.event-feed.open .ef-column {
+  transform: translateX(-50%)
+}
+
+.ef-column .ef-list,
+.event-feed.open .ef-column .ef-list {
+  position: relative;
+  inset: auto;
+  left: auto;
+  right: auto;
+  width: auto;
+  flex: 1;
+  min-height: 0;
+  transform: none;
+  transition: none
+}
+
+@media (max-width: 600px) {
+  .ef-column {
+    left: 0;
+    right: 72px;
+    width: auto;
+    transform: translateY(40px) scale(.96)
+  }
+
+  .event-feed.open .ef-column {
+    transform: none
+  }
+}
+
+.ef-city {
+  flex: none;
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 6px;
+  margin: 0 20px;
+  padding: 8px 6px 6px;
+  border-radius: 20px;
+  background: rgba(12, 13, 15, .72);
+  border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35)
+}
+
+.ef-city:empty {
+  display: none
+}
+
+.ef-city-name {
+  text-align: center;
+  min-width: 0
+}
+
+.ef-city-name b {
+  display: block;
+  color: var(--white);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2
+}
+
+.ef-city-name small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis
+}
+
+.ef-city-step {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .1);
+  color: var(--white);
+  font: 700 22px/1 var(--font);
+  cursor: pointer
+}
+
+.ef-city-step:disabled {
+  opacity: .25;
+  cursor: default
+}
+
+.ef-city-dots {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 4px
+}
+
+.ef-city-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .25);
+  transition: width .25s ease, background .25s ease
+}
+
+.ef-city-dots i.on {
+  width: 16px;
+  border-radius: 3px;
+  background: var(--white)
+}

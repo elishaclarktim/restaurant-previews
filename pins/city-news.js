@@ -1942,7 +1942,18 @@
     return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(halfChord));
   }
 
+  // every city with a pin (not landmarks): { name, label, lat, lng }, for the event feed
+  function allCities() {
+    return NEWS_CITIES.filter(city => !city.isLandmark).map(city => ({
+      name: city.name,
+      label: city.label || city.name,
+      lat: city.lat,
+      lng: city.lng
+    }));
+  }
+
   window.PinsCityNews = {
+    allCities,
     closestCity,
     cityPinNear,
     loadHeadlines,
