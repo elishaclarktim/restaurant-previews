@@ -11872,6 +11872,11 @@ body.map-moving .region-switcher {
   margin-bottom: 12px
 }
 
+/* a city's preview is never cut shorter than what's in it (its "Open the city page" button always fits) */
+.city-news.cn-preview {
+  max-height: none !important
+}
+
 /* nothing here yet (a new city page's board and top pins) */
 .cp-empty {
   padding: 18px 16px;

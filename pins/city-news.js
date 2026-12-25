@@ -259,6 +259,13 @@
       redrawPins();
       keepWindowOnPin();
     });
+    // you drag (or pinch) the map: the window rides along with its pin from here on
+    pinsMap.gl.on('movestart', event => {
+      const movedByYou = Boolean(event.originalEvent);
+      if (movedByYou && !stuckToPin) {
+        stickToPin();
+      }
+    });
     redrawPins();
     // only one window at a time: opening someone's profile closes the news
     document.addEventListener('pins:profile-opened', () => closeNews());
@@ -857,6 +864,7 @@
       shrinking.cancel();
       shrinking = null;
     }
+    stuckToPin = null; // a new window fits itself to the screen (see "moving the map with the window open")
     openCityName = city.name;
     openCity = city;
     openPinHead = pinHead;
@@ -1043,7 +1051,7 @@
       newsWindow.dataset.side = '';
       newsWindow.style.left = (area.left + (area.right - area.left - windowWidth) / 2) + 'px';
       newsWindow.style.top = area.top + 'px';
-      newsWindow.style.maxHeight = Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top) + 'px';
+      newsWindow.style.maxHeight = showsTheNewsNow() ? Math.min(MOST_WINDOW_HEIGHT, area.bottom - area.top) + 'px' : 'none';
       return;
     }
 
@@ -1176,12 +1184,67 @@
   }
 
   // keep the window on its pin while the map moves
+  /* ---------- moving the map with the window open ----------
+     Drag the map and the window stays stuck to its pin, at its own size: it slides away with the
+     city (even off the screen) instead of squeezing against the edge of the screen. Coming back
+     to the pin, it's right there with it. Opening a window (or turning the phone) fits it again. */
+  let stuckToPin = null; // { side, fromPinX, fromPinY } while it rides along with the pin, or null
+
+  // the middle of the pin's head on the screen, or null when the pin isn't there
+  function pinHeadMiddle() {
+    const pinIsThere = openPinHead && openPinHead.isConnected && openPinHead.getClientRects().length > 0;
+    if (!pinIsThere) {
+      return null;
+    }
+    const headBox = openPinHead.getBoundingClientRect();
+    return { x: headBox.left + headBox.width / 2, y: headBox.top + headBox.height / 2 };
+  }
+
+  // from now on the window keeps the same spot next to its pin, wherever the pin goes
+  function stickToPin() {
+    const pin = pinHeadMiddle();
+    if (!pin || newsWindow.hidden) {
+      return;
+    }
+    const box = newsWindow.getBoundingClientRect();
+    const side = newsWindow.dataset.side;
+    stuckToPin = {
+      side,
+      fromPinX: box.left - pin.x,
+      // above the pin, the window's bottom stays put (so a story dropping open grows it upward);
+      // under it, its top stays put
+      fromPinY: side === 'above' ? box.bottom - pin.y : box.top - pin.y
+    };
+  }
+
+  function rideAlongWithPin() {
+    const pin = pinHeadMiddle();
+    if (!pin) {
+      return;
+    }
+    const left = pin.x + stuckToPin.fromPinX;
+    let top = pin.y + stuckToPin.fromPinY;
+    if (stuckToPin.side === 'above') {
+      top -= newsWindow.offsetHeight;
+    }
+    newsWindow.style.left = left + 'px';
+    newsWindow.style.top = top + 'px';
+  }
+
   function keepWindowOnPin() {
-    if (newsWindow && !newsWindow.hidden) {
+    if (!newsWindow || newsWindow.hidden) {
+      return;
+    }
+    if (stuckToPin) {
+      rideAlongWithPin();
+    } else {
       placeNewsWindow();
     }
   }
-  addEventListener('resize', keepWindowOnPin);
+  addEventListener('resize', () => {
+    stuckToPin = null; // a new screen size: fit it again
+    keepWindowOnPin();
+  });
 
   /* ---------- a landmark somewhere Pins isn't open yet ---------- */
 
