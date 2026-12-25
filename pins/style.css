@@ -13389,3 +13389,115 @@ html.event-feed-open body.map-moving .region-switcher {
     0 0 44px 4px color-mix(in srgb, var(--kind, #fff) 6%, transparent),
     0 18px 40px rgba(0, 0, 0, .45)
 }
+
+/* ---------- the city bar, clean: no box, just the city's name floating over the blur ---------- */
+.ef-city {
+  grid-template-columns: 32px 1fr 32px;
+  gap: 4px;
+  margin: 0 24px 4px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none
+}
+
+.ef-city-name b {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.15
+}
+
+.ef-city-name small {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, .55);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: .02em
+}
+
+/* the arrows: thin, no circles */
+.ef-city-step {
+  width: 32px;
+  height: 32px;
+  background: none;
+  color: rgba(255, 255, 255, .7);
+  font: 300 28px/1 var(--font)
+}
+
+.ef-city-step:disabled {
+  opacity: .15
+}
+
+.ef-city-dots {
+  gap: 4px;
+  margin-top: 8px
+}
+
+.ef-city-dots i {
+  width: 4px;
+  height: 4px;
+  background: rgba(255, 255, 255, .22)
+}
+
+.ef-city-dots i.on {
+  width: 14px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .9)
+}
+
+/* the type buttons: quiet see-through pills; the chosen one is plain white */
+.ef-types {
+  gap: 6px;
+  margin: 10px -24px 0;
+  padding: 2px 24px
+}
+
+.ef-type-button {
+  padding: 7px 12px;
+  border: 0;
+  background: rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .85);
+  font: 600 12.5px/1 var(--font);
+  box-shadow: none
+}
+
+.ef-type-button svg {
+  width: 13px;
+  height: 13px
+}
+
+.ef-type-button span {
+  opacity: .45;
+  font-weight: 600
+}
+
+.ef-type-button.on {
+  background: #fff;
+  color: #000;
+  box-shadow: none
+}
+
+/* ---------- the glow, cleaner: no outline or hard ring at all (they made the corners look
+   rough), just two soft blurs of the event's color, the outer one wide and faint ---------- */
+.ef-card {
+  border: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 22px color-mix(in srgb, var(--kind, #fff) 32%, transparent),
+    0 0 60px color-mix(in srgb, var(--kind, #fff) 16%, transparent)
+}
+
+.ef-details {
+  border: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 22px color-mix(in srgb, var(--kind) 32%, transparent),
+    0 0 60px color-mix(in srgb, var(--kind) 16%, transparent)
+}
+
+/* the picture at the top of the details can be tapped to shrink them back */
+.ef-details .ew-cover {
+  cursor: pointer
+}

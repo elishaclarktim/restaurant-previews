@@ -1552,8 +1552,10 @@
         return;
       }
       if (feed.details) {
-        // the details are open: a tap outside them closes just the details
-        if (!event.target.closest('.ef-details')) {
+        // the details are open: a tap outside them, or on the picture at their top,
+        // shrinks them back into the card
+        const onThePicture = event.target.closest('.ef-details .ew-cover');
+        if (onThePicture || !event.target.closest('.ef-details')) {
           closeDetails(true);
         }
         return;
@@ -1595,11 +1597,7 @@
     html += '<button type="button" class="ef-city-step" data-city-step="-1"' + (previous ? '' : ' disabled') +
       ' aria-label="' + (previous ? 'Back to ' + safeAttribute(previous.label) : 'No city before this one') + '">‹</button>';
     html += '<div class="ef-city-name"><b>' + safe(city.label) + '</b>';
-    html += '<small>' + feed.cityItems.length + (feed.cityItems.length === 1 ? ' event' : ' events');
-    if (next) {
-      html += ' · swipe left for ' + safe(next.label);
-    }
-    html += '</small></div>';
+    html += '<small>' + feed.cityItems.length + (feed.cityItems.length === 1 ? ' event' : ' events') + '</small></div>';
     html += '<button type="button" class="ef-city-step" data-city-step="1"' + (next ? '' : ' disabled') +
       ' aria-label="' + (next ? 'Next city: ' + safeAttribute(next.label) : 'No more cities') + '">›</button>';
     html += '<div class="ef-city-dots" aria-hidden="true">' +
