@@ -5306,7 +5306,7 @@
     ${postMusicHtml(p)}
     <div class="vp-media">${n
       ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
-      : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}</div>
+      : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}${photoMuteButtonHtml(p)}</div>
     <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : `${ago(p.ts)} · ${clockTime(p.ts)}`}</time>
     ${socialBar(p)}
     ${p.caption ? `<p class="vp-cap">${hide ? '' : `<b>${esc(u.handle)}</b> `}${esc(p.caption)}</p>` : ''}
@@ -5390,6 +5390,8 @@
       viewerBody.innerHTML = posts.map(bigPost).join('');
       viewer.classList.remove('closing');
       viewer.hidden = false;
+      // the profile (or list) behind blurs, so the posts window stands out clearly
+      document.documentElement.classList.add('viewer-open');
       const el = document.getElementById('vp-' + pid);
       viewerBody.scrollTop = el ? el.offsetTop : 0;
       $('#viewerBack').focus({
@@ -5456,13 +5458,17 @@
       if (!viewing || viewer.dataset.busy === 'closing') return;
       stopSong();
       const viewerWindow = viewer.querySelector('.vw-win');
+      // the blur behind fades away while the post flies home
+      document.documentElement.classList.remove('viewer-open');
       const done = () => {
         viewing = null;
         viewer.hidden = true;
-        viewer.classList.remove('closing', 'opening');
+        viewer.classList.remove('closing', 'opening', 'dragging-away');
+        viewer.style.removeProperty('--away');
         viewerBody.innerHTML = '';
         viewerWindow.style.transform = '';
         viewerWindow.style.transition = '';
+        viewerWindow.style.transformOrigin = '';
         delete viewer.dataset.busy;
       };
       if (!animate || calm()) return done();
@@ -5542,9 +5548,8 @@
         swipeBack.following = true;
       }
       const slide = Math.max(0, movedRight);
-      const viewerWindow = viewer.querySelector('.vw-win');
-      viewerWindow.style.transition = 'none';
-      viewerWindow.style.transform = `translateX(${slide}px) scale(${Math.max(0.85, 1 - slide / 1500)})`;
+      const followY = touch.clientY - swipeBack.y;
+      dragViewerAway(slide, followY * 0.6);
     }, { passive: true });
     viewer.addEventListener('touchend', event => {
       if (!swipeBack) {
@@ -5603,9 +5608,8 @@
         pullDown.following = true;
       }
       const slide = Math.max(0, movedDown);
-      const viewerWindow = viewer.querySelector('.vw-win');
-      viewerWindow.style.transition = 'none';
-      viewerWindow.style.transform = `translateY(${slide}px) scale(${Math.max(0.85, 1 - slide / 1500)})`;
+      const followX = touch.clientX - pullDown.x;
+      dragViewerAway(followX * 0.6, slide);
     }, { passive: true });
     viewerBody.addEventListener('touchend', event => {
       if (!pullDown) {
@@ -5653,11 +5657,50 @@
       }
     }, { passive: true });
 
-    // not swiped far enough: the window slides back into place
+    /* Swiping a post away (to the right, or down from the top), like Instagram:
+       it stops looking like a window. The glass, the top bar, the other posts and the words fade out,
+       and the post's photo shrinks and follows your finger. Let go and the photo lands back in its
+       tile on the profile; don't swipe far enough and everything comes back. */
+    const AWAY_SHRINKS_TO = 0.55;  // how small the photo gets at the end of a long swipe
+    function dragViewerAway(movedX, movedY) {
+      const viewerWindow = viewer.querySelector('.vw-win');
+      if (!viewer.classList.contains('dragging-away')) {
+        startDraggingAway(viewerWindow);
+      }
+      const distance = Math.hypot(movedX, movedY);
+      const howFar = Math.min(1, distance / (innerWidth * 0.7));
+      const scale = 1 - howFar * (1 - AWAY_SHRINKS_TO);
+      viewer.style.setProperty('--away', howFar.toFixed(3));
+      viewerWindow.style.transition = 'none';
+      viewerWindow.style.transform = `translate(${movedX}px, ${movedY}px) scale(${scale.toFixed(3)})`;
+    }
+
+    // the post being held is the one that stays; the window shrinks around the middle of its photo
+    function startDraggingAway(viewerWindow) {
+      viewerBody.querySelectorAll('.vp-held').forEach(post => post.classList.remove('vp-held'));
+      const top = viewerBody.getBoundingClientRect().top;
+      const heldPost = [...viewerBody.querySelectorAll('.vpost')].find(post => post.getBoundingClientRect().bottom > top + 90);
+      const photo = heldPost && heldPost.querySelector('.vp-media');
+      if (heldPost) {
+        heldPost.classList.add('vp-held');
+      }
+      if (photo) {
+        const windowBox = viewerWindow.getBoundingClientRect();
+        const photoBox = photo.getBoundingClientRect();
+        const originX = photoBox.left + photoBox.width / 2 - windowBox.left;
+        const originY = photoBox.top + photoBox.height / 2 - windowBox.top;
+        viewerWindow.style.transformOrigin = `${originX}px ${originY}px`;
+      }
+      viewer.classList.add('dragging-away');
+    }
+
+    // not swiped far enough: the photo slides back into place and the window fades back in around it
     function springViewerBack() {
       const viewerWindow = viewer.querySelector('.vw-win');
-      viewerWindow.style.transition = 'transform .3s cubic-bezier(.2, .8, .2, 1)';
+      viewerWindow.style.transition = 'transform .32s cubic-bezier(.2, .8, .2, 1)';
       viewerWindow.style.transform = '';
+      viewer.classList.remove('dragging-away');
+      viewer.style.removeProperty('--away');
     }
 
     // no photo tile to fly back into: the whole window shrinks and glides back toward where it came from
@@ -10614,6 +10657,41 @@
     }
   }
 
+  /* Instagram's little round sound button, in the bottom right corner of a post's photo.
+     It only shows on posts with a song. Both icons are inside it, and the CSS cross-fades between them. */
+  function photoMuteButtonHtml(post) {
+    if (!post.music) return '';
+    const stateClass = musicMuted ? ' muted' : '';
+    const turnTo = musicMuted ? 'on' : 'off';
+    return `<button type="button" class="media-mute${stateClass}" data-act="postmusic" data-pid="${esc(post.id)}" aria-label="Turn the sound ${turnTo}">` +
+      `<span class="mm-icon mm-on">${SOUND_ON_ICON}</span><span class="mm-icon mm-off">${SOUND_OFF_ICON}</span></button>`;
+  }
+
+  // the song goes quiet gently instead of cutting off (phones that don't let pages change the volume just stop it)
+  const SONG_FADE_OUT_MS = 280;
+  function fadeSongOut() {
+    songOn = null;
+    const startVolume = songPlayer.volume;
+    songPlayer.volume = startVolume / 2;
+    const canChangeVolume = Math.abs(songPlayer.volume - startVolume / 2) < 0.01;
+    if (!canChangeVolume || startVolume === 0) {
+      songPlayer.pause();
+      return;
+    }
+    const startedAt = performance.now();
+    function quieter() {
+      if (songOn) return; // you turned the sound back on while it was fading
+      const share = Math.min(1, (performance.now() - startedAt) / SONG_FADE_OUT_MS);
+      songPlayer.volume = startVolume * (1 - share);
+      if (share < 1) {
+        requestAnimationFrame(quieter);
+        return;
+      }
+      songPlayer.pause();
+    }
+    requestAnimationFrame(quieter);
+  }
+
   function postMusicHtml(post) {
     if (!post.music) return '';
     return `<button type="button" class="vp-music${musicMuted ? ' muted' : ''}" data-act="postmusic" data-pid="${esc(post.id)}"
@@ -11915,13 +11993,18 @@
         // turn post sound off or on
         musicMuted = !musicMuted;
         if (musicMuted) {
-          stopSong();
+          fadeSongOut();
         } else {
           syncPostMusic(b.dataset.pid);
         }
         document.querySelectorAll('.vp-music').forEach(button => {
           button.classList.toggle('muted', musicMuted);
           button.querySelector('.vp-sound').innerHTML = musicMuted ? SOUND_OFF_ICON : SOUND_ON_ICON;
+        });
+        // the round buttons on the photos cross-fade to the other icon
+        document.querySelectorAll('.media-mute').forEach(button => {
+          button.classList.toggle('muted', musicMuted);
+          button.setAttribute('aria-label', `Turn the sound ${musicMuted ? 'on' : 'off'}`);
         });
         break;
       }

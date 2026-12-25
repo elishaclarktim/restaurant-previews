@@ -2767,6 +2767,25 @@
 
   let reelPlayer = null;      // the full-screen player
   let reelWatcher = null;     // plays the video that's on screen
+  let reelSoundOff = false;   // the mute button on a reel turns the sound off for every reel after it too
+
+  // the round mute button in a reel's bottom right corner (like Instagram's); the CSS cross-fades its icons
+  const REEL_SOUND_ON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const REEL_SOUND_OFF_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  function reelMuteButtonHtml() {
+    return '<button type="button" class="media-mute cp-reel-mute" aria-label="Turn the sound off">' +
+      `<span class="mm-icon mm-on">${REEL_SOUND_ON_ICON}</span><span class="mm-icon mm-off">${REEL_SOUND_OFF_ICON}</span></button>`;
+  }
+
+  // the mute button on one reel shows whether its sound is off
+  function showReelSound(fullReel, soundOff) {
+    const button = fullReel.querySelector('.cp-reel-mute');
+    if (!button) {
+      return;
+    }
+    button.classList.toggle('muted', soundOff);
+    button.setAttribute('aria-label', soundOff ? 'Turn the sound on' : 'Turn the sound off');
+  }
   let likesChanged = false;   // a like in the player: the top 10 gets redrawn when it closes
 
   function makeReelPlayer() {
@@ -2921,10 +2940,12 @@
         }
         if (entry.isIntersecting) {
           video.currentTime = 0;
-          video.muted = false;
+          video.muted = reelSoundOff;
+          showReelSound(entry.target, reelSoundOff);
           video.play().catch(() => {
             // some browsers only allow playing without sound
             video.muted = true;
+            showReelSound(entry.target, true);
             video.play().catch(() => {});
           });
         } else {
@@ -3082,6 +3103,31 @@
     fading.onfinish = finish;
   }
 
+  // a video's sound fades out (or back in) over a moment instead of cutting off
+  // (phones that don't let pages change the volume just switch it)
+  const REEL_SOUND_FADE_MS = 260;
+  function fadeReelSound(video, turnOff) {
+    const startedAt = performance.now();
+    if (!turnOff) {
+      video.volume = 0;
+      video.muted = false;
+      video.play().catch(() => {});
+    }
+    function step() {
+      const share = Math.min(1, (performance.now() - startedAt) / REEL_SOUND_FADE_MS);
+      video.volume = turnOff ? 1 - share : share;
+      if (share < 1) {
+        requestAnimationFrame(step);
+        return;
+      }
+      if (turnOff) {
+        video.muted = true;
+        video.volume = 1;
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
   // one pin, full screen: the video or picture, who posted it and where, and a like button
   function makeFullReel(city, viewer, pin) {
     const credit = creditFor(pin.src);
@@ -3107,11 +3153,19 @@
       '</div>' +
       `<button type="button" class="cp-full-reel-like${pin.youLikedIt ? ' on' : ''}" aria-pressed="${pin.youLikedIt}">` +
         `${HEART_ICON}<span>${pin.likes.toLocaleString()}</span></button>` +
-      `<button type="button" class="cp-full-reel-report" aria-label="Report this pin">${FLAG_ICON}<span>Report</span></button>`;
+      `<button type="button" class="cp-full-reel-report" aria-label="Report this pin">${FLAG_ICON}<span>Report</span></button>` +
+      (pin.media === 'video' ? reelMuteButtonHtml() : '');
 
     // tap a video: pause or play it
     const video = fullReel.querySelector('video');
     if (video) {
+      // the mute button: the sound fades out or comes back, and stays that way for the next reels
+      fullReel.querySelector('.cp-reel-mute').addEventListener('click', event => {
+        event.stopPropagation();
+        reelSoundOff = !reelSoundOff;
+        showReelSound(fullReel, reelSoundOff);
+        fadeReelSound(video, reelSoundOff);
+      });
       video.addEventListener('click', () => {
         if (video.paused) {
           video.play().catch(() => {});

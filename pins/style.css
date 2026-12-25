@@ -14508,3 +14508,138 @@ body {
 .picture-open #map {
   transition: filter .4s ease
 }
+
+/* ---------- looking through pins: the profile behind is blurred, so the posts window stands out ----------
+   (a blur inside a blur shows nothing on iPhones, so the profile itself is blurred instead) */
+.viewer {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(6, 8, 12, .3);
+  transition: background-color .3s ease
+}
+
+.vw-win {
+  transition: background-color .3s ease, box-shadow .3s ease
+}
+
+#pop,
+#explore {
+  transition: filter .4s ease, opacity .4s ease
+}
+
+.viewer-open #pop,
+.viewer-open #explore {
+  filter: blur(14px) saturate(120%);
+  opacity: .85
+}
+
+/* swiping a post away: no more window. The glass, the top bar, the other posts and the words fade out
+   as you drag, and only the photo is left, shrinking and following your finger back to its tile. */
+.vw-top,
+.vpost,
+.vpost > * {
+  transition: opacity .3s ease
+}
+
+.viewer.dragging-away {
+  background-color: rgba(6, 8, 12, calc(.3 * (1 - var(--away, 0))))
+}
+
+.viewer.dragging-away .vw-win {
+  background: rgba(14, 16, 20, max(0, calc(.55 - var(--away, 0) * 2)));
+  box-shadow: none;
+  transition: none
+}
+
+.viewer.dragging-away .vw-top,
+.viewer.dragging-away .vpost:not(.vp-held),
+.viewer.dragging-away .vp-held > :not(.vp-media),
+.viewer.dragging-away .vp-held .vp-dots,
+.viewer.dragging-away .vp-held .media-mute {
+  opacity: max(0, calc(1 - var(--away, 0) * 3));
+  transition: none
+}
+
+.viewer.dragging-away .vp-held {
+  border-bottom-color: transparent
+}
+
+.viewer.dragging-away .vp-held .vp-media {
+  border-radius: calc(var(--away, 0) * 18px);
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, calc(var(--away, 0) * .5))
+}
+
+/* ---------- Instagram's little round mute button, in the bottom right corner of a photo or reel ---------- */
+.vp-media {
+  position: relative
+}
+
+.media-mute {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 22, 26, .62);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .2s cubic-bezier(.2, .9, .3, 1.4), background-color .2s ease
+}
+
+.media-mute:active {
+  transform: scale(.86)
+}
+
+/* the two icons sit on top of each other and cross-fade, with a little turn and pop */
+.media-mute .mm-icon {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  transition: opacity .22s ease, transform .28s cubic-bezier(.2, .9, .3, 1.3)
+}
+
+.media-mute svg {
+  width: 16px;
+  height: 16px
+}
+
+.media-mute .mm-off,
+.media-mute.muted .mm-on {
+  opacity: 0;
+  transform: scale(.6) rotate(-12deg)
+}
+
+.media-mute.muted .mm-off,
+.media-mute .mm-on {
+  opacity: 1;
+  transform: none
+}
+
+/* on a city page reel, it sits in the corner under the like and report buttons, which move up for it */
+.cp-reel-mute {
+  right: max(18px, calc(50% - min(50%, 100cqh * 9 / 32) + 18px));
+  bottom: 40px;
+  width: 34px;
+  height: 34px
+}
+
+.cp-reel-mute svg {
+  width: 18px;
+  height: 18px
+}
+
+.cp-full-reel:not(.is-photo) .cp-full-reel-like {
+  bottom: 92px
+}
+
+.cp-full-reel:not(.is-photo) .cp-full-reel-report {
+  bottom: 170px
+}
