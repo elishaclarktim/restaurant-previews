@@ -1571,7 +1571,10 @@
         openDetails(Number(slide.dataset.index), card);
         return;
       }
-      if (!event.target.closest('.ef-card, .ef-city')) {
+      // only a tap outside the whole events column closes the feed (a tap in the room around
+      // a card, or the end of a swipe, isn't a tap outside)
+      const justSwiped = performance.now() < (feed.noTapsUntil || 0);
+      if (!justSwiped && !event.target.closest('.ef-column')) {
         setEventsOnly(false, true);
       }
     });
@@ -2015,6 +2018,9 @@
       const cityThatWay = Boolean(feed.cities[feed.cityIndex + step]);
       const farEnough = Math.abs(across) > width * SIDEWAYS_COMMIT_SHARE || speed > SIDEWAYS_FLICK_SPEED;
       const goOn = cityThatWay && farEnough;
+      // a tap the phone may send at the end of the drag isn't a tap
+      const IGNORE_TAPS_AFTER_SWIPE_MS = 500;
+      feed.noTapsUntil = performance.now() + IGNORE_TAPS_AFTER_SWIPE_MS;
       // glide the rest of the way (or back)
       swipe.settling = true;
       const easing = 'transform ' + SIDEWAYS_SETTLE_MS + 'ms cubic-bezier(.2, .9, .25, 1)';
@@ -2052,6 +2058,7 @@
     pinsMap.gl.easeTo({
       center: [place.lng, place.lat],
       zoom: MAP_ZOOM_BEHIND,
+      pitch: 0, // flat behind the blur: a tilted map loads far more of itself, which nobody can see here
       duration: MAP_GLIDE_MS,
       essential: true,
     });

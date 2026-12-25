@@ -13354,3 +13354,38 @@ html.event-feed-open body.map-moving .region-switcher {
 .event-feed {
   overflow: hidden
 }
+
+/* ---------- lighter on the phone: the event feed was using too much memory ----------
+   - One blur only: the map's own (no see-through blur on top of it as well, and no enlarging).
+   - No fading mask on the scrolling list (the phone redrew all of it on every swipe). Instead
+     each card has enough room above and below that its glow has faded out before the list's edge. */
+.event-feed.open {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none
+}
+
+.event-feed-open #map {
+  filter: blur(12px);
+  scale: 1
+}
+
+.ef-column .ef-list,
+.event-feed.open .ef-column .ef-list,
+.ef-peek {
+  -webkit-mask-image: none;
+  mask-image: none
+}
+
+.ef-slide {
+  padding: 40px 90px
+}
+
+.ef-card {
+  box-shadow:
+    0 0 0 1px var(--kind-edge, rgba(255, 255, 255, .12)),
+    0 0 4px 0 color-mix(in srgb, var(--kind, #fff) 45%, transparent),
+    0 0 14px 0 color-mix(in srgb, var(--kind, #fff) 30%, transparent),
+    0 0 28px 2px color-mix(in srgb, var(--kind, #fff) 16%, transparent),
+    0 0 44px 4px color-mix(in srgb, var(--kind, #fff) 6%, transparent),
+    0 18px 40px rgba(0, 0, 0, .45)
+}
