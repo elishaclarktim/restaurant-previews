@@ -13568,3 +13568,16 @@ html.focus-city .region-switcher {
 .ef-slide {
   padding: 30px 90px
 }
+
+/* "Closest events first": small faded words above the city's name, that flash with each new city */
+.ef-hint {
+  flex: none;
+  margin-bottom: 2px;
+  text-align: center;
+  color: #fff;
+  font: 500 11px/1.3 var(--font);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none
+}

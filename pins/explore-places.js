@@ -1497,7 +1497,7 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap an event to read all about it.');
     overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Close events">✕</button>' +
-      '<div class="ef-column"><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
+      '<div class="ef-column"><div class="ef-hint" aria-hidden="true">Closest events first</div><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
     document.body.appendChild(overlay);
     document.documentElement.classList.add('event-feed-open');
     const found = feedCities();
@@ -1673,6 +1673,7 @@
       drawMoreSlides(FEED_FIRST_SLIDES);
     }
     drawCityBar();
+    flashTheHint();
     if (direction) {
       const from = direction > 0 ? '60px' : '-60px';
       feed.list.animate(
@@ -1681,6 +1682,20 @@
       );
     }
     moveMapBehind(0);
+  }
+
+  // "Closest events first" above the city's name: fades in, then right back out, with each city
+  const HINT_SHOWS_MS = 1600;
+  function flashTheHint() {
+    const hint = feed.overlay.querySelector('.ef-hint');
+    if (!hint) {
+      return;
+    }
+    hint.getAnimations().forEach(animation => animation.cancel());
+    hint.animate(
+      [{ opacity: 0 }, { opacity: 0.55, offset: 0.2 }, { opacity: 0.55, offset: 0.65 }, { opacity: 0 }],
+      { duration: HINT_SHOWS_MS, easing: 'ease-in-out' }
+    );
   }
 
   function stepCity(step) {
