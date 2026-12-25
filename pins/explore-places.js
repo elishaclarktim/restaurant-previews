@@ -161,21 +161,22 @@
      so the order matters: "Yoga with puppies" is Fitness & wellness, not Outdoors & animals. */
   const MARKER_LOOKS = [
     // yoga and calm things first, so "Yoga with puppies" is here, not under animals
-    { key: 'fitness', name: 'Yoga & wellness', color: '#06b6d4', icon: ICON_YOGA, words: /yoga|pilates|meditat|wellness|barre|sound bath|tai chi|stretch|breathwork|reiki/ },
+    { key: 'fitness', name: 'Yoga & wellness', color: '#06b6d4', icon: ICON_YOGA, words: /yoga|pilates|meditat|wellness|barre|sound bath|stretch|breathwork|reiki|self.care|mindful/ },
     // working out, indoors and outdoors: classes, rides, runs, paddling, climbing...
-    { key: 'gym', name: 'Gym & exercise', color: '#ef4444', icon: ICON_DUMBBELL, words: /\bgym\b|workout|work out|fitness|exercise|bootcamp|boot camp|crossfit|hiit|zumba|\bspin\b|spin class|spinning|cycling|cyclist|bike ride|bike tour|group ride|\bbik(e|ing)\b|mountain bike|\bride\b.*\bmiles?\b|run club|running club|fun run|\b5k\b|\b10k\b|half marathon|marathon|triathlon|duathlon|trail run|\bjog|kayak|paddle ?board|paddling|\bsup\b|canoe|rowing|climbing|bouldering|hike|hiking|walking club|swim|strength|weightlift|kettlebell|boxing class|boxing gym|kickboxing|martial arts|\bmma\b|mixed martial|jiu.?jitsu|\bbjj\b|muay thai|karate|taekwondo|tae kwon do|judo|krav maga|self.?defen[cs]e|wrestling class|\bobstacle|\bplunge\b|pickleball|\bdance fitness|pole fitness|aerial (silks|yoga|fitness)|trampoline|\bskate\b|roller skat|ice skat|surf (lesson|camp|class)|sailing (lesson|class)/ },
+    { key: 'gym', name: 'Gym & exercise', color: '#ef4444', icon: ICON_DUMBBELL, words: /tai ?chi|qi ?gong|hoop dance|caving|spelunk|hula ?hoop|dance class|\bgym\b|workout|work out|fitness|exercise|bootcamp|boot camp|crossfit|hiit|zumba|\bspin\b|spin class|spinning|cycling|cyclist|bike ride|bike tour|group ride|\bbik(e|ing)\b|mountain bike|\bride\b.*\bmiles?\b|run club|running club|fun run|\b5k\b|\b10k\b|half marathon|marathon|triathlon|duathlon|trail run|\bjog|kayak|paddle ?board|paddling|\bsup\b|canoe|rowing|climbing|bouldering|hike|hiking|walking club|swim|strength|weightlift|kettlebell|boxing class|boxing gym|kickboxing|martial arts|\bmma\b|mixed martial|jiu.?jitsu|\bbjj\b|muay thai|karate|taekwondo|tae kwon do|judo|krav maga|self.?defen[cs]e|wrestling class|\bobstacle|\bplunge\b|pickleball|\bdance fitness|pole fitness|aerial (silks|yoga|fitness)|trampoline|\bskate\b|roller skat|ice skat|surf (lesson|camp|class)|sailing (lesson|class)/ },
     { key: 'comedy', name: 'Comedy', color: '#c084fc', icon: ICON_SMILE, words: /comedy|comedian|stand-?up|improv|funniest/ },
-    { key: 'music', name: 'Music', color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|jazz|choir|opera|philharmonic|\bband\b|\bdj\b|acoustic|bluegrass|\blive at\b|tour 20|classical|hip hop|rap\b|country\b|rock\b|tribute/ },
-    { key: 'nightlife', name: 'Bars & nightlife', color: '#ff3347', icon: ICON_MOON, words: /party|new year|nightlife|happy hour|trivia|karaoke|\bbar\b|\bpub\b|brewery|taproom|\bdrag\b|open mic|bingo|after dark|\b21\+|nightclub|cocktail|dance night|line dancing|silent disco/ },
-    { key: 'sports', name: 'Sports', color: '#3b82f6', icon: ICON_TROPHY, words: /game|sport|basketball|hockey|baseball|football|soccer|lacrosse|volleyball|wrestling|marathon|tournament|\bvs\.?\s|\brace\b|\bmatch\b|\bnba\b|\bnfl\b|\bncaa|minor league|golf|tennis|boxing|\bufc\b|motorsport|nascar|rodeo/ },
+    { key: 'music', name: 'Music', color: '#ec4899', icon: ICON_MUSIC, words: /concert|music|symphony|orchestra|mozart|beethoven|\bbach\b|strauss|brahms|chopin|vivaldi|tchaikovsky|schubert|mahler|handel|haydn|verdi|requiem|concerto|quartet|quintet|sonata|chamber|songbook|\bpops\b|jazz|choir|opera|philharmonic|\bband\b|\bdj\b|acoustic|bluegrass|\blive at\b|tour 20|classical|hip hop|rap\b|country\b|rock\b|tribute/ },
+    { key: 'nightlife', name: 'Bars & nightlife', color: '#ff3347', icon: ICON_MOON, words: /party|new year'?’?s eve (party|ball|bash|gala)|\bnye party|nightlife|happy hour|trivia|karaoke|\bbar\b|\bpub\b|brewery|taproom|\bdrag\b|open mic|bingo|after dark|\b21\+|nightclub|cocktail|dance night|line dancing|silent disco|salsa (night|sunday|social|dancing)|bachata|rumba|merengue|latin night|swing dance|\bsocial club\b/ },
+    { key: 'sports', name: 'Sports', color: '#3b82f6', icon: ICON_TROPHY, words: /^games?$|game day|gameday|sport|basketball|hockey|baseball|football|soccer|lacrosse|volleyball|wrestling|marathon|tournament|\bvs\.?\s|\brace\b|\bmatch\b|\bnba\b|\bnfl\b|\bncaa|minor league|golf|tennis|boxing|\bufc\b|motorsport|nascar|rodeo/ },
     // making something: sip and paint, pottery, crafts (before food, so "sip and paint with wine" is here)
-    { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, words: /sip (and|&|n) paint|paint (and|&|n) sip|paint night|painting (class|party|workshop)|wine (and|&) (design|paint|canvas)|pottery|ceramic|wheel throwing|glassblow|candle making|candle pouring|crochet|knitting|\bcraft(s|ing)?\b|terrarium|flower arranging|floral (design|workshop)|calligraphy|jewelry making|woodwork|sewing class|drawing class|art class|art workshop|\bdiy\b/ },
-    { key: 'food', name: 'Food & drink', color: '#f97316', icon: ICON_FOOD, words: /food|wine|beer|brew|tasting|dinner|brunch|culinar|restaurant|cook|oyster|barbecue|\bbbq\b|farmers market|chef|bakery|coffee|crab|chili/ },
-    { key: 'family', name: 'Family & kids', color: '#84cc16', icon: ICON_BALLOON, words: /\bkids?\b|family|children|storytime|story time|toddler|teen|puppet|\bbaby\b|tween|homeschool|santa|easter egg/ },
-    { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, words: /show|theat|broadway|film|movie|ballet|dance|perform|musical|circus|magic|\bplay\b|gallery|exhibit|\barts?\b|paint|poetry|author|book/ },
-    { key: 'festivals', name: 'Festivals & holidays', color: '#eab308', icon: ICON_SPARKLE, words: /festival|\bfest\b|\bfair\b|parade|holiday|christmas|lights|celebrat|carnival|kwanzaa|hanukkah|halloween|thanksgiving|fireworks|countdown/ },
-    { key: 'outdoors', name: 'Outdoors & animals', color: '#22c55e', icon: ICON_LEAF, words: /zoo|aquarium|animal|puppies|puppy|dog|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|birding|\bpark\b|beach|kayak|paddle|fishing|farm|\bboat|sail|cruise|sunset tour|dolphin|whale watch|stargaz|astronomy|night sky|camping|campfire|bonfire|picnic|orchard|pick.your.own|berry picking|pumpkin patch|corn maze|hayride|horseback|trail ride|archery|disc golf|mini golf|nature center|state park|wildlife refuge|planting|tree planting|cleanup|clean.up|marsh|wetland|lighthouse|scavenger hunt|geocach|eco.tour|guided walk|nature walk|bike tour|segway|zip.?line|ropes course|treetop/ },
-    { key: 'learning', name: 'Museums & learning', color: '#14b8a6', icon: ICON_COLUMNS, words: /museum|class|workshop|lecture|talk|tour|history|science|library|seminar|course|lesson|historic/ },
+    { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, words: /sip (and|&|n) paint|paint (and|&|n) sip|paint night|painting (class|party|workshop)|wine (and|&) (design|paint|canvas)|pottery|ceramic|wheel throwing|glassblow|candle making|candle pouring|crochet|knitting|\bcraft(s|ing)?\b|terrarium|flower arranging|floral (design|workshop)|calligraphy|jewelry making|woodwork|sewing class|drawing|watercolor|illustration|colored pencil|sketch|printmaking|art class|art workshop|\bdiy\b|magic show|magician|puppet show|ventriloqu|photography|vision board|collage|\barranging\b/ },
+    { key: 'food', name: 'Food & drink', color: '#f97316', icon: ICON_FOOD, words: /food|wine|beer|brew|tasting|mocktail|mixology|chocolate|cacao|cocoa|canning|barista|\btea (culture|service|party)|herbal (pantry|vinegar)|terroir|dinner|brunch|culinar|restaurant|cook|oyster|barbecue|\bbbq\b|farmers market|chef|bakery|coffee|crab|chili/ },
+    { key: 'family', name: 'Family & kids', color: '#84cc16', icon: ICON_BALLOON, words: /\bkids?\b|family|children|noon year|\bcamp\b|day.off|winter break|spring break|school'?’?s out|elementary|preschool|school age|superhero|touch a truck|storytime|story time|toddler|teen|puppet|\bbaby\b|tween|homeschool|santa|easter egg/ },
+    { key: 'festivals', name: 'Festivals & holidays', color: '#eab308', icon: ICON_SPARKLE, words: /festival|\bfest\b|wassail|yule|new year|valentine|lighting of|tree lighting|illumination|\bfair\b|parade|holiday|christmas|lights|celebrat|carnival|kwanzaa|hanukkah|halloween|thanksgiving|fireworks|countdown/ },
+    { key: 'learning', name: 'Museums & learning', color: '#14b8a6', icon: ICON_COLUMNS, words: /museum|history|historic|science center|planetarium|reenact|demonstration|battlefield|\blanguage|francais|français/ },
+    { key: 'outdoors', name: 'Outdoors & animals', color: '#22c55e', icon: ICON_LEAF, words: /zoo|aquarium|animal|bonsai|pruning|seed starting|hydroponic|botany|violets?\b|beekeep|hummingbird|orchid|succulent|houseplant|compost|puppies|puppy|dog|garden|botanical|nature|outdoor|trail|hike|wildlife|\bbirds?\b|birding|\bpark\b|beach|kayak|paddle|fishing|farm|\bboat|sail|cruise|sunset tour|dolphin|whale watch|stargaz|astronomy|night sky|camping|campfire|bonfire|picnic|orchard|pick.your.own|berry picking|pumpkin patch|corn maze|hayride|horseback|trail ride|archery|disc golf|mini golf|nature center|state park|wildlife refuge|planting|tree planting|cleanup|clean.up|marsh|wetland|lighthouse|scavenger hunt|geocach|eco.tour|guided walk|nature walk|bike tour|segway|zip.?line|ropes course|treetop/ },
+    { key: 'learning', name: 'Museums & learning', color: '#14b8a6', icon: ICON_COLUMNS, broad: true, words: /class|workshop|lecture|talk|tour|science|library|seminar|course|lesson|training|program/ },
+    { key: 'arts', name: 'Arts & theater', color: '#f59e0b', icon: ICON_TICKET, broad: true, words: /show|theat|broadway|film|movie|ballet|dance|perform|musical|circus|magic|\bplay\b|gallery|exhibit|\barts?\b|paint|poetry|author|book/ },
   ];
   const PLAIN_LOOK = { key: 'community', name: 'Community & more', color: '#8b5cf6', icon: ICON_CALENDAR };
 
@@ -188,9 +189,30 @@
     const kind = String(event.kind || '').toLowerCase();
     const name = String(event.title || '').toLowerCase();
     const about = String(event.description || '').toLowerCase().slice(0, 300);
-    const look = MARKER_LOOKS.find(type => type.words.test(kind)) ||
-      MARKER_LOOKS.find(type => type.words.test(name)) ||
-      MARKER_LOOKS.find(type => type.words.test(about)) ||
+    const venue = String((event.place && event.place.venue) || '').toLowerCase();
+    /* Which type, most telling first:
+         1. a specific type in the event's own name ("Beginner Tai Chi" → Gym & exercise)
+         2. a specific type in the kind its calendar gives it ("Concert")
+         3. a broad type in the name or the kind: broad types are matched by everyday words like
+            "class", "workshop", "tour" or "show", so they only decide when nothing more specific
+            does (a library calls Tai Chi a "class", but it's exercise, not learning)
+         4. a specific type in the venue's name (an event at the zoo with no other clue is about animals)
+         5. the same as 1 to 3, in the description
+       (One exception: a calendar that marks an event "Family friendly" is right about that.)
+       Anything else gets the plain calendar. */
+    const specificTypes = MARKER_LOOKS.filter(type => !type.broad);
+    const broadTypes = MARKER_LOOKS.filter(type => type.broad);
+    const firstMatch = (types, text) => types.find(type => type.words.test(text));
+    const familyType = MARKER_LOOKS.find(type => type.key === 'family');
+    const markedForFamilies = familyType.words.test(kind);
+    const look = (markedForFamilies ? familyType : null) ||
+      firstMatch(specificTypes, name) ||
+      firstMatch(specificTypes, kind) ||
+      firstMatch(broadTypes, name) ||
+      firstMatch(broadTypes, kind) ||
+      firstMatch(specificTypes, venue) ||
+      firstMatch(specificTypes, about) ||
+      firstMatch(broadTypes, about) ||
       PLAIN_LOOK;
     // a type listed twice (Arts & theater is: once early for classes like sip and paint) is still one type
     const sameType = MARKER_LOOKS.find(type => type.key === look.key) || look;

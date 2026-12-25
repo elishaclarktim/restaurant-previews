@@ -222,7 +222,9 @@
 
   async function fromCalendar(event, calendar) {
     const title = plainText(event.title);
-    if (/cancell?ed|postponed/i.test(title)) {
+    // a notice, not an event: "CHRISTMAS DAY: MUSEUM CLOSED", "Zoo Tales - Canceled", "Postponed"
+    const isANotice = /\bclosed\b|\bcancell?ed\b|\bpostponed\b/i.test(title);
+    if (isANotice) {
       return null;
     }
 
