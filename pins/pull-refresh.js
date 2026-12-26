@@ -53,11 +53,11 @@
     '<circle cx="13" cy="12" r="2.6" fill="#fff" opacity=".55"/>';
 
   // Events: the pin hangs upside down like a disco ball: its stick is the string it hangs from
-  // (reaching up out of sight), flat with no shine. Everything is drawn the usual way, then
+  // (a short one, like it hangs from just above), flat with no shine. Everything is drawn the usual way, then
   // flipped top to bottom.
   const FLIP_TOP_TO_BOTTOM = 'translate(0 51) scale(1 -1)';
   function discoDrawing() {
-    const string = '<line class="pr-stick" x1="16" y1="22" x2="16" y2="200" stroke="#e8e8ea" stroke-width="1.6" stroke-linecap="round"/>';
+    const string = '<line class="pr-stick" x1="16" y1="22" x2="16" y2="38" stroke="#e8e8ea" stroke-width="1.6" stroke-linecap="round"/>';
     const ball = '<circle class="pr-head" cx="16" cy="15" r="9" fill="#ff3347"/>';
     return '<g class="pr-disco-hang" transform="' + FLIP_TOP_TO_BOTTOM + '">' + extraDrawing('disco') + string + ball + overDrawing('disco') + '</g>';
   }
