@@ -5865,7 +5865,7 @@
           if (!viewing) return;
           const cur = postInTheMiddle();
           if (cur) syncPostMusic(cur.id.slice(3));
-          if (cur) tintViewerFor(cur.id.slice(3));
+          blendViewerColorsForScroll(); // the colors follow the scrolling, from one post into the next
         });
       }
       clearTimeout(followPost.t);
@@ -5902,6 +5902,91 @@
         if (hues) setDyeColors(viewer, 'post', hues);
         else paintViewerInPersonColor(post);
       });
+    }
+
+    /* ---------- the colors follow your scrolling ----------
+       Between two posts, the window's tie-dye is a mix of both: all the first post's colors while it's
+       in the middle, then more and more of the next one's as it scrolls up, with no switch at all.
+       Each post's three colors: its picked colors, or the ones read from its photo, or the person's color. */
+    const huesOfPost = new Map(); // post id → its three hues, once known
+    const COLOR_SETTLE_MS = 160;  // after scrolling stops, the colors may glide again (for opening and such)
+    let colorSettleTimer = null;
+
+    function hueOfHexColor(hex) {
+      const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+      if (!match) return 350;
+      const red = parseInt(match[1], 16) / 255;
+      const green = parseInt(match[2], 16) / 255;
+      const blue = parseInt(match[3], 16) / 255;
+      const biggest = Math.max(red, green, blue);
+      const smallest = Math.min(red, green, blue);
+      const spread = biggest - smallest;
+      if (!spread) return 0;
+      let hue;
+      if (biggest === red) hue = ((green - blue) / spread) % 6;
+      else if (biggest === green) hue = (blue - red) / spread + 2;
+      else hue = (red - green) / spread + 4;
+      return (hue * 60 + 360) % 360;
+    }
+
+    function postHues(pid) {
+      const post = postById(pid);
+      if (!post) return null;
+      if (Array.isArray(post.dye) && post.dye.length === 3) return post.dye;
+      if (huesOfPost.has(pid)) return huesOfPost.get(pid);
+      // not read yet: the person's color for now, and the photo's colors as soon as they're read
+      const personHue = hueOfHexColor((U(post.userId) || {}).color);
+      const shownPhoto = document.querySelector(`#vp-${CSS.escape(pid)} .vp-media img.ph`);
+      if (shownPhoto) {
+        // colors already read from this photo (opening the post reads them): used right away
+        const readBefore = photoHuesSeen.get(shownPhoto.currentSrc || shownPhoto.src);
+        if (readBefore) {
+          huesOfPost.set(pid, readBefore);
+          return readBefore;
+        }
+        huesOfPost.set(pid, [personHue, personHue + 28, personHue - 28]);
+        huesFromPhoto(shownPhoto).then(hues => {
+          if (hues) huesOfPost.set(pid, hues);
+        });
+        return huesOfPost.get(pid);
+      }
+      return [personHue, personHue + 28, personHue - 28];
+    }
+
+    // the hue part way from one hue to another, the short way around the color wheel
+    function hueBetween(fromHue, toHue, share) {
+      const difference = ((toHue - fromHue) % 360 + 540) % 360 - 180;
+      return fromHue + difference * share;
+    }
+
+    function blendViewerColorsForScroll() {
+      if (!viewing || viewer.dataset.busy) return; // (while a post is opening, its own glide plays)
+      const posts = [...viewerBody.querySelectorAll('.vpost')];
+      if (!posts.length) return;
+      const middle = viewerBody.getBoundingClientRect().top + viewerBody.clientHeight / 2;
+      // the last post whose middle is above the window's middle, and the one after it
+      let before = 0;
+      for (let index = 0; index < posts.length; index++) {
+        const box = posts[index].getBoundingClientRect();
+        if (box.top + box.height / 2 <= middle) before = index;
+      }
+      const after = Math.min(before + 1, posts.length - 1);
+      const beforeBox = posts[before].getBoundingClientRect();
+      const afterBox = posts[after].getBoundingClientRect();
+      const beforeMiddle = beforeBox.top + beforeBox.height / 2;
+      const afterMiddle = afterBox.top + afterBox.height / 2;
+      const gap = afterMiddle - beforeMiddle;
+      const share = gap > 0 ? Math.min(1, Math.max(0, (middle - beforeMiddle) / gap)) : 0;
+      const fromHues = postHues(posts[before].id.slice(3));
+      const toHues = postHues(posts[after].id.slice(3));
+      if (!fromHues || !toHues) return;
+      const mixed = fromHues.map((hue, index) => hueBetween(hue, toHues[index], share));
+      // following the finger exactly: no gliding behind it while scrolling
+      viewer.classList.add('no-color-glide');
+      setDyeColors(viewer, 'post', mixed);
+      viewer.dataset.tintedFor = share < 0.5 ? posts[before].id.slice(3) : posts[after].id.slice(3);
+      clearTimeout(colorSettleTimer);
+      colorSettleTimer = setTimeout(() => viewer.classList.remove('no-color-glide'), COLOR_SETTLE_MS);
     }
 
     function paintViewerInPersonColor(post) {

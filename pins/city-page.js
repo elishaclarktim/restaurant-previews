@@ -1348,6 +1348,7 @@
     document.body.appendChild(page);
     followSwipeToExit();
     followDragAcrossTabs();
+    followPullToRefresh();
     // a tap on the see-through space (where you see the map), not on a card: back to the small window
     page.addEventListener('click', event => {
       const onTheMap = event.target === page || event.target.matches('.cp-columns, .cp-cover, .cp-tabs, .cp-membership');
@@ -1412,6 +1413,172 @@
      - Anywhere else on the page: the whole page follows your finger and swipes away. */
   const PART_SWIPE_PIXELS = 50;   // how far sideways a swipe goes to change the part
   const DRAMATIC_SHARE = 0.4;     // a swipe over the parts this far across takes the whole page away
+
+  /* ---------- pull down to refresh the city page (the same pin as on profiles) ----------
+     At the top of the page, pulling down slides the page down. In the gap above it a pin rises,
+     lights up once it's far enough, and floats higher the farther you pull. Let go and it drops
+     (a quick fall, a squash, a puff of dust) while the page gets fresh news, posts, restaurants and
+     top pins; then the page springs back up. */
+  const CITY_PULL_RESISTANCE = 0.5;  // the page moves half as far as your finger
+  const CITY_PULL_TO_REFRESH = 80;   // pixels (after resistance) that count as far enough
+  const CITY_PULL_FARTHEST = 140;
+  const CITY_PULL_HOLD_AT = 64;      // where the page waits while the pin lands
+  const CITY_PIN_HIDDEN_BELOW = 44;  // the pin starts tucked under the page's top edge
+  const CITY_LIFT_STARTS_AT = 70;    // pulled past this, the pin lifts into the air
+  const CITY_LIFT_PER_PIXEL = 0.8;
+  const CITY_PIN_FALL_MS = 230;
+  const CITY_PIN_SQUASH_MS = 170;
+  const CITY_SHORTEST_FALL = 22;
+  const CITY_SPRING_BACK_MS = 380;
+
+  function followPullToRefresh() {
+    const pin = document.createElement('div');
+    pin.className = 'pull-pin city-pull-pin';
+    pin.setAttribute('aria-hidden', 'true');
+    pin.innerHTML = `<span class="pull-pin-shadow"></span>
+      <svg class="pull-pin-icon" viewBox="0 0 24 40"><line x1="12" y1="16" x2="12" y2="38" stroke="#e8e8ea" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="12" cy="11" r="9" fill="#ff3347"/><circle cx="9" cy="8" r="2.6" fill="#fff" opacity=".55"/></svg>`;
+    document.body.appendChild(pin);
+    const pinIcon = pin.querySelector('.pull-pin-icon');
+    const pinShadow = pin.querySelector('.pull-pin-shadow');
+    let pull = null;      // { startX, startY, down, following }
+    let refreshing = false;
+
+    function pinHeightFor(down) {
+      const risen = Math.min(1, down / CITY_PULL_TO_REFRESH);
+      const tucked = (1 - risen) * CITY_PIN_HIDDEN_BELOW;
+      const lifted = Math.max(0, down - CITY_LIFT_STARTS_AT) * CITY_LIFT_PER_PIXEL;
+      return lifted - tucked;
+    }
+
+    function placePin(height) {
+      pinIcon.style.transform = `translateY(${-height}px)`;
+      const floating = Math.max(0, height);
+      const shadowSize = Math.max(0.35, 1 - floating / 70);
+      pinShadow.style.transform = `scale(${shadowSize})`;
+      pinShadow.style.opacity = String(0.8 * shadowSize);
+    }
+
+    function showPull(down) {
+      page.style.transform = down > 0 ? `translateY(${down}px)` : '';
+      pin.style.transform = `translateY(${down}px)`;
+      placePin(pinHeightFor(down));
+      pin.style.opacity = String(Math.min(1, down / (CITY_PULL_TO_REFRESH * 0.6)));
+      pin.classList.toggle('ready', down >= CITY_PULL_TO_REFRESH);
+    }
+
+    function springBack() {
+      page.classList.add('pull-returning');
+      pin.classList.add('pull-returning', 'leaving');
+      showPull(0);
+      setTimeout(() => {
+        page.classList.remove('pull-returning');
+        pin.classList.remove('ready', 'leaving', 'pull-returning');
+        page.style.transform = '';
+      }, CITY_SPRING_BACK_MS);
+    }
+
+    function dropPin(fromHeight) {
+      placePin(0);
+      if (!pinIcon.animate) return Promise.resolve();
+      const fall = pinIcon.animate([
+        { transform: `translateY(${-fromHeight}px)` },
+        { transform: 'translateY(0)' }
+      ], { duration: CITY_PIN_FALL_MS, easing: 'cubic-bezier(.55, 0, 1, .45)' });
+      return fall.finished.then(() => {
+        kickUpDust();
+        if (navigator.vibrate) navigator.vibrate(8);
+        const squash = pinIcon.animate([
+          { transform: 'translateY(0) scale(1.14, .8)' },
+          { transform: 'translateY(-4px) scale(.96, 1.05)', offset: 0.55 },
+          { transform: 'translateY(0) scale(1)' }
+        ], { duration: CITY_PIN_SQUASH_MS, easing: 'ease-out' });
+        return squash.finished;
+      }).catch(() => {});
+    }
+
+    function kickUpDust() {
+      const DUST_COUNT = 7;
+      for (let index = 0; index < DUST_COUNT; index++) {
+        const speck = document.createElement('span');
+        speck.className = 'pull-dust';
+        const angle = (index / (DUST_COUNT - 1)) * Math.PI;
+        speck.style.setProperty('--fly-x', `${Math.cos(angle) * 26}px`);
+        speck.style.setProperty('--fly-y', `${-Math.sin(angle) * 12 - 4}px`);
+        pin.appendChild(speck);
+        setTimeout(() => speck.remove(), 600);
+      }
+    }
+
+    // everything on the page drawn again, fresh (the news is asked for again too)
+    function refreshEverything() {
+      if (!pageCity) return Promise.resolve();
+      const city = pageCity;
+      const viewer = whoIsLooking(CITY_PAGES[city.name]);
+      drawPosts(city, viewer);
+      drawRestaurants(city, viewer);
+      drawTopPins(city, viewer);
+      return drawNews(city);
+    }
+
+    async function refresh(pulledTo) {
+      refreshing = true;
+      const freshNews = refreshEverything().catch(() => {});
+      page.classList.add('pull-returning');
+      pin.classList.add('pull-returning');
+      page.style.transform = `translateY(${CITY_PULL_HOLD_AT}px)`;
+      pin.style.transform = `translateY(${CITY_PULL_HOLD_AT}px)`;
+      await dropPin(Math.max(CITY_SHORTEST_FALL, pinHeightFor(pulledTo)));
+      const LONGEST_WAIT_MS = 1500; // a slow connection: the page goes back up, and the news fills in when it's in
+      await Promise.race([freshNews, new Promise(resolve => setTimeout(resolve, LONGEST_WAIT_MS))]);
+      springBack();
+      refreshing = false;
+    }
+
+    page.addEventListener('touchstart', event => {
+      pull = null;
+      const canPull = !page.hidden && !closing && !refreshing && page.scrollTop <= 0 && event.touches.length === 1;
+      if (!canPull || event.target.closest('.cp-thread')) return;
+      // the pin sits on the page's top edge, wherever the page is on the screen
+      pin.style.top = `${page.getBoundingClientRect().top - pin.offsetHeight}px`;
+      const touch = event.touches[0];
+      pull = { startX: touch.clientX, startY: touch.clientY, down: 0, following: false };
+    }, { passive: true });
+
+    page.addEventListener('touchmove', event => {
+      if (!pull) return;
+      const touch = event.touches[0];
+      const movedDown = touch.clientY - pull.startY;
+      const movedSideways = Math.abs(touch.clientX - pull.startX);
+      if (!pull.following) {
+        if (movedDown < 0 || movedSideways > 12) {
+          pull = null; // scrolling down the page, or the sideways swipe
+          return;
+        }
+        const clearlyDown = movedDown > 8 && movedDown > movedSideways * 1.5;
+        if (!clearlyDown) return;
+        pull.following = true;
+        pin.classList.remove('leaving');
+      }
+      event.preventDefault();
+      pull.down = Math.min(CITY_PULL_FARTHEST, movedDown * CITY_PULL_RESISTANCE);
+      showPull(pull.down);
+    }, { passive: false });
+
+    page.addEventListener('touchend', () => {
+      if (!pull || !pull.following) {
+        pull = null;
+        return;
+      }
+      const pulledTo = pull.down;
+      pull = null;
+      if (pulledTo >= CITY_PULL_TO_REFRESH) {
+        refresh(pulledTo);
+      } else {
+        springBack();
+      }
+    }, { passive: true });
+  }
 
   function followSwipeToExit() {
     let swipe = null;
@@ -1760,7 +1927,9 @@
       );
     }
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GROW_MS });
-    page.querySelector('.cp-close').focus({ preventScroll: true });
+    // keyboard focus moves into the page (its first button: the close or shrink button)
+    const firstButton = page.querySelector('.cp-close, .cp-tools button, button');
+    if (firstButton) firstButton.focus({ preventScroll: true });
     return true;
   }
 

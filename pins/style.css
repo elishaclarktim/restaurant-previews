@@ -16385,3 +16385,30 @@ html.glass-lens .region-button::after {
     opacity: .3
   }
 }
+
+/* ---------- top restaurants: 1 gold, 2 silver, 3 bronze ---------- */
+.cp-restaurant:first-child .cp-rank {
+  background: linear-gradient(145deg, #ffe08a, #ffb020 55%, #d48a00);
+  color: #2a1a00
+}
+
+.cp-restaurant:nth-child(2) .cp-rank {
+  background: linear-gradient(145deg, #f4f6f8, #c4cad1 55%, #8f979f);
+  color: #1d2126
+}
+
+.cp-restaurant:nth-child(3) .cp-rank {
+  background: linear-gradient(145deg, #f0b98a, #c77b3e 55%, #8a4c1f);
+  color: #2a1406
+}
+
+/* the city page's pull-to-refresh pin: on the page's top edge (city-page.js sets its top) */
+.pull-pin.city-pull-pin {
+  position: fixed;
+  z-index: 1199; /* just under the city page */
+  top: 0
+}
+
+.city-page.pull-returning {
+  transition: transform .36s cubic-bezier(.2, .9, .3, 1.1) !important
+}
