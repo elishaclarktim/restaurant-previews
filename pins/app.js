@@ -954,6 +954,11 @@
       st.demo = 5;
     }
     if (S.demo < 5 && Object.keys(PLACE_VIDEOS).length) addVideos(S);
+    // the clips are MP4 now (an iPhone plays those on its video chip; WebM took the main chip and
+    // got the phone hot): posts saved with the old WebM name get the new one, every time the app starts
+    for (const post of S.posts) {
+      post.photos = post.photos.map(photo => photo.startsWith('img/videos/') ? photo.replace(/\.webm$/, '.mp4') : photo);
+    }
     // direct messages: a few conversations with friends so the inbox isn't empty
     function addChats(st) {
       st.dms = st.dms || {};
@@ -3054,7 +3059,7 @@
       return src ? `<img class="av" src="${esc(src)}" alt="" style="width:${s}px;height:${s}px">` :
         `<span class="av sil-av" style="width:${s}px;height:${s}px">${SIL}</span>`;
     };
-    const isVid = src => /^img\/videos\/[a-z0-9-]+\.webm$/.test(src);
+    const isVid = src => /^img\/videos\/[a-z0-9-]+\.(mp4|webm)$/.test(src);
     const isPic = src => src.startsWith('data:image/') || /^img\/places\/[a-z0-9-]+\.jpg$/.test(src) || isVid(src) || isCloudPhoto(src);
     const PLAY_ICON =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>';

@@ -1009,19 +1009,19 @@
   const SAMPLE_PINS = {
     Norfolk: [
       { id: 'pin-wisconsin', media: 'photo', src: 'img/places/norfolk-uss-wisconsin.jpg', name: 'Marcus Bell', neighborhood: 'Colonial Place', place: 'Battleship Wisconsin', caption: 'She looks unreal on a calm morning. Nauticus never gets old.', minutesAgo: 1500, likes: 412 },
-      { id: 'pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Priya Shah', neighborhood: 'Downtown', place: 'Town Point Park', caption: 'Sunset over the Elizabeth River never misses', minutesAgo: 180, likes: 245 },
+      { id: 'pin-sunset', media: 'video', src: 'img/videos/sunset.mp4', name: 'Priya Shah', neighborhood: 'Downtown', place: 'Town Point Park', caption: 'Sunset over the Elizabeth River never misses', minutesAgo: 180, likes: 245 },
       { id: 'pin-tides', media: 'photo', src: 'img/places/norfolk-harbor-park-night.jpg', name: 'Chris Delgado', neighborhood: 'Park Place', place: 'Harbor Park', caption: 'Tides game with the crew. Best $10 night in the city ⚾', minutesAgo: 2900, likes: 318 },
       { id: 'pin-fountain', media: 'photo', src: 'img/places/norfolk-botanical-fountain.jpg', name: 'Aisha Patel', neighborhood: 'Ghent', place: 'Norfolk Botanical Garden', caption: 'Found my new favorite spot to read', minutesAgo: 4300, likes: 201 },
-      { id: 'pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Darnell Williams', neighborhood: 'Ocean View', place: 'Ocean View Beach', caption: 'The bay was NOT playing today 🌊', minutesAgo: 25, likes: 132 },
+      { id: 'pin-surf', media: 'video', src: 'img/videos/surf.mp4', name: 'Darnell Williams', neighborhood: 'Ocean View', place: 'Ocean View Beach', caption: 'The bay was NOT playing today 🌊', minutesAgo: 25, likes: 132 },
       { id: 'pin-east-beach', media: 'photo', src: 'img/places/norfolk-ocean-view-east-beach.jpg', name: 'Kelly Tran', neighborhood: 'Willoughby Spit', place: 'East Beach', caption: 'Quiet beach day before the cold really hits', minutesAgo: 3600, likes: 149 },
       { id: 'pin-stockley', media: 'photo', src: 'img/places/norfolk-stockley-gardens.jpg', name: 'Jasmine Lee', neighborhood: 'Riverview', place: 'Stockley Gardens', caption: 'Ghent in the fall hits different 🍂', minutesAgo: 5200, likes: 176 },
-      { id: 'pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Kelly Tran', neighborhood: 'Willoughby Spit', place: 'Willoughby Spit', caption: 'Windy walk on the Spit this morning. Worth it.', minutesAgo: 420, likes: 87 },
+      { id: 'pin-waves', media: 'video', src: 'img/videos/waves1.mp4', name: 'Kelly Tran', neighborhood: 'Willoughby Spit', place: 'Willoughby Spit', caption: 'Windy walk on the Spit this morning. Worth it.', minutesAgo: 420, likes: 87 },
       { id: 'pin-chrysler', media: 'photo', src: 'img/places/norfolk-chrysler-museum.jpg', name: 'Ben Carter', neighborhood: 'Larchmont', place: 'Chrysler Museum of Art', caption: 'Free admission and the glass collection is crazy. Go.', minutesAgo: 7000, likes: 95 },
       { id: 'pin-roses', media: 'photo', src: 'img/places/norfolk-botanical-rose-garden.jpg', name: 'Maya Robinson', neighborhood: 'Ghent', place: 'Norfolk Botanical Garden', caption: 'The rose garden is still holding on 🌹', minutesAgo: 8200, likes: 64 }
     ],
     Richmond: [
       { id: 'rva-pin-capitol', media: 'photo', src: 'img/places/richmond-capitol.jpg', name: 'Imani Brooks', neighborhood: 'Museum District', place: 'Virginia State Capitol', caption: 'Capitol grounds in full bloom. Jefferson really did his thing.', minutesAgo: 900, likes: 287 },
-      { id: 'rva-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Kevin Moss', neighborhood: 'Church Hill', place: 'Libby Hill Park', caption: 'The view that named the city 🌅', minutesAgo: 150, likes: 341 },
+      { id: 'rva-pin-sunset', media: 'video', src: 'img/videos/sunset.mp4', name: 'Kevin Moss', neighborhood: 'Church Hill', place: 'Libby Hill Park', caption: 'The view that named the city 🌅', minutesAgo: 150, likes: 341 },
       { id: 'rva-pin-maymont', media: 'photo', src: 'img/places/richmond-maymont.jpg', name: 'Rosa Alvarez', neighborhood: 'Manchester', place: 'Maymont', caption: 'The Japanese garden at Maymont is unreal this time of year', minutesAgo: 2600, likes: 256 },
       { id: 'rva-pin-libby', media: 'photo', src: 'img/places/richmond-libby-hill.jpg', name: 'Tasha Greene', neighborhood: 'The Fan', place: 'Libby Hill', caption: 'Church Hill houses are a whole vibe', minutesAgo: 4100, likes: 132 },
       { id: 'rva-pin-carytown', media: 'photo', src: 'img/places/richmond-carytown.jpg', name: 'Sam Ortiz', neighborhood: 'Carytown', place: 'Carytown', caption: 'Saturday on Cary St. Byrd Theatre still standing strong 🎬', minutesAgo: 3300, likes: 198 },
@@ -1030,26 +1030,26 @@
     ],
     Miami: [
       { id: 'mia-pin-south-pointe', media: 'photo', src: 'img/places/south-pointe-park-1.jpg', name: 'Keisha Laurent', neighborhood: 'Coconut Grove', place: 'South Pointe Park', caption: 'South Pointe at golden hour hits different', minutesAgo: 600, likes: 512 },
-      { id: 'mia-pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Andre Joseph', neighborhood: 'Little River', place: 'South Beach', caption: 'Waves were actually decent today 🌊', minutesAgo: 45, likes: 388 },
+      { id: 'mia-pin-surf', media: 'video', src: 'img/videos/surf.mp4', name: 'Andre Joseph', neighborhood: 'Little River', place: 'South Beach', caption: 'Waves were actually decent today 🌊', minutesAgo: 45, likes: 388 },
       { id: 'mia-pin-wynwood', media: 'photo', src: 'img/places/wynwood-walls-1.jpg', name: 'Marco Bianchi', neighborhood: 'Wynwood', place: 'Wynwood Walls', caption: 'New favorite wall. Go see it before it changes', minutesAgo: 2000, likes: 445 },
       { id: 'mia-pin-calle-ocho', media: 'photo', src: 'img/places/calle-ocho-1.jpg', name: 'Daniela Ruiz', neighborhood: 'Little Havana', place: 'Calle Ocho', caption: 'Rooster check on Calle Ocho 🐓', minutesAgo: 3000, likes: 301 },
       { id: 'mia-pin-lummus', media: 'photo', src: 'img/places/lummus-park-beach-2.jpg', name: 'Valeria Soto', neighborhood: 'Edgewater', place: 'Lummus Park', caption: 'Ocean Drive on a Tuesday. No crowds, no stress', minutesAgo: 4300, likes: 276 },
       { id: 'mia-pin-bayside', media: 'photo', src: 'img/places/bayside-marketplace-1.jpg', name: 'Tony Reyes', neighborhood: 'Overtown', place: 'Bayside Marketplace', caption: 'Live music at Bayside every night, free', minutesAgo: 5200, likes: 167 },
       { id: 'mia-pin-brickell', media: 'photo', src: 'img/places/brickell-city-centre-2.jpg', name: 'Chris Navarro', neighborhood: 'Brickell', place: 'Brickell City Centre', caption: 'Brickell after work is its own world', minutesAgo: 6100, likes: 149 },
-      { id: 'mia-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Keisha Laurent', neighborhood: 'Coconut Grove', place: 'Key Biscayne', caption: 'Sunday reset on Key Biscayne', minutesAgo: 400, likes: 223 },
+      { id: 'mia-pin-waves', media: 'video', src: 'img/videos/waves1.mp4', name: 'Keisha Laurent', neighborhood: 'Coconut Grove', place: 'Key Biscayne', caption: 'Sunday reset on Key Biscayne', minutesAgo: 400, likes: 223 },
       { id: 'mia-pin-wynwood-2', media: 'photo', src: 'img/places/wynwood-walls-3.jpg', name: 'Marco Bianchi', neighborhood: 'Wynwood', place: 'Wynwood', caption: 'Every corner in Wynwood is art', minutesAgo: 8000, likes: 98 }
     ],
     Orlando: [
       { id: 'orl-pin-eola', media: 'photo', src: 'img/places/orlando-lake-eola.jpg', name: 'Brianna Cole', neighborhood: 'Thornton Park', place: 'Lake Eola Park', caption: 'Lake Eola before the storm rolled in ⛈️', minutesAgo: 700, likes: 334 },
       { id: 'orl-pin-eye', media: 'photo', src: 'img/places/orlando-icon-park.jpg', name: 'Carlos Medina', neighborhood: 'Mills 50', place: 'ICON Park', caption: 'The wheel all lit up at night. Worth the ride once', minutesAgo: 1800, likes: 289 },
-      { id: 'orl-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Rachel Kim', neighborhood: 'College Park', place: 'Lake Ivanhoe', caption: 'College Park sunsets on Lake Ivanhoe never miss', minutesAgo: 220, likes: 247 },
+      { id: 'orl-pin-sunset', media: 'video', src: 'img/videos/sunset.mp4', name: 'Rachel Kim', neighborhood: 'College Park', place: 'Lake Ivanhoe', caption: 'College Park sunsets on Lake Ivanhoe never miss', minutesAgo: 220, likes: 247 },
       { id: 'orl-pin-leu', media: 'photo', src: 'img/places/orlando-leu-gardens.jpg', name: 'Ethan Wu', neighborhood: 'Downtown', place: 'Harry P. Leu Gardens', caption: 'The old Leu House at the gardens. So peaceful out here', minutesAgo: 4200, likes: 141 }
     ],
     Tampa: [
       { id: 'tpa-pin-plant-hall', media: 'photo', src: 'img/places/tampa-plant-hall.jpg', name: 'Olivia Grant', neighborhood: 'Hyde Park', place: 'Plant Hall', caption: 'Those minarets on a blue sky day. UT has the prettiest campus', minutesAgo: 1100, likes: 402 },
       { id: 'tpa-pin-riverwalk', media: 'photo', src: 'img/places/tampa-riverwalk.jpg', name: 'Ava Martinez', neighborhood: 'Channelside', place: 'Tampa Riverwalk', caption: 'Morning walk on the Riverwalk ☕', minutesAgo: 300, likes: 318 },
       { id: 'tpa-pin-ybor', media: 'photo', src: 'img/places/tampa-ybor.jpg', name: 'Gabriel Santos', neighborhood: 'Ybor City', place: 'Ybor City', caption: '7th Ave at dusk before it gets loud', minutesAgo: 2400, likes: 296 },
-      { id: 'tpa-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Jamal Reed', neighborhood: 'Davis Islands', place: 'Davis Islands', caption: 'Davis Islands sunset with the whole crew', minutesAgo: 180, likes: 271 },
+      { id: 'tpa-pin-sunset', media: 'video', src: 'img/videos/sunset.mp4', name: 'Jamal Reed', neighborhood: 'Davis Islands', place: 'Davis Islands', caption: 'Davis Islands sunset with the whole crew', minutesAgo: 180, likes: 271 },
       { id: 'tpa-pin-bayshore', media: 'photo', src: 'img/places/tampa-bayshore.jpg', name: 'Olivia Grant', neighborhood: 'Hyde Park', place: 'Bayshore Boulevard', caption: 'Longest sidewalk in the world and I ran all of it (kind of)', minutesAgo: 3600, likes: 188 },
       { id: 'tpa-pin-downtown', media: 'photo', src: 'img/places/tampa-downtown.jpg', name: 'Ryan Patel', neighborhood: 'Westshore', place: 'Downtown Tampa', caption: 'Downtown catching the last light', minutesAgo: 5000, likes: 154 },
       { id: 'tpa-pin-aquarium', media: 'photo', src: 'img/places/tampa-aquarium.jpg', name: 'Leah Johnson', neighborhood: 'Tampa Heights', place: 'The Florida Aquarium', caption: 'This stingray kept coming back to say hi 😂', minutesAgo: 6400, likes: 121 }
@@ -1057,22 +1057,22 @@
     Jacksonville: [
       { id: 'jax-pin-bridge', media: 'photo', src: 'img/places/jacksonville-main-street-bridge.jpg', name: 'Sofia Rivera', neighborhood: 'Downtown', place: 'Main Street Bridge', caption: 'The blue bridge on a perfect day', minutesAgo: 800, likes: 344 },
       { id: 'jax-pin-skyline', media: 'photo', src: 'img/places/jacksonville-skyline.jpg', name: 'Marcus Green', neighborhood: 'San Marco', place: 'Southbank Riverwalk', caption: 'Downtown all lit up from the Southbank', minutesAgo: 1600, likes: 312 },
-      { id: 'jax-pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Tyler Brooks', neighborhood: 'Riverside', place: 'Jacksonville Beach', caption: 'Dawn patrol at Jax Beach 🏄', minutesAgo: 60, likes: 266 },
+      { id: 'jax-pin-surf', media: 'video', src: 'img/videos/surf.mp4', name: 'Tyler Brooks', neighborhood: 'Riverside', place: 'Jacksonville Beach', caption: 'Dawn patrol at Jax Beach 🏄', minutesAgo: 60, likes: 266 },
       { id: 'jax-pin-pier', media: 'photo', src: 'img/places/jacksonville-beach-pier.jpg', name: 'Amber White', neighborhood: 'Avondale', place: 'Jacksonville Beach Pier', caption: 'Beach day in December. Florida, man', minutesAgo: 2900, likes: 231 },
       { id: 'jax-pin-fountain', media: 'photo', src: 'img/places/jacksonville-friendship-fountain.jpg', name: 'Sofia Rivera', neighborhood: 'Downtown', place: 'Friendship Fountain', caption: 'Friendship Fountain is back and better', minutesAgo: 4000, likes: 187 },
       { id: 'jax-pin-cummer', media: 'photo', src: 'img/places/jacksonville-cummer.jpg', name: 'Brooke Adams', neighborhood: 'Murray Hill', place: 'Cummer Museum of Art & Gardens', caption: 'The gardens at the Cummer are a hidden gem on the river', minutesAgo: 5500, likes: 143 },
-      { id: 'jax-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Derek Hall', neighborhood: 'Arlington', place: 'Atlantic Beach', caption: 'Quiet morning in Atlantic Beach', minutesAgo: 500, likes: 96 }
+      { id: 'jax-pin-waves', media: 'video', src: 'img/videos/waves1.mp4', name: 'Derek Hall', neighborhood: 'Arlington', place: 'Atlantic Beach', caption: 'Quiet morning in Atlantic Beach', minutesAgo: 500, likes: 96 }
     ],
     'Florida Keys': [
       { id: 'keys-pin-southernmost', media: 'photo', src: 'img/places/keys-southernmost-point.jpg', name: 'Carla Diaz', neighborhood: 'Key West', place: 'Southernmost Point', caption: '90 miles to Cuba and no line for once', minutesAgo: 900, likes: 498 },
-      { id: 'keys-pin-sunset', media: 'video', src: 'img/videos/sunset.webm', name: 'Jake Morrison', neighborhood: 'Key West', place: 'Mallory Square', caption: 'Sunset celebration never gets old 🌅', minutesAgo: 140, likes: 455 },
+      { id: 'keys-pin-sunset', media: 'video', src: 'img/videos/sunset.mp4', name: 'Jake Morrison', neighborhood: 'Key West', place: 'Mallory Square', caption: 'Sunset celebration never gets old 🌅', minutesAgo: 140, likes: 455 },
       { id: 'keys-pin-seven-mile', media: 'photo', src: 'img/places/keys-seven-mile-bridge.jpg', name: 'Will Turner', neighborhood: 'Marathon', place: 'Seven Mile Bridge', caption: 'Best drive in America, no debate', minutesAgo: 2200, likes: 389 },
       { id: 'keys-pin-bahia', media: 'photo', src: 'img/places/keys-bahia-honda.jpg', name: 'Nicole Price', neighborhood: 'Big Pine Key', place: 'Bahia Honda State Park', caption: 'Bahia Honda is paradise. That water 😍', minutesAgo: 3100, likes: 341 },
       { id: 'keys-pin-mallory', media: 'photo', src: 'img/places/keys-mallory-square.jpg', name: 'Jake Morrison', neighborhood: 'Key West', place: 'Mallory Square', caption: 'Bagpiper at Mallory Square was a whole show', minutesAgo: 4500, likes: 204 },
-      { id: 'keys-pin-surf', media: 'video', src: 'img/videos/surf.webm', name: 'Sean Ward', neighborhood: 'Key Largo', place: 'Key Largo', caption: 'Boat day out of Key Largo', minutesAgo: 380, likes: 178 },
+      { id: 'keys-pin-surf', media: 'video', src: 'img/videos/surf.mp4', name: 'Sean Ward', neighborhood: 'Key Largo', place: 'Key Largo', caption: 'Boat day out of Key Largo', minutesAgo: 380, likes: 178 },
       { id: 'keys-pin-duval', media: 'photo', src: 'img/places/keys-duval-street.jpg', name: 'Carla Diaz', neighborhood: 'Key West', place: 'Duval Street', caption: 'Front and Duval from up top', minutesAgo: 5900, likes: 162 },
       { id: 'keys-pin-lighthouse', media: 'photo', src: 'img/places/keys-lighthouse.jpg', name: 'Paula Gomez', neighborhood: 'Islamorada', place: 'Key West Lighthouse', caption: 'Looked straight up inside the Key West Lighthouse. 88 steps!', minutesAgo: 7000, likes: 119 },
-      { id: 'keys-pin-waves', media: 'video', src: 'img/videos/waves1.webm', name: 'Erin Shaw', neighborhood: 'Tavernier', place: 'Islamorada', caption: 'Calm water in Islamorada this morning', minutesAgo: 600, likes: 101 }
+      { id: 'keys-pin-waves', media: 'video', src: 'img/videos/waves1.mp4', name: 'Erin Shaw', neighborhood: 'Tavernier', place: 'Islamorada', caption: 'Calm water in Islamorada this morning', minutesAgo: 600, likes: 101 }
     ],
     "Virginia Beach": [
       { id: "vb-pin-virginia-beach-boardwalk", media: 'photo', src: "img/places/virginia-beach-boardwalk.jpg", name: "Nia Carter", neighborhood: "Oceanfront", place: "Virginia Beach Boardwalk", caption: "Three miles of boardwalk and I still walk the whole thing", minutesAgo: 640, likes: 412 },
@@ -1080,97 +1080,97 @@
       { id: "vb-pin-virginia-beach-cape-henry", media: 'photo', src: "img/places/virginia-beach-cape-henry.jpg", name: "Owen Fisher", neighborhood: "Great Neck", place: "Cape Henry Lighthouse", caption: "Climbed all the way up. Worth every step.", minutesAgo: 3100, likes: 251 },
       { id: "vb-pin-virginia-beach-first-landing", media: 'photo', src: "img/places/virginia-beach-first-landing.jpg", name: "Kayla Brooks", neighborhood: "Great Neck", place: "First Landing State Park", caption: "Bald cypress trail on a quiet morning", minutesAgo: 4400, likes: 196 },
       { id: "vb-pin-virginia-beach-aquarium", media: 'photo', src: "img/places/virginia-beach-aquarium.jpg", name: "Monica Shah", neighborhood: "Sandbridge", place: "Virginia Aquarium", caption: "The seal pool is the best part, no debate", minutesAgo: 6200, likes: 147 },
-      { id: "vb-pin-video", media: 'video', src: "img/videos/surf.webm", name: "Derek Hall", neighborhood: "Oceanfront", place: "1st Street Jetty", caption: "Glassy little waves at the jetty this morning 🏄", minutesAgo: 120, likes: 367 }
+      { id: "vb-pin-video", media: 'video', src: "img/videos/surf.mp4", name: "Derek Hall", neighborhood: "Oceanfront", place: "1st Street Jetty", caption: "Glassy little waves at the jetty this morning 🏄", minutesAgo: 120, likes: 367 }
     ],
     "Chesapeake": [
       { id: "chs-pin-chesapeake-dismal-swamp", media: 'photo', src: "img/places/chesapeake-dismal-swamp.jpg", name: "Andre Wallace", neighborhood: "Greenbrier", place: "Great Dismal Swamp", caption: "Boardwalk trail was so quiet you could hear everything", minutesAgo: 900, likes: 203 },
       { id: "chs-pin-chesapeake-canal", media: 'photo', src: "img/places/chesapeake-canal.jpg", name: "Mike Dalton", neighborhood: "Hickory", place: "Dismal Swamp Canal Trail", caption: "Biked the canal trail end to end today", minutesAgo: 2200, likes: 167 },
       { id: "chs-pin-chesapeake-great-bridge", media: 'photo', src: "img/places/chesapeake-great-bridge.jpg", name: "Tiana Ross", neighborhood: "Great Bridge", place: "Great Bridge", caption: "Sunset from the locks", minutesAgo: 3600, likes: 128 },
       { id: "chs-pin-chesapeake-northwest-river", media: 'photo', src: "img/places/chesapeake-northwest-river.jpg", name: "Laura Kim", neighborhood: "Western Branch", place: "Northwest River Park", caption: "Paddled out to the lake, zero people", minutesAgo: 5100, likes: 98 },
-      { id: "chs-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Darnell Fox", neighborhood: "Deep Creek", place: "Elizabeth River", caption: "Evening on the river ✨", minutesAgo: 300, likes: 154 }
+      { id: "chs-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Darnell Fox", neighborhood: "Deep Creek", place: "Elizabeth River", caption: "Evening on the river ✨", minutesAgo: 300, likes: 154 }
     ],
     "Arlington": [
       { id: "arl-pin-arlington-iwo-jima", media: 'photo', src: "img/places/arlington-iwo-jima.jpg", name: "Ben Sullivan", neighborhood: "Courthouse", place: "Marine Corps War Memorial", caption: "Every time it hits different", minutesAgo: 700, likes: 389 },
       { id: "arl-pin-arlington-air-force-memorial", media: 'photo', src: "img/places/arlington-air-force-memorial.jpg", name: "Omar Haddad", neighborhood: "Crystal City", place: "Air Force Memorial", caption: "Those spires at sunset", minutesAgo: 3300, likes: 211 },
       { id: "arl-pin-arlington-rosslyn", media: 'photo', src: "img/places/arlington-rosslyn.jpg", name: "Priya Raman", neighborhood: "Clarendon", place: "Rosslyn", caption: "View of the river from the top of Rosslyn", minutesAgo: 5000, likes: 176 },
-      { id: "arl-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Ellie Grant", neighborhood: "Pentagon City", place: "Gravelly Point", caption: "Planes coming in right over our heads ✈️", minutesAgo: 260, likes: 298 }
+      { id: "arl-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Ellie Grant", neighborhood: "Pentagon City", place: "Gravelly Point", caption: "Planes coming in right over our heads ✈️", minutesAgo: 260, likes: 298 }
     ],
     "Newport News": [
-      { id: "nn-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Shayla Moore", neighborhood: "Hilton Village", place: "James River", caption: "Quiet river this evening", minutesAgo: 330, likes: 131 }
+      { id: "nn-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Shayla Moore", neighborhood: "Hilton Village", place: "James River", caption: "Quiet river this evening", minutesAgo: 330, likes: 131 }
     ],
     "Alexandria": [
       { id: "alx-pin-alexandria-masonic", media: 'photo', src: "img/places/alexandria-masonic.jpg", name: "Sam Patel", neighborhood: "Rosemont", place: "George Washington Masonic Memorial", caption: "Best view of the whole city up there", minutesAgo: 2300, likes: 214 },
       { id: "alx-pin-alexandria-torpedo-factory", media: 'photo', src: "img/places/alexandria-torpedo-factory.jpg", name: "Claire Donovan", neighborhood: "Del Ray", place: "Torpedo Factory Art Center", caption: "Three floors of artists working right in front of you", minutesAgo: 3700, likes: 188 },
       { id: "alx-pin-alexandria-king-street", media: 'photo', src: "img/places/alexandria-king-street.jpg", name: "Rachel Moss", neighborhood: "Potomac Yard", place: "King Street", caption: "Saturday stroll down King St", minutesAgo: 5200, likes: 143 },
-      { id: "alx-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Ethan Ward", neighborhood: "Parker-Gray", place: "Old Town Waterfront", caption: "Potomac sunset from the pier 🌅", minutesAgo: 210, likes: 256 }
+      { id: "alx-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Ethan Ward", neighborhood: "Parker-Gray", place: "Old Town Waterfront", caption: "Potomac sunset from the pier 🌅", minutesAgo: 210, likes: 256 }
     ],
     "Hampton": [
       { id: "hpt-pin-hampton-fort-monroe", media: 'photo', src: "img/places/hampton-fort-monroe.jpg", name: "Lena Brooks", neighborhood: "Fort Monroe", place: "Fort Monroe", caption: "The moat and the old walls, unreal history", minutesAgo: 900, likes: 236 },
       { id: "hpt-pin-hampton-air-space", media: 'photo', src: "img/places/hampton-air-space.jpg", name: "Tony Russo", neighborhood: "Coliseum Central", place: "Virginia Air & Space Science Center", caption: "The kids lost it at the moon rock", minutesAgo: 2600, likes: 171 },
       { id: "hpt-pin-hampton-buckroe", media: 'photo', src: "img/places/hampton-buckroe.jpg", name: "Denise Harper", neighborhood: "Buckroe", place: "Buckroe Beach", caption: "Calm bay water and no crowds", minutesAgo: 5300, likes: 118 },
-      { id: "hpt-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Keon Wright", neighborhood: "Phoebus", place: "Buckroe Beach", caption: "Bay is glass tonight", minutesAgo: 260, likes: 149 }
+      { id: "hpt-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Keon Wright", neighborhood: "Phoebus", place: "Buckroe Beach", caption: "Bay is glass tonight", minutesAgo: 260, likes: 149 }
     ],
     "Roanoke": [
       { id: "roa-pin-roanoke-star", media: 'photo', src: "img/places/roanoke-star.jpg", name: "Molly Jenkins", neighborhood: "South Roanoke", place: "Mill Mountain Star", caption: "Star City lit up for the night ⭐", minutesAgo: 800, likes: 318 },
       { id: "roa-pin-roanoke-city-market", media: 'photo', src: "img/places/roanoke-city-market.jpg", name: "Dana Price", neighborhood: "Downtown", place: "Roanoke City Market", caption: "Saturday market haul", minutesAgo: 2200, likes: 202 },
       { id: "roa-pin-roanoke-taubman", media: 'photo', src: "img/places/roanoke-taubman.jpg", name: "Beth Collins", neighborhood: "Raleigh Court", place: "Taubman Museum of Art", caption: "That building is art by itself", minutesAgo: 3500, likes: 157 },
       { id: "roa-pin-roanoke-hotel", media: 'photo', src: "img/places/roanoke-hotel.jpg", name: "Luis Herrera", neighborhood: "Old Southwest", place: "Hotel Roanoke", caption: "Tudor vibes downtown", minutesAgo: 5000, likes: 121 },
-      { id: "roa-pin-video", media: 'video', src: "img/videos/rocks.webm", name: "Wesley Carter", neighborhood: "Grandin Village", place: "Blue Ridge Parkway", caption: "Mountains for days 🏔️", minutesAgo: 380, likes: 264 }
+      { id: "roa-pin-video", media: 'video', src: "img/videos/rocks.mp4", name: "Wesley Carter", neighborhood: "Grandin Village", place: "Blue Ridge Parkway", caption: "Mountains for days 🏔️", minutesAgo: 380, likes: 264 }
     ],
     "Portsmouth": [
       { id: "pts-pin-portsmouth-lightship", media: 'photo', src: "img/places/portsmouth-lightship.jpg", name: "Carl Jennings", neighborhood: "Park View", place: "Lightship Portsmouth", caption: "A whole ship you can walk through", minutesAgo: 2700, likes: 139 },
       { id: "pts-pin-portsmouth-courthouse", media: 'photo', src: "img/places/portsmouth-courthouse.jpg", name: "Vanessa Cole", neighborhood: "Cradock", place: "Portsmouth", caption: "Downtown on a perfect day", minutesAgo: 4100, likes: 103 },
-      { id: "pts-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Gary Simmons", neighborhood: "Port Norfolk", place: "Elizabeth River", caption: "Norfolk skyline from our side 🌇", minutesAgo: 240, likes: 167 }
+      { id: "pts-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Gary Simmons", neighborhood: "Port Norfolk", place: "Elizabeth River", caption: "Norfolk skyline from our side 🌇", minutesAgo: 240, likes: 167 }
     ],
     "Suffolk": [
-      { id: "sfk-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Hailey Turner", neighborhood: "Harbour View", place: "Nansemond River", caption: "Sunset over the Nansemond", minutesAgo: 280, likes: 112 }
+      { id: "sfk-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Hailey Turner", neighborhood: "Harbour View", place: "Nansemond River", caption: "Sunset over the Nansemond", minutesAgo: 280, likes: 112 }
     ],
     "Lynchburg": [
-      { id: "lyn-pin-video", media: 'video', src: "img/videos/rocks.webm", name: "Sophie Grant", neighborhood: "Rivermont", place: "James River", caption: "River walk after work", minutesAgo: 340, likes: 118 }
+      { id: "lyn-pin-video", media: 'video', src: "img/videos/rocks.mp4", name: "Sophie Grant", neighborhood: "Rivermont", place: "James River", caption: "River walk after work", minutesAgo: 340, likes: 118 }
     ],
     "Fort Lauderdale": [
-      { id: "ftl-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Andre Joseph", neighborhood: "Flagler Village", place: "Fort Lauderdale Beach", caption: "Morning swim weather 🌊", minutesAgo: 180, likes: 303 }
+      { id: "ftl-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Andre Joseph", neighborhood: "Flagler Village", place: "Fort Lauderdale Beach", caption: "Morning swim weather 🌊", minutesAgo: 180, likes: 303 }
     ],
     "St. Petersburg": [
       { id: "stp-pin-st-pete-vinoy", media: 'photo', src: "img/places/st-pete-vinoy.jpg", name: "Sam Carter", neighborhood: "Grand Central", place: "Vinoy Park", caption: "Picnic on the bay", minutesAgo: 5100, likes: 133 },
-      { id: "stp-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Diego Ramos", neighborhood: "Edge District", place: "St. Pete Pier", caption: "Sunset over Tampa Bay 🌅", minutesAgo: 200, likes: 296 }
+      { id: "stp-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Diego Ramos", neighborhood: "Edge District", place: "St. Pete Pier", caption: "Sunset over Tampa Bay 🌅", minutesAgo: 200, likes: 296 }
     ],
     "Tallahassee": [
       { id: "tlh-pin-tallahassee-capitol", media: 'photo', src: "img/places/tallahassee-capitol.jpg", name: "Derrick Owens", neighborhood: "Downtown", place: "Florida State Capitol", caption: "Observation deck on the 22nd floor is free!", minutesAgo: 1000, likes: 207 },
       { id: "tlh-pin-tallahassee-old-capitol", media: 'photo', src: "img/places/tallahassee-old-capitol.jpg", name: "Grace Allen", neighborhood: "Myers Park", place: "Historic Old Capitol", caption: "Those striped awnings", minutesAgo: 2500, likes: 164 },
       { id: "tlh-pin-tallahassee-lake-ella", media: 'photo', src: "img/places/tallahassee-lake-ella.jpg", name: "Jake Morales", neighborhood: "Midtown", place: "Lake Ella", caption: "Geese, coffee and a lap around the lake", minutesAgo: 5400, likes: 112 },
-      { id: "tlh-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Mia Thompson", neighborhood: "CollegeTown", place: "Lake Ella", caption: "Golden hour at Lake Ella", minutesAgo: 220, likes: 189 }
+      { id: "tlh-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Mia Thompson", neighborhood: "CollegeTown", place: "Lake Ella", caption: "Golden hour at Lake Ella", minutesAgo: 220, likes: 189 }
     ],
     "Panama City": [
       { id: "pcy-pin-panama-city-st-andrews-park", media: 'photo', src: "img/places/panama-city-st-andrews-park.jpg", name: "Brianna Fox", neighborhood: "Panama City Beach", place: "St. Andrews State Park", caption: "Jetty water is so clear you can see the fish", minutesAgo: 900, likes: 274 },
       { id: "pcy-pin-panama-city-shell-island", media: 'photo', src: "img/places/panama-city-shell-island.jpg", name: "Wade Collins", neighborhood: "Cove", place: "Shell Island", caption: "Took the boat over, had the whole beach to ourselves", minutesAgo: 2400, likes: 231 },
       { id: "pcy-pin-panama-city-downtown", media: 'photo', src: "img/places/panama-city-downtown.jpg", name: "Tasha Green", neighborhood: "Downtown", place: "St. Andrews Bay", caption: "Sunset over the bay from downtown", minutesAgo: 5300, likes: 120 },
-      { id: "pcy-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Kendra Lowe", neighborhood: "Panama City Beach", place: "Panama City Beach", caption: "Emerald water today 🌊", minutesAgo: 200, likes: 302 }
+      { id: "pcy-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Kendra Lowe", neighborhood: "Panama City Beach", place: "Panama City Beach", caption: "Emerald water today 🌊", minutesAgo: 200, likes: 302 }
     ],
     "Gainesville": [
       { id: "gnv-pin-gainesville-ben-hill-griffin", media: 'photo', src: "img/places/gainesville-ben-hill-griffin.jpg", name: "Jordan Webb", neighborhood: "Downtown", place: "Ben Hill Griffin Stadium", caption: "The Swamp on game day is something else", minutesAgo: 800, likes: 356 },
       { id: "gnv-pin-gainesville-paynes-prairie", media: 'photo', src: "img/places/gainesville-paynes-prairie.jpg", name: "Hannah Price", neighborhood: "Duckpond", place: "Paynes Prairie", caption: "Wild horses on the prairie, no zoom needed", minutesAgo: 2200, likes: 248 },
       { id: "gnv-pin-gainesville-depot-park", media: 'photo', src: "img/places/gainesville-depot-park.jpg", name: "Lily Chen", neighborhood: "Haile Plantation", place: "Depot Park", caption: "Lazy Sunday at Depot Park", minutesAgo: 3600, likes: 167 },
       { id: "gnv-pin-gainesville-devils-millhopper", media: 'photo', src: "img/places/gainesville-devils-millhopper.jpg", name: "Caleb Ortiz", neighborhood: "Midtown", place: "Devil’s Millhopper", caption: "232 steps down into a sinkhole rainforest", minutesAgo: 5100, likes: 133 },
-      { id: "gnv-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Devin Moore", neighborhood: "Butler Plaza", place: "Lake Alice", caption: "Lake Alice at golden hour, gators included 🐊", minutesAgo: 240, likes: 214 }
+      { id: "gnv-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Devin Moore", neighborhood: "Butler Plaza", place: "Lake Alice", caption: "Lake Alice at golden hour, gators included 🐊", minutesAgo: 240, likes: 214 }
     ],
     "Pensacola": [
       { id: "pns-pin-pensacola-beach", media: 'photo', src: "img/places/pensacola-beach.jpg", name: "Monique Hart", neighborhood: "Pensacola Beach", place: "Pensacola Beach", caption: "Sugar white sand all the way down", minutesAgo: 700, likes: 368 },
       { id: "pns-pin-pensacola-naval-aviation-museum", media: 'photo', src: "img/places/pensacola-naval-aviation-museum.jpg", name: "Ty Daniels", neighborhood: "North Hill", place: "National Naval Aviation Museum", caption: "Hangar after hangar of planes", minutesAgo: 2000, likes: 254 },
       { id: "pns-pin-pensacola-lighthouse", media: 'photo', src: "img/places/pensacola-lighthouse.jpg", name: "Sam Rivera", neighborhood: "Downtown", place: "Pensacola Lighthouse", caption: "Up close with the giant lens at the top", minutesAgo: 3500, likes: 201 },
-      { id: "pns-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Monique Hart", neighborhood: "Pensacola Beach", place: "Pensacola Beach Gulf Pier", caption: "Dolphins off the pier this morning 🐬", minutesAgo: 180, likes: 336 }
+      { id: "pns-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Monique Hart", neighborhood: "Pensacola Beach", place: "Pensacola Beach Gulf Pier", caption: "Dolphins off the pier this morning 🐬", minutesAgo: 180, likes: 336 }
     ],
     "Fort Myers": [
       { id: "fmy-pin-fort-myers-edison-ford", media: 'photo', src: "img/places/fort-myers-edison-ford.jpg", name: "Rachel Burke", neighborhood: "McGregor", place: "Edison and Ford Winter Estates", caption: "That giant banyan tree in the garden", minutesAgo: 800, likes: 289 },
-      { id: "fmy-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Chris Bell", neighborhood: "River District", place: "Caloosahatchee River", caption: "Sunset over the river 🌅", minutesAgo: 230, likes: 247 }
+      { id: "fmy-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Chris Bell", neighborhood: "River District", place: "Caloosahatchee River", caption: "Sunset over the river 🌅", minutesAgo: 230, likes: 247 }
     ],
     "Naples": [
       { id: "nap-pin-naples-fifth-avenue", media: 'photo', src: "img/places/naples-fifth-avenue.jpg", name: "Dana Cruz", neighborhood: "East Naples", place: "Fifth Avenue South", caption: "St. Patrick’s Day parade on Fifth ☘️", minutesAgo: 2400, likes: 187 },
       { id: "nap-pin-naples-botanical-garden", media: 'photo', src: "img/places/naples-botanical-garden.jpg", name: "Henry Walsh", neighborhood: "Park Shore", place: "Naples Botanical Garden", caption: "The water lilies are unreal", minutesAgo: 3900, likes: 156 },
-      { id: "nap-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Olivia Grant", neighborhood: "Old Naples", place: "Naples Beach", caption: "Green flash watch 🌅", minutesAgo: 210, likes: 266 }
+      { id: "nap-pin-video", media: 'video', src: "img/videos/sunset.mp4", name: "Olivia Grant", neighborhood: "Old Naples", place: "Naples Beach", caption: "Green flash watch 🌅", minutesAgo: 210, likes: 266 }
     ],
     "Destin": [
-      { id: "dst-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Ashlyn Reese", neighborhood: "Destin Harbor", place: "Destin", caption: "That water color though 🌊", minutesAgo: 200, likes: 284 }
+      { id: "dst-pin-video", media: 'video', src: "img/videos/waves1.mp4", name: "Ashlyn Reese", neighborhood: "Destin Harbor", place: "Destin", caption: "That water color though 🌊", minutesAgo: 200, likes: 284 }
     ]
   };
 
@@ -3337,6 +3337,8 @@
     // no X button: a swipe right (or left) closes it, like Instagram. On a computer, Esc does.
     reelPlayer.tabIndex = -1;
     reelPlayer.innerHTML = '<div class="cp-reel-feed"></div>';
+    const feed = reelPlayer.querySelector('.cp-reel-feed');
+    feed.addEventListener('scroll', () => keepOnlyNearbyReelsBuilt(feed), { passive: true });
     reelPlayer.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
         closeReelPlayer(false, true);
@@ -3775,6 +3777,34 @@
       return;
     }
     media.removeAttribute('src');
+  }
+
+  /* ---------- only the reels near the one you're on are kept built ----------
+     The reels never end ("keep exploring"), and every reel has a video player, its words and its
+     buttons, which the phone keeps a layer in memory for. Scrolling through lots of them piled
+     those up until the phone closed the app. Now a reel more than REELS_KEPT_BUILT screens away
+     has its insides taken out (kept aside, with their buttons still working) and they're put back
+     when you come near it again. Its place in the feed keeps its height, so nothing jumps. */
+  const REELS_KEPT_BUILT = 3; // screens kept built above and below the one you're on
+
+  function keepOnlyNearbyReelsBuilt(feed) {
+    const screenHeight = Math.max(1, feed.clientHeight);
+    for (const reel of feed.querySelectorAll('.cp-full-reel')) {
+      const screensAway = Math.abs(reel.offsetTop - feed.scrollTop) / screenHeight;
+      const isNear = screensAway <= REELS_KEPT_BUILT;
+      if (!isNear && !reel.keptAside) {
+        unloadMedia(reel);
+        const keptAside = document.createDocumentFragment();
+        while (reel.firstChild) {
+          keptAside.appendChild(reel.firstChild);
+        }
+        reel.keptAside = keptAside;
+      }
+      if (isNear && reel.keptAside) {
+        reel.appendChild(reel.keptAside);
+        reel.keptAside = null;
+      }
+    }
   }
 
   function watchReelMedia(feed) {
