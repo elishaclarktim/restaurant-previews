@@ -486,7 +486,11 @@
 
         // keep the map filled in while zooming, instead of showing black gaps:
         fadeDuration: 0,                              // show new map pieces right away, no fade-in
-        maxTileCacheZoomLevels: 10,                   // remember more zoom levels, to fill gaps with
+        // Only a few map pieces that are off the screen are kept in memory (the phone was using
+        // most of its memory on pieces you'd already moved away from). Pieces you go back to come
+        // from the browser's download cache, so they show again quickly.
+        maxTileCacheZoomLevels: 4,                    // zoom levels kept, to fill gaps with while zooming
+        maxTileCacheSize: 60,                         // most pieces kept off the screen, for each kind of map piece
         cancelPendingTileRequestsWhileZooming: false, // keep loading pieces during a zoom
 
         // Mapbox only (MapLibre ignores these):

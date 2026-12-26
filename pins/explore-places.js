@@ -1502,6 +1502,55 @@
     feed.drawn = end;
   }
 
+  /* ---------- only the cards near the one you're on are kept ----------
+     Every card has its own scrolling words, a soft glow and buttons, and the phone keeps a layer
+     in memory for each one. Swiping through 40 or more events piled those up (at any speed) until
+     the phone closed the app. Now a card more than SLIDES_KEPT_FILLED_IN away is emptied (its
+     slide keeps its height, so nothing jumps), and it's drawn again when you come back near it. */
+  const SLIDES_KEPT_FILLED_IN = 3; // cards kept on each side of the one you're on
+
+  function keepOnlyNearbySlidesFilledIn(onSlide) {
+    const slides = feed.list.children;
+    for (let index = 0; index < slides.length; index++) {
+      const slide = slides[index];
+      const isNear = Math.abs(index - onSlide) <= SLIDES_KEPT_FILLED_IN;
+      const isEmptied = slide.classList.contains('ef-emptied');
+      if (!isNear && !isEmptied) {
+        emptySlide(slide);
+      }
+      if (isNear && isEmptied) {
+        fillSlideBackIn(slide);
+      }
+    }
+  }
+
+  function emptySlide(slide) {
+    const picture = slide.querySelector('img[data-picture]');
+    if (picture) {
+      if (feedPictureWatcher) {
+        feedPictureWatcher.unobserve(picture);
+      }
+      picture.removeAttribute('src');
+    }
+    slide.classList.add('ef-emptied');
+    slide.innerHTML = '';
+  }
+
+  function fillSlideBackIn(slide) {
+    const index = Number(slide.dataset.index);
+    const item = feed.items[index];
+    if (!item) {
+      return;
+    }
+    const holder = document.createElement('div');
+    holder.innerHTML = feedSlideHtml(item, index, feed.items.length);
+    const freshSlide = holder.firstElementChild;
+    slide.classList.remove('ef-emptied');
+    slide.innerHTML = freshSlide.innerHTML;
+    giveKindColors(slide.querySelector('.ef-card'), lookFor(item.event));
+    watchFeedPictures(slide);
+  }
+
   /* ---------- the feed's photos: only the ones near the screen are kept ----------
      Every slide has a big photo, and a phone unpacks each one to full size in memory. Swiping
      through all the events kept every photo, until the phone closed the app. Now a slide's photo
@@ -1732,6 +1781,7 @@
       if (onSlide >= feed.drawn - 4) {
         drawMoreSlides(FEED_MORE_SLIDES);
       }
+      keepOnlyNearbySlidesFilledIn(onSlide);
     }, { passive: true });
     // a tap outside the window (anywhere that isn't a card or the city bar) closes it all
     overlay.addEventListener('click', event => {
