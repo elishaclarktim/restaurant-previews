@@ -11951,6 +11951,9 @@ body.map-moving .region-switcher {
 /* ---------- a top pin's Report button, above its like button (city-page.js) ---------- */
 .cp-full-reel-report {
   position: absolute;
+  /* (the first line is for phones that don't know "cqh" yet, like the like button's: without it the
+     button fell back to the left edge, on top of the poster's picture) */
+  right: max(18px, calc(50% - min(50%, 100vh * 9 / 32) + 18px));
   right: max(18px, calc(50% - min(50%, 100cqh * 9 / 32) + 18px));
   bottom: 118px;
   display: flex;
@@ -14696,6 +14699,7 @@ body {
 
 /* on a city page reel, it sits in the corner under the like and report buttons, which move up for it */
 .cp-reel-mute {
+  right: max(18px, calc(50% - min(50%, 100vh * 9 / 32) + 18px)); /* (for phones that don't know "cqh" yet) */
   right: max(18px, calc(50% - min(50%, 100cqh * 9 / 32) + 18px));
   bottom: 40px;
   width: 34px;
