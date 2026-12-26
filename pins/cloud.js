@@ -130,7 +130,7 @@
     return new Blob([numbers], { type });
   }
 
-  const ENDING_FOR_TYPE = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
+  const ENDING_FOR_TYPE = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 
   // puts a photo (a data link) on the server, in your own folder, and gives back its public link.
   // A photo that's already on the server is left as it is.

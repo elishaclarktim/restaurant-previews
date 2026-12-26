@@ -1208,9 +1208,11 @@
     /* Photos saved before at up to 4096 pixels took a lot of the phone's memory (about 50 MB each
        on screen, and iPhones close a web app that uses too much). Each one that's bigger than
        PHOTO_LONGEST_SIDE is shrunk to that size, one at a time, and saved again in its place. */
-    const BIG_PHOTO_TEXT_LENGTH = 1500000; // a photo's saved text longer than this is probably over the size
+    const BIG_PHOTO_TEXT_LENGTH = 1500000;
+    const OLD_PHOTO_LIMIT = 3840; // a photo's saved text longer than this is probably over the size
     function shrinkOldBigPhotos(photos) {
-      const bigOnes = photos.filter(photoData => photoData.length > BIG_PHOTO_TEXT_LENGTH);
+      // GIFs are left alone (shrinking would turn them into one still photo)
+      const bigOnes = photos.filter(photoData => photoData.length > BIG_PHOTO_TEXT_LENGTH && !photoData.startsWith('data:image/gif'));
       let changedAny = false;
       const shrinkNext = index => {
         if (index >= bigOnes.length) {
@@ -1223,7 +1225,8 @@
         const picture = new Image();
         picture.onload = () => {
           const longSide = Math.max(picture.naturalWidth, picture.naturalHeight);
-          if (longSide > PHOTO_LONGEST_SIDE) {
+          // 4K photos from the burst camera stay 4K; only bigger ones are shrunk
+          if (longSide > OLD_PHOTO_LIMIT) {
             const scale = PHOTO_LONGEST_SIDE / longSide;
             const canvas = document.createElement('canvas');
             canvas.width = Math.round(picture.naturalWidth * scale);
@@ -3009,6 +3012,7 @@
        (TILE_COPY_SIDE pixels), made one at a time, only when the tile comes near the screen,
        and kept for next time. Videos in grids only play while they're on screen. */
     const TILE_COPY_SIDE = 480;
+    const isGif = src => String(src).startsWith('data:image/gif') || /\.gif(\?|$)/i.test(src);
     const TILE_COPY_QUALITY = 0.86;
     const MOST_GRID_VIDEOS_PLAYING = 3;
     const tileCopies = new Map();      // the full photo's address → its small copy's address
@@ -3035,6 +3039,8 @@
 
     // a picture shown small (a tile, a thumbnail): its small copy, made when it comes near the screen
     function smallPhotoHtml(src, className) {
+      // a GIF from the burst camera is shown as it is, so it moves (it's small already)
+      if (isGif(src)) return `<img class="${className}" src="${esc(src)}" alt="" decoding="async">`;
       const copy = tileCopies.get(src);
       if (copy) return `<img class="${className}" src="${esc(copy)}" alt="" decoding="async">`;
       // no small copy yet: it's made once the tile comes near the screen (see watchTiles)
@@ -9928,6 +9934,12 @@
     '<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>' +
     '<circle cx="12" cy="13" r="3.5"/></svg>';
 
+  // three frames in a row, for the "Burst camera" button
+  const BURST_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="7" y="5" width="13" height="14" rx="2.5"/><path d="M4 7.5v9M1.5 9.5v5"/>' +
+    '<circle cx="13.5" cy="12" r="3"/></svg>';
+
   // a picture of a stack of photos, for the cover photo buttons
   const CAMERA_ROLL_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">' +
@@ -10379,6 +10391,11 @@
               <b>Add photos</b>
               <small>Up to 20</small>
             </label>
+            <button type="button" class="add-photo-big burst-cam-btn" data-act="burstcam">
+              ${BURST_ICON}
+              <b>Burst camera</b>
+              <small>GIFs and vintage looks</small>
+            </button>
             <div class="draft-preview" id="draftPhotos"></div>
           </div>
         </section>
@@ -11784,6 +11801,21 @@
     drawDraftPhotos();
   }
 
+  // the burst camera (burst-camera.js): what it takes is added to the post like a picked photo
+  function openBurstCamera() {
+    if (draftPhotos.length >= MOST_PHOTOS) {
+      toast(`A post can have up to ${MOST_PHOTOS} photos.`);
+      return;
+    }
+    if (!window.PinsBurstCamera) return;
+    window.PinsBurstCamera.open(picture => {
+      if (draftPhotos.length >= MOST_PHOTOS) return;
+      draftPhotos.push(picture);
+      draftEdits.push({ original: picture, settings: null });
+      drawDraftPhotos();
+    });
+  }
+
   /* the photos you're about to post, shown big: side to side across the window.
      Swipe between them, tap one to see the whole photo, ⋯ to edit or remove it. */
   const MOST_PHOTOS = 20; // the most photos one post can have
@@ -11807,7 +11839,8 @@
         ${draftPhotos.length > 1 ? `<span class="dp-count">${index + 1}/${draftPhotos.length}</span>` : ''}
       </div>`).join('');
     const addMore = draftPhotos.length < MOST_PHOTOS
-      ? `<label class="dp-add-more" for="photoIn">${CAMERA_ICON}<span>Add more</span></label>`
+      ? `<label class="dp-add-more" for="photoIn">${CAMERA_ICON}<span>Add more</span></label>
+         <button type="button" class="dp-add-more" data-act="burstcam">${BURST_ICON}<span>Burst camera</span></button>`
       : '';
     el.innerHTML = `<div class="dp-strip">${slides}</div>${addMore}`;
   }
@@ -11958,8 +11991,10 @@
 
   // ⋯ on a photo: edit it, or take it off the post
   function openDraftPhotoMenu(index) {
+    // a GIF isn't edited here (the photo editor would turn it into one still photo)
+    const isGif = String(draftPhotos[index] || '').startsWith('data:image/gif');
     const buttons = `
-      <button type="button" data-draft-choice="edit">Edit photo</button>
+      ${isGif ? '' : '<button type="button" data-draft-choice="edit">Edit photo</button>'}
       <button type="button" data-draft-choice="remove" class="photo-menu-remove">Remove photo</button>`;
     const { menu, close } = openSlideUpMenu(buttons, 'Photo options');
     menu.addEventListener('click', event => {
@@ -14468,6 +14503,9 @@
         break;
       case 'draftphotomenu':
         openDraftPhotoMenu(Number(b.dataset.i));
+        break;
+      case 'burstcam':
+        openBurstCamera();
         break;
       case 'reset':
         if (b.dataset.sure) {

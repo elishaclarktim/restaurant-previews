@@ -17877,3 +17877,340 @@ img.tile-shown {
 .city-page:focus {
   outline: none
 }
+
+/* ======================================================================
+   The burst camera (burst-camera.js)
+   ====================================================================== */
+/* Pin in, before any photos: "Add photos" and "Burst camera" side by side */
+.compose-photos:not(.has-photos) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px
+}
+
+.compose-photos:not(.has-photos) .draft-preview {
+  grid-column: 1 / -1
+}
+
+.burst-cam-btn {
+  font: inherit
+}
+
+.burst-cam-btn small {
+  text-align: center;
+  padding: 0 6px
+}
+
+.dp-add-more + .dp-add-more {
+  margin-left: 6px;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600
+}
+
+/* the camera screen: slides up from the bottom, and back down when it closes */
+.burst-cam {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: #000;
+  color: #fff;
+  transform: translateY(100%);
+  transition: transform 360ms cubic-bezier(.2, .8, .2, 1);
+  overflow: hidden;
+  touch-action: none
+}
+
+.burst-cam.in {
+  transform: none
+}
+
+.bc-frame {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-58%);
+  aspect-ratio: 3 / 4;
+  max-height: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #0b0b0c
+}
+
+.bc-video,
+.bc-review {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block
+}
+
+.bc-video[hidden],
+.bc-review[hidden] {
+  display: none
+}
+
+.bc-video.mirrored {
+  transform: scaleX(-1)
+}
+
+.bc-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, .75) 100%);
+  transition: opacity .25s ease
+}
+
+.bc-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none
+}
+
+.bc-flash.go {
+  animation: bcFlash .16s ease-out
+}
+
+@keyframes bcFlash {
+  from {
+    opacity: .45
+  }
+
+  to {
+    opacity: 0
+  }
+}
+
+.bc-note {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  max-width: 80%;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center
+}
+
+.bc-note[hidden] {
+  display: none
+}
+
+/* the top: back arrow on the left, Burst / Photo in the middle, flip on the right */
+.bc-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2
+}
+
+.bc-back,
+.bc-flip {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  padding: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent
+}
+
+.bc-back svg {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5))
+}
+
+.bc-flip svg {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5))
+}
+
+.bc-modes {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .16)
+}
+
+.bc-mode {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, .7);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 999px;
+  transition: background .2s ease, color .2s ease
+}
+
+.bc-mode.on {
+  background: #fff;
+  color: #000
+}
+
+.burst-cam.reviewing .bc-modes,
+.burst-cam.reviewing .bc-flip {
+  opacity: .35;
+  pointer-events: none
+}
+
+/* the bottom: the looks, then the round button (or Retake / Use) */
+.bc-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 0 calc(env(safe-area-inset-bottom) + 14px);
+  z-index: 2;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .7) 30%)
+}
+
+.bc-looks {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 12px 16px 10px;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch
+}
+
+.bc-looks::-webkit-scrollbar {
+  display: none
+}
+
+.bc-look {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, .7);
+  font: inherit;
+  padding: 0;
+  outline: none;
+  -webkit-tap-highlight-color: transparent
+}
+
+/* each look's little round sample: a sunset scene with that look on it */
+.bc-look-swatch {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 68% 34%, #ffe3a3 0 12%, transparent 13%),
+    linear-gradient(180deg, #5aa8e6 0%, #9fd0f2 46%, #f0b27a 47%, #3f7f4f 62%, #2c5a3a 100%);
+  border: 2px solid transparent;
+  transition: border-color .2s ease, transform .2s ease
+}
+
+.bc-look.on .bc-look-swatch {
+  border-color: #fff;
+  transform: scale(1.06)
+}
+
+.bc-look-name {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap
+}
+
+.bc-look.on .bc-look-name {
+  color: #fff
+}
+
+.bc-actions {
+  height: 86px;
+  display: grid;
+  place-items: center
+}
+
+.bc-shutter {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: transparent;
+  padding: 5px;
+  outline: none;
+  -webkit-tap-highlight-color: transparent
+}
+
+.bc-shutter span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ff3347;
+  transition: transform .15s ease, border-radius .15s ease
+}
+
+.burst-cam.photo-mode .bc-shutter span {
+  background: #fff
+}
+
+.burst-cam.shooting .bc-shutter span {
+  transform: scale(.8)
+}
+
+.bc-shutter[hidden],
+.bc-decide[hidden] {
+  display: none
+}
+
+.bc-decide {
+  display: flex;
+  gap: 14px
+}
+
+.bc-retake,
+.bc-use {
+  min-width: 120px;
+  height: 48px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, .3);
+  background: rgba(255, 255, 255, .1);
+  color: #fff
+}
+
+.bc-use {
+  background: #fff;
+  color: #000;
+  border-color: #fff
+}
+
+.burst-cam.working .bc-decide,
+.burst-cam.working .bc-looks {
+  opacity: .4;
+  pointer-events: none
+}
