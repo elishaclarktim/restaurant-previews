@@ -16,6 +16,10 @@
   const RINGS = 12;                  // how many bands the lens is drawn in (more = smoother bend)
   const RIM_PULL = 0.42;             // at the very rim, the glass shows this much more map (42% wider)
   const MIDDLE_MAGNIFY = 0.9;        // in the middle it shows 90% as much: a little magnified
+  // the side bar is long, so the same bend looks stronger on it: it bends a little less
+  const GENTLER = { '.dock': { rimPull: 0.28, middleMagnify: 0.95 } };
+  const EDGE_ROOM = 4;               // pixels: the canvas reaches this far past the edge, and is trimmed
+                                     // to the control's shape (so the blur has no soft ring at the edge)
   const RIM_SHARE = 0.55;            // how far in from the edge the bend reaches (share of the half-size)
   const MOST_SHARPNESS = 2;          // canvas pixels per screen pixel, at most (sharper costs more)
   const FIND_CONTROLS_EVERY_MS = 1000;
@@ -64,8 +68,11 @@
       canvas.setAttribute('aria-hidden', 'true');
       control.insertBefore(canvas, control.firstChild);
       const scratch = document.createElement('canvas');
+      const strength = GENTLER[selector] || { rimPull: RIM_PULL, middleMagnify: MIDDLE_MAGNIFY };
       lenses.set(control, {
         canvas,
+        rimPull: strength.rimPull,
+        middleMagnify: strength.middleMagnify,
         drawing: canvas.getContext('2d'),
         scratch,
         scratchDrawing: scratch.getContext('2d')
@@ -106,9 +113,18 @@
   }
 
   function drawLens(control, lens, mapBox, mapScaleX, mapScaleY) {
-    const box = control.getBoundingClientRect();
-    const seen = box.width > 2 && box.height > 2 && getComputedStyle(control).visibility !== 'hidden';
+    const controlBox = control.getBoundingClientRect();
+    const seen = controlBox.width > 2 && controlBox.height > 2 && getComputedStyle(control).visibility !== 'hidden';
     if (!seen) return;
+    // the canvas is a little bigger than the control (see EDGE_ROOM)
+    const box = {
+      left: controlBox.left - EDGE_ROOM,
+      top: controlBox.top - EDGE_ROOM,
+      width: controlBox.width + EDGE_ROOM * 2,
+      height: controlBox.height + EDGE_ROOM * 2
+    };
+    const rimPull = lens.rimPull;
+    const middleMagnify = lens.middleMagnify;
     const sharpness = Math.min(window.devicePixelRatio || 1, MOST_SHARPNESS);
     const width = Math.round(box.width * sharpness);
     const height = Math.round(box.height * sharpness);
@@ -118,8 +134,8 @@
     }
 
     // 1. one copy of the map around the control (a little wider than it, for the rim to pull in)
-    const pullX = box.width * RIM_PULL / 2;
-    const pullY = box.height * RIM_PULL / 2;
+    const pullX = box.width * rimPull / 2;
+    const pullY = box.height * rimPull / 2;
     const areaLeft = box.left - pullX - mapBox.left;
     const areaTop = box.top - pullY - mapBox.top;
     const areaWidth = box.width + pullX * 2;
@@ -151,11 +167,13 @@
     const middleX = scratchWidth / 2;
     const middleY = scratchHeight / 2;
     const smallerHalf = Math.min(width, height) / 2;
+    // the edge room around the control: the outermost bend, so the trimmed edge has map right up to it
+    drawing.drawImage(lens.scratch, 0, 0, scratchWidth, scratchHeight, 0, 0, width, height);
     for (let ring = 0; ring < RINGS; ring++) {
       const share = ring / (RINGS - 1);                    // 0 at the rim, 1 in the middle
-      const inset = smallerHalf * RIM_SHARE * share;       // this band starts this far in from the edge
+      const inset = EDGE_ROOM * sharpness + (smallerHalf - EDGE_ROOM * sharpness) * RIM_SHARE * share; // this band starts this far in
       const curve = Math.pow(1 - share, 2.2);              // the bend is strongest right at the rim
-      const shows = MIDDLE_MAGNIFY + (1 + RIM_PULL - MIDDLE_MAGNIFY) * curve; // how much map it shows
+      const shows = middleMagnify + (1 + rimPull - middleMagnify) * curve; // how much map it shows
       const sourceWidth = width * shows;
       const sourceHeight = height * shows;
       drawing.save();

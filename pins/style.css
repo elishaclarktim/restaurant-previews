@@ -15869,22 +15869,27 @@ html.pin-in-open .region-switcher {
 }
 
 /* ---------- pull down to refresh a profile (app.js "pull down to refresh") ----------
-   The pin sits at the top of the screen, in the gap the pulled-down profile leaves. --rise lifts it
-   the farther you pull; .ready lights it up; .slam drops it back down with a squash. */
+   The pin's box rides on the profile's top edge (app.js moves it with a transform). Inside it the
+   pin rises out of the edge and floats higher the farther you pull; .ready lights it up.
+   app.js also does the drop (a fall, a squash and a little bounce). */
 .pull-pin {
-  --rise: 0px;
-  --ground: 0px;
   position: absolute;
-  /* its bottom is the profile's top edge, wherever the pull has brought it */
-  top: calc(var(--sat, 0px) + var(--ground) - 90px);
+  /* its bottom is the profile's top edge when nothing is pulled; the transform brings it down */
+  top: calc(var(--sat, 0px) - 140px);
   left: 50%;
   z-index: 0;
   width: 40px;
-  height: 90px;
+  height: 140px;
   margin-left: -20px;
   overflow: hidden; /* the part of the pin still under the edge doesn't show */
   opacity: 0;
-  pointer-events: none
+  pointer-events: none;
+  will-change: transform
+}
+
+/* letting go: the pin's box glides up with the profile */
+.pull-pin.pull-returning {
+  transition: transform .36s cubic-bezier(.2, .9, .3, 1.1), opacity .3s ease
 }
 
 .pop:not(.big) .pull-pin {
@@ -15897,13 +15902,13 @@ html.pin-in-open .region-switcher {
   bottom: 2px;
   width: 24px;
   height: 40px;
-  transform: translateY(var(--rise));
   transform-origin: 50% 100%;
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .4));
-  transition: filter .2s ease
+  transition: filter .2s ease;
+  will-change: transform
 }
 
-/* the pin's shadow on the ground: smaller and fainter as the pin rises */
+/* the pin's shadow on the edge (app.js makes it smaller and fainter as the pin floats up) */
 .pull-pin-shadow {
   position: absolute;
   left: 50%;
@@ -15920,32 +15925,9 @@ html.pin-in-open .region-switcher {
   filter: drop-shadow(0 0 10px rgba(255, 51, 71, .9)) drop-shadow(0 4px 6px rgba(0, 0, 0, .4))
 }
 
-/* the slam: a quick drop, a squash on landing, and a little bounce */
-.pull-pin.slam .pull-pin-icon {
-  animation: pull-pin-slam .42s cubic-bezier(.5, 0, .9, .6)
-}
-
-@keyframes pull-pin-slam {
-  0% {
-    transform: translateY(-40px)
-  }
-
-  55% {
-    transform: translateY(2px) scale(1.1, .82)
-  }
-
-  75% {
-    transform: translateY(-5px) scale(.96, 1.04)
-  }
-
-  100% {
-    transform: translateY(0)
-  }
-}
-
 .pull-pin.leaving {
   opacity: 0 !important;
-  transition: opacity .3s ease
+  transition: opacity .3s ease, transform .36s cubic-bezier(.2, .9, .3, 1.1)
 }
 
 .pull-dust {
@@ -16328,4 +16310,41 @@ html.glass-lens .region-button::before {
   border-radius: 999px;
   background: rgba(255, 255, 255, .12);
   border: 0
+}
+
+/* ---------- glass lenses, cleaner edges ----------
+   The canvas reaches a little past the control (glass-lens.js EDGE_ROOM) and is trimmed to the
+   control's exact rounded shape, so its blur has no soft ring around the edge. No lit rim lines,
+   no top shine and no dark shading at the bottom: just the bent, darkened map. */
+.glass-lens-canvas {
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  border-radius: 0;
+  -webkit-clip-path: inset(4px round 999px);
+  clip-path: inset(4px round 999px)
+}
+
+html.glass-lens .dock,
+html.glass-lens .locate-btn,
+html.glass-lens .pin-it,
+html.glass-lens .region-button {
+  border-color: transparent;
+  background-image: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .3)
+}
+
+html.glass-lens .dock::before,
+html.glass-lens .locate-btn::before,
+html.glass-lens .pin-it::before,
+html.glass-lens .region-button::before {
+  box-shadow: none;
+  background: rgba(12, 14, 18, .14)
+}
+
+html.glass-lens .dock::after,
+html.glass-lens .locate-btn::after,
+html.glass-lens .pin-it::after,
+html.glass-lens .region-button::after {
+  display: none
 }

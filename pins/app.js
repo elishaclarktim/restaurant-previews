@@ -14454,15 +14454,21 @@
   });
   /* ---------- pull down to refresh a profile (like Instagram) ----------
      At the top of a full profile, pulling down drags the profile down. In the gap above it, a pin
-     rises higher the farther you pull, and lights up once it's far enough. Let go then, and the pin
-     slams down with a puff of dust while the profile refreshes (new posts, comments and friends from
-     the server); then the profile springs back up. */
+     rises out of the profile's top edge, lights up once it's far enough, and keeps lifting into the
+     air (its shadow shrinking) the farther you pull. Let go, and the pin drops from wherever it is:
+     a quick fall, a squash and a puff of dust. The fresh posts, comments and friends are asked for
+     the moment you let go, so the profile refreshes and springs back as soon as the pin has landed. */
   const PULL_RESISTANCE = 0.5;     // the profile moves half as far as your finger, so it feels heavy
   const PULL_TO_REFRESH = 80;      // pixels (after resistance) that count as "far enough"
   const PULL_FARTHEST = 140;       // it doesn't go down farther than this
-  const PULL_HOLD_AT = 64;         // where it waits while refreshing
+  const PULL_HOLD_AT = 64;         // where the profile waits while the pin lands
   const PIN_HIDDEN_BELOW = 44;     // pixels: the pin starts tucked under the profile's top edge
-  const SHORTEST_REFRESH_MS = 900; // the slam always gets time to play out
+  const LIFT_STARTS_AT = 70;       // pulled past this, the pin lifts off the edge into the air
+  const LIFT_PER_PIXEL = 0.8;      // how much higher it floats for each pixel pulled past that
+  const PIN_FALL_MS = 230;         // the drop (falling faster and faster, like a real pin)
+  const PIN_SQUASH_MS = 170;       // the squash and little bounce when it lands
+  const SHORTEST_FALL = 22;        // pixels: the least the pin drops
+  const LONGEST_REFRESH_WAIT_MS = 1500; // a slow connection: the profile goes back up anyway, and updates when it's in
   let pull = null;                 // { startY, startX, down, following }
   let refreshingProfile = false;
 
@@ -14473,15 +14479,32 @@
     <svg class="pull-pin-icon" viewBox="0 0 24 40"><line x1="12" y1="16" x2="12" y2="38" stroke="#e8e8ea" stroke-width="2.6" stroke-linecap="round"/>
       <circle cx="12" cy="11" r="9" fill="#ff3347"/><circle cx="9" cy="8" r="2.6" fill="#fff" opacity=".55"/></svg>`;
   popEl.appendChild(pullPin);
+  const pullPinIcon = pullPin.querySelector('.pull-pin-icon');
+  const pullPinShadow = pullPin.querySelector('.pull-pin-shadow');
+
+  // how high the pin is above the profile's edge (negative: still tucked under it)
+  function pinHeightFor(down) {
+    const risen = Math.min(1, down / PULL_TO_REFRESH);
+    const tucked = (1 - risen) * PIN_HIDDEN_BELOW;
+    const lifted = Math.max(0, down - LIFT_STARTS_AT) * LIFT_PER_PIXEL;
+    return lifted - tucked;
+  }
+
+  function placePin(height) {
+    pullPinIcon.style.transform = `translateY(${-height}px)`;
+    // the shadow on the edge: smaller and fainter the higher the pin floats
+    const floating = Math.max(0, height);
+    const shadowSize = Math.max(0.35, 1 - floating / 70);
+    pullPinShadow.style.transform = `scale(${shadowSize})`;
+    pullPinShadow.style.opacity = String(0.8 * shadowSize);
+  }
 
   function showPull(down) {
     const ready = down >= PULL_TO_REFRESH;
     popBody.style.transform = down > 0 ? `translateY(${down}px)` : '';
-    // the pin stands on the profile's top edge (which comes down with your finger) and rises
-    // out of it the farther you pull: tucked away at first, all the way up once it's far enough
-    const howFar = Math.min(1, down / PULL_TO_REFRESH);
-    pullPin.style.setProperty('--ground', `${down}px`);
-    pullPin.style.setProperty('--rise', `${(1 - howFar) * PIN_HIDDEN_BELOW}px`);
+    // the pin's box rides on the profile's top edge (moved with a transform, so it stays smooth)
+    pullPin.style.transform = `translateY(${down}px)`;
+    placePin(pinHeightFor(down));
     pullPin.style.opacity = String(Math.min(1, down / (PULL_TO_REFRESH * 0.6)));
     pullPin.classList.toggle('ready', ready);
   }
@@ -14510,7 +14533,7 @@
       if (!clearlyDown) return;
       pull.following = true;
       popBody.style.transition = 'none';
-      pullPin.classList.remove('slam', 'leaving');
+      pullPin.classList.remove('leaving');
     }
     event.preventDefault(); // the profile follows your finger instead of the page bouncing
     pull.down = Math.min(PULL_FARTHEST, movedDown * PULL_RESISTANCE);
@@ -14522,11 +14545,12 @@
       pull = null;
       return;
     }
-    const farEnough = pull.down >= PULL_TO_REFRESH;
+    const pulledTo = pull.down;
+    const farEnough = pulledTo >= PULL_TO_REFRESH;
     pull = null;
     popBody.style.transition = '';
     if (farEnough) {
-      refreshProfile();
+      refreshProfile(pulledTo);
     } else {
       putProfileBack();
     }
@@ -14535,33 +14559,61 @@
   // the profile glides back up, and the pin goes away
   function putProfileBack() {
     popBody.classList.add('pull-returning');
+    pullPin.classList.add('pull-returning');
     showPull(0);
     pullPin.classList.add('leaving');
     setTimeout(() => {
       popBody.classList.remove('pull-returning');
-      pullPin.classList.remove('ready', 'slam', 'leaving');
+      pullPin.classList.remove('ready', 'leaving', 'pull-returning');
     }, 380);
   }
 
-  // the slam, then fresh posts and comments from the server
-  async function refreshProfile() {
+  // the pin drops from where it floats onto the edge: falling, then a squash and a little bounce
+  function dropPin(fromHeight) {
+    placePin(0);
+    if (!pullPinIcon.animate) return Promise.resolve();
+    const fall = pullPinIcon.animate([
+      { transform: `translateY(${-fromHeight}px)` },
+      { transform: 'translateY(0)' }
+    ], { duration: PIN_FALL_MS, easing: 'cubic-bezier(.55, 0, 1, .45)' }); // speeds up as it falls
+    return fall.finished.then(() => {
+      kickUpPullDust();
+      if (navigator.vibrate) navigator.vibrate(8);
+      const squash = pullPinIcon.animate([
+        { transform: 'translateY(0) scale(1.14, .8)' },
+        { transform: 'translateY(-4px) scale(.96, 1.05)', offset: 0.55 },
+        { transform: 'translateY(0) scale(1)' }
+      ], { duration: PIN_SQUASH_MS, easing: 'ease-out' });
+      return squash.finished;
+    }).catch(() => {});
+  }
+
+  // let go far enough: the pin drops, and fresh posts and comments come from the server meanwhile
+  async function refreshProfile(pulledTo) {
     refreshingProfile = true;
+    const getFresh = (cloudOn() ? syncWithCloud() : Promise.resolve()).catch(() => {});
+    const floatingAt = pinHeightFor(pulledTo);
+    // the profile settles to where the pin lands, while the pin falls
     popBody.classList.add('pull-returning');
+    pullPin.classList.add('pull-returning');
     popBody.style.transform = `translateY(${PULL_HOLD_AT}px)`;
-    pullPin.style.setProperty('--ground', `${PULL_HOLD_AT}px`);
-    pullPin.style.setProperty('--rise', '0px');
-    pullPin.classList.add('slam');
-    kickUpPullDust();
-    const getFresh = cloudOn() ? syncWithCloud() : Promise.resolve();
-    const letTheSlamPlay = new Promise(resolve => setTimeout(resolve, SHORTEST_REFRESH_MS));
-    await Promise.all([getFresh.catch(() => {}), letTheSlamPlay]);
-    if (pop) {
-      const scrolledTo = popBody.scrollTop;
-      renderPop();
-      popBody.scrollTop = scrolledTo;
-    }
+    pullPin.style.transform = `translateY(${PULL_HOLD_AT}px)`;
+    // (it always falls at least a little, so you see the drop even on a short pull)
+    await dropPin(Math.max(SHORTEST_FALL, floatingAt));
+    const tooLong = new Promise(resolve => setTimeout(resolve, LONGEST_REFRESH_WAIT_MS));
+    await Promise.race([getFresh, tooLong]);
+    showFreshProfile();
     putProfileBack();
     refreshingProfile = false;
+    // a slow connection: the profile updates once the fresh things are in
+    getFresh.then(showFreshProfile);
+  }
+
+  function showFreshProfile() {
+    if (!pop || pull) return;
+    const scrolledTo = popBody.scrollTop;
+    renderPop();
+    popBody.scrollTop = scrolledTo;
   }
 
   // a little puff of dust where the pin lands
