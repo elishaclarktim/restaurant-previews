@@ -11941,6 +11941,51 @@
     }
   }
 
+  /* ---------- a song only plays while you can see what it belongs to ----------
+     A post's song plays while the post window is open, a story's while the story is open, and a
+     picked song while the song picker, Pin in or Edit post shows it. When none of those is on
+     screen, or Pins is in the background (another app, or the phone locked), the song stops.
+     Coming back to Pins: the post or story you were on plays its song again. */
+  const SONG_CHECK_EVERY_MS = 400;
+  let songBeforeLeaving = null; // the post or story song that was playing when Pins went to the background
+
+  function postOrStoryOpen() {
+    const viewerOpen = !$('#viewer').hidden;
+    const storyOpen = !$('#story').hidden;
+    return viewerOpen || storyOpen;
+  }
+
+  function somethingShowsTheSong() {
+    if (document.visibilityState !== 'visible') return false;
+    const pickerOpen = Boolean(document.querySelector('.music-picker'));
+    const sheetEl = $('#sheet');
+    const pinInShowsSong = !sheetEl.hidden && Boolean(sheetEl.querySelector('#composeMusic .music-chip'));
+    const editShowsSong = Boolean(document.querySelector('.photo-menu:not(.closing) .edit-song-row .music-chip'));
+    return postOrStoryOpen() || pickerOpen || pinInShowsSong || editShowsSong;
+  }
+
+  function stopSongNobodySees() {
+    const nothingPlaying = !songOn && songPlayer.paused;
+    if (nothingPlaying) return;
+    if (somethingShowsTheSong()) return;
+    stopSong();
+  }
+  setInterval(stopSongNobodySees, SONG_CHECK_EVERY_MS);
+
+  function whenPinsHidesOrShows() {
+    if (document.visibilityState !== 'visible') {
+      // remember the post's song, so it can come back
+      songBeforeLeaving = postOrStoryOpen() ? songOn : null;
+      stopSong();
+      return;
+    }
+    const songToBringBack = songBeforeLeaving;
+    songBeforeLeaving = null;
+    if (songToBringBack && postOrStoryOpen()) playSong(songToBringBack);
+  }
+  document.addEventListener('visibilitychange', whenPinsHidesOrShows);
+  window.addEventListener('pagehide', () => stopSong());
+
   /* Instagram's little round sound button, in the bottom right corner of a post's photo.
      It only shows on posts with a song. Both icons are inside it, and the CSS cross-fades between them. */
   function photoMuteButtonHtml(post) {
