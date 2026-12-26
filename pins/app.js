@@ -5284,20 +5284,52 @@
           <h3>Edit post</h3>
           <label>Where<input name="place" required maxlength="60" value="${esc(p.place)}"></label>
           <label>Caption<textarea name="caption" maxlength="300" rows="3">${esc(p.caption || '')}</textarea></label>
+          <div class="edit-post-colors"><span>Color</span>${pinColorsHtml(swatchOfHues(p.dye))}</div>
           <div class="cover-crop-buttons">
             <button type="button" class="btn" data-edit-cancel>Cancel</button>
             <button class="btn primary">Save</button>
           </div>
         </form>`, 'Edit post');
       const form = menu.querySelector('form');
-      menu.querySelector('[data-edit-cancel]').addEventListener('click', close);
+
+      // picking a color: the post's window behind turns that color right away, so you see it
+      let pickedHues = p.dye || null;
+      const showColorsBehind = hues => {
+        if (!hues) return;
+        viewer.classList.remove('opening');
+        setDyeColors(viewer, 'post', hues);
+      };
+      menu.querySelector('.pin-colors').addEventListener('click', event => {
+        const swatch = event.target.closest('.pin-color');
+        if (!swatch) return;
+        const picked = swatch.dataset.pinHue;
+        pickedHues = picked === 'mix' ? randomDyeHues() : dyeHuesAround(Number(picked));
+        lightUpSwatch(swatch);
+        showColorsBehind(pickedHues);
+      });
+      // Cancel: the post's own colors come back
+      const putColorsBack = () => {
+        delete viewer.dataset.tintedFor;
+        if (viewing) tintViewerFor(p.id);
+      };
+      menu.querySelector('[data-edit-cancel]').addEventListener('click', () => {
+        putColorsBack();
+        close();
+      });
       form.addEventListener('submit', event => {
         event.preventDefault();
         const place = form.place.value.trim();
         if (!place) return;
         p.place = place;
         p.caption = form.caption.value.trim();
+        if (pickedHues) p.dye = pickedHues.slice();
         save();
+        // the change goes to the server too (for a post that's already there)
+        if (p.cloudId && window.PinsCloud && window.PinsCloud.ready) {
+          window.PinsCloud.updatePost(p.cloudId, { place: p.place, caption: p.caption, dye: p.dye || null })
+            .catch(problem => console.warn('Pins cloud (edit post):', problem.message || problem));
+        }
+        putColorsBack();
         refresh();
         // show the change in the post that's open
         const openPost = document.getElementById('vp-' + p.id);
@@ -14063,6 +14095,22 @@
 
   let pinInHues = randomDyeHues(); // the colors of the post being made
 
+  // which swatch a post's colors came from ('mix' for surprise colors, or none picked yet)
+  function swatchOfHues(hues) {
+    if (!Array.isArray(hues)) return 'mix';
+    const matching = PICKABLE_HUES.find(hue => dyeHuesAround(hue).join() === hues.join());
+    return matching === undefined ? 'mix' : matching;
+  }
+
+  // the swatch a tap landed on, lit up (and the others in its row turned off)
+  function lightUpSwatch(swatch) {
+    for (const other of swatch.closest('.pin-colors').querySelectorAll('.pin-color')) {
+      const isThisOne = other === swatch;
+      other.classList.toggle('on', isThisOne);
+      other.setAttribute('aria-checked', String(isThisOne));
+    }
+  }
+
   // Pin in gets a new random tie-dye every time it opens (until you pick a color)
   function paintPinInTieDye(hues) {
     pinInHues = hues || randomDyeHues();
@@ -14070,27 +14118,26 @@
   }
 
   // the color swatches in Pin in: "Mix" (a surprise tie-dye) and the colors to pick from
-  function pinColorsHtml() {
-    const mixSwatch = `<button type="button" class="pin-color pin-color-mix on" data-pin-hue="mix" role="radio" aria-checked="true" aria-label="Surprise tie-dye (tap again for new colors)"></button>`;
+  // picked: the hue that starts out chosen, or 'mix' (the surprise tie-dye)
+  function pinColorsHtml(picked = 'mix') {
+    const mixOn = picked === 'mix';
+    const mixSwatch = `<button type="button" class="pin-color pin-color-mix${mixOn ? ' on' : ''}" data-pin-hue="mix" role="radio" aria-checked="${mixOn}" aria-label="Surprise tie-dye (tap again for new colors)"></button>`;
     const swatches = PICKABLE_HUES.map(hue => {
       const [main, after, before] = dyeHuesAround(hue);
       const look = `background: radial-gradient(circle at 30% 30%, ${hueColor(after, 1)}, transparent 60%), radial-gradient(circle at 75% 75%, ${hueColor(before, 1)}, transparent 60%), ${hueColor(main, 1)}`;
-      return `<button type="button" class="pin-color" data-pin-hue="${hue}" role="radio" aria-checked="false" aria-label="Color" style="${look}"></button>`;
+      const isOn = picked === hue;
+      return `<button type="button" class="pin-color${isOn ? ' on' : ''}" data-pin-hue="${hue}" role="radio" aria-checked="${isOn}" aria-label="Color" style="${look}"></button>`;
     }).join('');
     return `<div class="pin-colors" role="radiogroup" aria-label="Your post's color">${mixSwatch}${swatches}</div>`;
   }
 
   // tapping a swatch: Pin in turns that color (Mix again: new surprise colors)
   document.addEventListener('click', event => {
-    const swatch = event.target.closest('.pin-color');
+    const swatch = event.target.closest('#sheet .pin-color');
     if (!swatch) return;
     const picked = swatch.dataset.pinHue;
     paintPinInTieDye(picked === 'mix' ? randomDyeHues() : dyeHuesAround(Number(picked)));
-    for (const other of document.querySelectorAll('.pin-color')) {
-      const isThisOne = other === swatch;
-      other.classList.toggle('on', isThisOne);
-      other.setAttribute('aria-checked', String(isThisOne));
-    }
+    lightUpSwatch(swatch);
   });
 
   // a tap on Pin in: start a post (or put Pin in away again)

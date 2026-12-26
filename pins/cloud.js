@@ -198,6 +198,12 @@
     return { id: data.id, photos };
   }
 
+  // an edit to one of your posts: its place, caption or colors
+  async function updatePost(cloudId, changes) {
+    const { error } = await server.from('posts').update(changes).eq('id', cloudId);
+    if (error) throw new Error(plainError(error));
+  }
+
   async function deletePost(cloudId) {
     const { error } = await server.from('posts').delete().eq('id', cloudId);
     if (error) throw new Error(plainError(error));
@@ -287,6 +293,7 @@
     uploadPhoto,
     saveProfile,
     addPost,
+    updatePost,
     deletePost,
     addComment,
     deleteComment,

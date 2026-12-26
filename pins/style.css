@@ -15763,3 +15763,16 @@ html.pin-in-open .region-switcher {
   background: rgba(255, 255, 255, .06);
   line-height: 1.45
 }
+
+/* Edit post: the color swatches, under the caption */
+.edit-post-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 10px
+}
+
+.edit-post-colors > span {
+  font-size: 13px;
+  color: var(--muted)
+}
