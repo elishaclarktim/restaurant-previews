@@ -15745,3 +15745,12 @@ html.pin-in-open .region-switcher {
     animation: none
   }
 }
+
+/* "Delete" under a comment: quiet until you need it */
+.cm small .cm-delete {
+  color: rgba(255, 255, 255, .45)
+}
+
+.cm small .cm-delete:hover {
+  color: #ff5a68
+}

@@ -5107,7 +5107,8 @@
       }
       return out.filter(c => c.ts < Date.now());
     }
-    const commentsOf = p => [...demoComments(p), ...(S.comments[p.id] || [])].filter(c => !isBlocked(c.userId)).sort((a,
+    // deleted comments (S.deletedComments) don't show
+    const commentsOf = p => [...demoComments(p), ...(S.comments[p.id] || [])].filter(c => !isBlocked(c.userId) && !(S.deletedComments || {})[c.id]).sort((a,
       b) => a.ts - b.ts);
     const IC = {
       heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7l-1.3-1.2C5.8 15 2.6 12.1 2.6 8.5 2.6 5.6 4.9 3.3 7.8 3.3c1.6 0 3.2.8 4.2 2 1-1.2 2.6-2 4.2-2 2.9 0 5.2 2.3 5.2 5.2 0 3.6-3.2 6.5-8.1 11l-1.3 1.2z"/></svg>',
@@ -5453,7 +5454,10 @@
       cmBody.innerHTML = list.length ? list.map(c => {
           const u = U(c.userId),
             vis = whoIs(c.userId);
-          return `<div class="cm"><span class="cm-av">${avatar(vis ? u : null, 34)}</span><p><b>${vis ? '@' + esc(u.handle) : 'Private account'}</b> ${esc(c.text).replace(/(^|\s)(@[A-Za-z0-9._]+)/g, '$1<span class="cm-at">$2</span>')}<small>${dmTime(c.ts)}${vis && c.userId !== 'me' ? ` · <button class="link" data-act="creply" data-h="${esc(u.handle)}">Reply</button>` : ''}</small></p></div>`;
+          // you can delete your own comments, and any comment on your own post
+          const canDelete = c.userId === 'me' || p.userId === 'me';
+          const deleteButton = canDelete ? ` · <button class="link cm-delete" data-act="cdelete" data-id="${esc(c.id)}">Delete</button>` : '';
+          return `<div class="cm"><span class="cm-av">${avatar(vis ? u : null, 34)}</span><p><b>${vis ? '@' + esc(u.handle) : 'Private account'}</b> ${esc(c.text).replace(/(^|\s)(@[A-Za-z0-9._]+)/g, '$1<span class="cm-at">$2</span>')}<small>${dmTime(c.ts)}${vis && c.userId !== 'me' ? ` · <button class="link" data-act="creply" data-h="${esc(u.handle)}">Reply</button>` : ''}${deleteButton}</small></p></div>`;
         }).join('') :
         '<p class="ex-none">No comments yet. Start the conversation.</p>';
       $('#cmAv').innerHTML = avatar(S.me, 32);
@@ -5499,7 +5503,30 @@
       renderComments();
       updateSocial(cmPid);
     });
+    // deleting a comment (after "Are you sure?")
+    function deleteComment(commentId) {
+      const pid = cmPid;
+      askToMakeSure('Delete comment?', 'It will be gone for everyone.', 'Delete', () => {
+        const yours = S.comments[pid] || [];
+        const isSavedHere = yours.some(comment => comment.id === commentId);
+        if (isSavedHere) {
+          S.comments[pid] = yours.filter(comment => comment.id !== commentId);
+        } else {
+          S.deletedComments = S.deletedComments || {};
+          S.deletedComments[commentId] = true; // a comment from someone else's account: hide it
+        }
+        save();
+        if (cmPid === pid) renderComments();
+        updateSocial(pid);
+        toast('Comment deleted.');
+      });
+    }
     cmBody.addEventListener('click', e => {
+      const deleteButton = e.target.closest('[data-act="cdelete"]');
+      if (deleteButton) {
+        deleteComment(deleteButton.dataset.id);
+        return;
+      }
       const b = e.target.closest('[data-act="creply"]');
       if (b) {
         const i = $('#cmIn');
