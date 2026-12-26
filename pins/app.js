@@ -5328,7 +5328,7 @@
       songRow.addEventListener('click', event => {
         const button = event.target.closest('[data-act]');
         if (!button) return;
-        doSongButton(button.dataset.act, drawEditSong);
+        doSongButton(button.dataset.act, drawEditSong, button);
       });
       // gives back the borrowed song row, and returns the song it ended up with
       let songGivenBack = false;
@@ -5721,10 +5721,26 @@
       void g.offsetWidth;
       g.style.transition = `transform ${ms}ms var(--ease), clip-path ${ms}ms var(--ease), -webkit-clip-path ${ms}ms var(--ease)`;
       lookLike(to, rTo);
+      // when it has landed, it waits for the real photo to be ready to show (a photo that isn't
+      // decoded yet would flash blank), and the real photo is shown under it before it goes away
       return new Promise(res => setTimeout(() => {
-        res();
-        requestAnimationFrame(() => g.remove());
+        res(g);
       }, ms + 20));
+    }
+
+    // the flying copy goes away only once the real photo is drawn underneath it, so nothing flashes
+    const LONGEST_PHOTO_WAIT_MS = 300;
+    function waitForPhotoReady(photo) {
+      const isPicture = photo && photo.tagName === 'IMG';
+      if (!isPicture || !photo.decode) return Promise.resolve();
+      const decoded = photo.decode().catch(() => {});
+      const tooLong = new Promise(res => setTimeout(res, LONGEST_PHOTO_WAIT_MS));
+      return Promise.race([decoded, tooLong]);
+    }
+    const LONGEST_FRAME_WAIT_MS = 120; // (a phone that's busy can hold frames back: it goes by then anyway)
+    function removeAfterTwoFrames(element) {
+      requestAnimationFrame(() => requestAnimationFrame(() => element.remove()));
+      setTimeout(() => element.remove(), LONGEST_FRAME_WAIT_MS);
     }
 
     function openViewer(pid, tile, mode) {
@@ -5773,6 +5789,13 @@
         const postsAfter = posts.slice(tappedAt + 1).map(bigPost).join('');
         el.insertAdjacentHTML('beforebegin', postsBefore);
         el.insertAdjacentHTML('afterend', postsAfter);
+        // one of the last posts: room is made under the last post, so the tapped post can stay at the
+        // top instead of sliding down (the window can't scroll past its end)
+        const farthestScroll = viewerBody.scrollHeight - viewerBody.clientHeight;
+        const missingRoom = el.offsetTop - farthestScroll;
+        if (missingRoom > 0) {
+          viewerBody.insertAdjacentHTML('beforeend', `<div class="vp-end-room" style="height:${Math.ceil(missingRoom)}px" aria-hidden="true"></div>`);
+        }
         viewerBody.scrollTop = el.offsetTop; // the tapped post stays exactly where it is
       };
       // the tapped photo widens out of its tile into the post
@@ -5787,15 +5810,26 @@
       dst.style.visibility = 'hidden';
       tile.style.visibility = 'hidden';
       viewer.classList.add('opening');
-      flyPhoto(src, src.getBoundingClientRect(), dst.getBoundingClientRect(), '16px', '0px', 340).then(() => {
+      // the colors keep gliding after the photo lands (cutting the glide short made them jump)
+      viewer.classList.add('slow-color-glide');
+      clearTimeout(openViewer.glideTimer);
+      openViewer.glideTimer = setTimeout(() => viewer.classList.remove('slow-color-glide'), COLOR_GLIDE_MS);
+      const flight = flyPhoto(src, src.getBoundingClientRect(), dst.getBoundingClientRect(), '16px', '0px', 340);
+      flight.then(flyingCopy => waitForPhotoReady(dst).then(() => {
         dst.style.visibility = '';
         tile.style.visibility = '';
+        removeAfterTwoFrames(flyingCopy);
         viewer.classList.remove('opening');
         delete viewer.dataset.busy;
-        addTheOtherPosts();
-        followPost(pid);
-      });
+        // the rest waits a moment, so the landing itself stays perfectly smooth
+        setTimeout(() => {
+          addTheOtherPosts();
+          requestAnimationFrame(() => followPost(pid));
+        }, SETTLE_BEFORE_THE_REST_MS);
+      }));
     }
+    const COLOR_GLIDE_MS = 850;
+    const SETTLE_BEFORE_THE_REST_MS = 120;
     // posts opened from Trending, Search or a list: the map behind glides to where each one was pinned,
     // so closing the windows leaves you right there
     function followPost(pid) {
@@ -6004,8 +6038,9 @@
       const from = src.getBoundingClientRect();
       src.style.visibility = 'hidden';
       tile.style.visibility = 'hidden';
-      flyPhoto(src, from, tph.getBoundingClientRect(), '0px', '16px', 380).then(() => {
+      flyPhoto(src, from, tph.getBoundingClientRect(), '0px', '16px', 380).then(flyingCopy => {
         tile.style.visibility = '';
+        removeAfterTwoFrames(flyingCopy); // the tile shows under it first
         done();
       });
     }
@@ -11659,7 +11694,6 @@
   const SOUND_OFF_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
   // the music row in Pin in: "Add music", or the song you picked
-  const SONG_PART_LONGEST_START = 15; // the clip is 30 seconds: start anywhere in the first 15
   function drawDraftMusic() {
     const row = $('#composeMusic');
     if (!row) return;
@@ -11685,8 +11719,8 @@
     followThePlayhead();
   }
 
-  // the song row's buttons (add, play/pause, remove). redraw: draws the row again afterwards.
-  function doSongButton(act, redraw) {
+  // the song row's buttons (add, play/pause, remove, a length). redraw: draws the row again afterwards.
+  function doSongButton(act, redraw, button) {
     if (act === 'addmusic') {
       openMusicPicker(song => {
         draftMusic = song;
@@ -11712,7 +11746,22 @@
       stopSong();
       draftMusic = null;
       redraw();
+      return;
     }
+    if (act === 'songlength' && button) pickSongLength(button);
+  }
+
+  // a length button (5s, 10s...): the box grows or shrinks, staying inside the clip, and you hear it
+  function pickSongLength(button) {
+    if (!draftMusic) return;
+    draftMusic.length = Number(button.dataset.length);
+    draftMusic.start = Math.min(draftMusic.start || 0, latestStartOf(draftMusic));
+    const row = button.closest('.song-wave-row');
+    for (const other of row.querySelectorAll('.sw-length')) other.classList.toggle('on', other === button);
+    const wave = row.querySelector('.song-wave');
+    wave.setAttribute('aria-valuemax', latestStartOf(draftMusic));
+    showSongStart(wave, draftMusic.start);
+    hearSongAt(draftMusic.start);
   }
 
   /* ---------- the song's waveform ----------
@@ -11721,14 +11770,28 @@
      that plays on your post: where you leave it is where the song starts.
      Apple and Deezer only let apps play a 30-second clip of each song, so the waveform is that clip. */
   const SONG_CLIP_SECONDS = 30;
-  const SONG_PART_SECONDS = SONG_CLIP_SECONDS - SONG_PART_LONGEST_START; // the part that plays on a post
-  const WAVE_BARS = 64;
-  const SEEK_EVERY_MS = 90;     // while sliding, jump the song at most this often (smoother on phones)
+  const SONG_PART_SECONDS = 15;                  // how long the song plays on a post, unless you pick another length
+  const SONG_LENGTH_CHOICES = [5, 10, 15, 20, 30]; // the lengths you can pick (like Instagram's)
+  const WAVE_BARS = 72;
+  const SEEK_EVERY_MS = 220;    // while sliding, jump the song at most this often (jumping more often stutters)
   const songShapes = new Map(); // a song's preview address → its bar heights (0 to 1)
 
+  // how long a song plays on its post, and the latest it can start so that whole part fits in the clip
+  function partLengthOf(song) {
+    return song.length || SONG_PART_SECONDS;
+  }
+  function latestStartOf(song) {
+    return SONG_CLIP_SECONDS - partLengthOf(song);
+  }
+
+  // 0:03, or 0:03.4 when it starts part way through a second
   function clockTime(seconds) {
-    const whole = Math.max(0, Math.round(seconds));
-    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+    const tenths = Math.max(0, Math.round(seconds * 10));
+    const wholeSeconds = Math.floor(tenths / 10);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const secondsText = String(wholeSeconds % 60).padStart(2, '0');
+    const tenthText = tenths % 10 ? `.${tenths % 10}` : '';
+    return `${minutes}:${secondsText}${tenthText}`;
   }
 
   // made-up bars to show until the real shape has been worked out
@@ -11781,17 +11844,23 @@
 
   function songWaveHtml(song) {
     const heights = songShapes.get(song.preview) || standInShape(song);
-    const start = song.start || 0;
+    const start = Math.min(song.start || 0, latestStartOf(song));
+    const length = partLengthOf(song);
+    const lengthButtons = SONG_LENGTH_CHOICES.map(seconds => {
+      const picked = seconds === length ? ' on' : '';
+      return `<button type="button" class="sw-length${picked}" data-act="songlength" data-length="${seconds}">${seconds}s</button>`;
+    }).join('');
     return `<div class="song-wave-row">
         <div class="song-wave" id="songWave" role="slider" tabindex="0" aria-label="Where the song starts on your post"
-          aria-valuemin="0" aria-valuemax="${SONG_PART_LONGEST_START}" aria-valuenow="${start}" aria-valuetext="${clockTime(start)}"
-          style="--part-start:${start / SONG_CLIP_SECONDS * 100}%;--part-end:${(start + SONG_PART_SECONDS) / SONG_CLIP_SECONDS * 100}%">
+          aria-valuemin="0" aria-valuemax="${latestStartOf(song)}" aria-valuenow="${start}" aria-valuetext="${clockTime(start)}"
+          style="--part-start:${start / SONG_CLIP_SECONDS * 100}%;--part-end:${(start + length) / SONG_CLIP_SECONDS * 100}%">
           <div class="sw-bars">${barsHtml(heights)}</div>
           <div class="sw-bars lit" aria-hidden="true">${barsHtml(heights)}</div>
-          <div class="sw-part" aria-hidden="true"></div>
+          <div class="sw-part" aria-hidden="true"><span class="sw-bubble">${clockTime(start)}</span></div>
           <span class="sw-playhead" aria-hidden="true"></span>
         </div>
-        <div class="sw-times"><span>Starts at <b class="sw-start">${clockTime(start)}</b></span><span>Slide to hear any part</span></div>
+        <div class="sw-times"><span>Starts at <b class="sw-start">${clockTime(start)}</b></span><span>Drag the box to pick the part</span></div>
+        <div class="sw-lengths" role="group" aria-label="How long the song plays">${lengthButtons}</div>
       </div>`;
   }
 
@@ -11808,12 +11877,16 @@
   }
 
   function showSongStart(wave, start) {
+    const length = draftMusic ? partLengthOf(draftMusic) : SONG_PART_SECONDS;
     wave.style.setProperty('--part-start', `${start / SONG_CLIP_SECONDS * 100}%`);
-    wave.style.setProperty('--part-end', `${(start + SONG_PART_SECONDS) / SONG_CLIP_SECONDS * 100}%`);
+    wave.style.setProperty('--part-end', `${(start + length) / SONG_CLIP_SECONDS * 100}%`);
     wave.setAttribute('aria-valuenow', start);
     wave.setAttribute('aria-valuetext', clockTime(start));
+    const timeText = clockTime(start);
     const label = wave.parentElement.querySelector('.sw-start');
-    if (label) label.textContent = clockTime(start);
+    if (label) label.textContent = timeText;
+    const bubble = wave.querySelector('.sw-bubble');
+    if (bubble) bubble.textContent = timeText;
   }
 
   // the thin line that shows where the song is while it plays
@@ -11861,8 +11934,8 @@
     const secondsAt = clientX => Math.max(0, Math.min(SONG_CLIP_SECONDS, (clientX - box.left) / box.width * SONG_CLIP_SECONDS));
     const startNow = draftMusic.start || 0;
     const touched = secondsAt(event.clientX);
-    const grabbedThePart = touched >= startNow && touched <= startNow + SONG_PART_SECONDS;
-    waveSlide = { wave, secondsAt, x: event.clientX, startNow, grabbedThePart, lastSeek: 0 };
+    const grabbedThePart = touched >= startNow && touched <= startNow + partLengthOf(draftMusic);
+    waveSlide = { wave, secondsAt, x: event.clientX, width: box.width, startNow, grabbedThePart, lastSeek: 0, frame: 0 };
     draftMusic.scrubbing = true;
     wave.classList.add('sliding');
     try {
@@ -11876,8 +11949,8 @@
     let start;
     let hearFrom;
     if (slide.grabbedThePart) {
-      // dragging the bright box: it moves with your finger, and you hear where it starts
-      const moved = (clientX - slide.x) / slide.wave.getBoundingClientRect().width * SONG_CLIP_SECONDS;
+      // dragging the bright box: it moves exactly with your finger, and you hear where it starts
+      const moved = (clientX - slide.x) / slide.width * SONG_CLIP_SECONDS;
       start = slide.startNow + moved;
       hearFrom = null;
     } else {
@@ -11885,7 +11958,9 @@
       start = fingerSeconds;
       hearFrom = fingerSeconds;
     }
-    start = Math.round(Math.max(0, Math.min(SONG_PART_LONGEST_START, start)));
+    // to the tenth of a second, so it lands exactly where you leave it
+    const latestStart = latestStartOf(draftMusic);
+    start = Math.round(Math.max(0, Math.min(latestStart, start)) * 10) / 10;
     if (hearFrom === null) hearFrom = start;
     draftMusic.start = start;
     showSongStart(slide.wave, start);
@@ -11896,15 +11971,27 @@
       hearSongAt(hearFrom);
     }
   }
+  // the box is moved once per screen frame (phones send finger moves faster than that), so it glides
   document.addEventListener('pointermove', event => {
     if (!waveSlide) return;
-    moveWaveSlide(event.clientX, false);
+    waveSlide.fingerX = event.clientX;
+    if (waveSlide.frame) return;
+    waveSlide.frame = requestAnimationFrame(() => {
+      if (!waveSlide) return;
+      waveSlide.frame = 0;
+      moveWaveSlide(waveSlide.fingerX, false);
+    });
   });
   function endWaveSlide() {
     if (!waveSlide) return;
-    waveSlide.wave.classList.remove('sliding');
+    const slide = waveSlide;
+    cancelAnimationFrame(slide.frame);
+    if (slide.fingerX != null) moveWaveSlide(slide.fingerX, false); // the very last spot your finger was
+    slide.wave.classList.remove('sliding');
     waveSlide = null;
-    if (draftMusic) delete draftMusic.scrubbing;
+    if (!draftMusic) return;
+    delete draftMusic.scrubbing;
+    hearSongAt(draftMusic.start || 0); // you hear your part from its start
   }
   document.addEventListener('pointerup', endWaveSlide);
   document.addEventListener('pointercancel', endWaveSlide);
@@ -11915,18 +12002,19 @@
     const keySteps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
     if (!(event.key in keySteps)) return;
     event.preventDefault();
-    draftMusic.start = Math.max(0, Math.min(SONG_PART_LONGEST_START, (draftMusic.start || 0) + keySteps[event.key]));
+    const latestStart = latestStartOf(draftMusic);
+    draftMusic.start = Math.max(0, Math.min(latestStart, Math.round((draftMusic.start || 0) + keySteps[event.key])));
     showSongStart(wave, draftMusic.start);
     hearSongAt(draftMusic.start);
   });
 
-  // on a post, the song plays just its part (from where it starts, for SONG_PART_SECONDS) over and over
+  // on a post, the song plays just its part (from where it starts, for its length) over and over
   songPlayer.addEventListener('timeupdate', () => {
     if (!songOn || songOn.scrubbing) return;
     const pickingASong = document.querySelector('.music-picker'); // the picker plays the whole clip
     if (pickingASong) return;
     const start = songOn.start || 0;
-    const pastThePart = songPlayer.currentTime >= start + SONG_PART_SECONDS;
+    const pastThePart = songPlayer.currentTime >= start + partLengthOf(songOn);
     const beforeThePart = songPlayer.currentTime < start - 0.5; // the clip looped back to 0:00
     if (pastThePart || beforeThePart) songPlayer.currentTime = start;
   });
@@ -11944,7 +12032,7 @@
   /* ---------- a song only plays while you can see what it belongs to ----------
      A post's song plays while the post window is open, a story's while the story is open, and a
      picked song while the song picker, Pin in or Edit post shows it. When none of those is on
-     screen, or Pins is in the background (another app, or the phone locked), the song stops.
+     screen, or Pins is in the background (another app, or the phone locked), the song stops right away.
      Coming back to Pins: the post or story you were on plays its song again. */
   const SONG_CHECK_EVERY_MS = 400;
   let songBeforeLeaving = null; // the post or story song that was playing when Pins went to the background
@@ -11970,7 +12058,18 @@
     if (somethingShowsTheSong()) return;
     stopSong();
   }
-  setInterval(stopSongNobodySees, SONG_CHECK_EVERY_MS);
+  setInterval(stopSongNobodySees, SONG_CHECK_EVERY_MS); // a backup check
+
+  // the moment a window opens or closes (something's "hidden" changes, or a menu comes or goes),
+  // the check runs right away, so the song stops with no delay
+  const watchWindowsForSongs = new MutationObserver(stopSongNobodySees);
+  // (two different elements: watching the same element twice would replace the first watch)
+  watchWindowsForSongs.observe(document.documentElement, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['hidden']
+  });
+  watchWindowsForSongs.observe(document.body, { childList: true });
 
   function whenPinsHidesOrShows() {
     if (document.visibilityState !== 'visible') {
@@ -13375,7 +13474,8 @@
       case 'addmusic':
       case 'previewmusic':
       case 'removemusic':
-        doSongButton(act, drawDraftMusic);
+      case 'songlength':
+        doSongButton(act, drawDraftMusic, b);
         break;
       case 'postmusic':
         togglePostSound(b.dataset.pid);

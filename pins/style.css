@@ -12556,9 +12556,10 @@ body.map-moving .region-switcher {
 
 .song-wave {
   position: relative;
-  height: 52px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, .06);
+  height: 58px;
+  margin-top: 22px; /* room for the time bubble above the box */
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .05);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -12572,18 +12573,18 @@ body.map-moving .region-switcher {
 
 .sw-bars {
   position: absolute;
-  inset: 8px 6px;
+  inset: 10px 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1.5px;
   pointer-events: none
 }
 
 .sw-bars i {
   flex: 1;
   min-height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, .28);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .22);
   transition: height .35s ease
 }
 
@@ -12596,23 +12597,94 @@ body.map-moving .region-switcher {
   background: linear-gradient(to top, #ff3347, #ff8a5c)
 }
 
-/* the box around the part that plays */
+/* the box around the part that plays, with a little grip on each side */
 .sw-part {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
+  top: 0;
+  bottom: 0;
   left: var(--part-start);
   width: calc(var(--part-end) - var(--part-start));
   border: 2px solid #fff;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 4px 14px rgba(255, 51, 71, .25);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .06);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .2), 0 6px 18px rgba(255, 51, 71, .28);
   pointer-events: none;
-  transition: left .12s ease, width .12s ease
+  transition: left .22s cubic-bezier(.2, .8, .2, 1), width .22s cubic-bezier(.2, .8, .2, 1), transform .15s ease
 }
 
+.sw-part::before,
+.sw-part::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 2px;
+  background: #fff
+}
+
+.sw-part::before {
+  left: 4px
+}
+
+.sw-part::after {
+  right: 4px
+}
+
+/* while sliding the box follows the finger exactly (no easing), and lifts a little */
 .song-wave.sliding .sw-part {
   transition: none;
-  border-color: #ffd24a
+  transform: scale(1.02)
+}
+
+/* the start time, floating over the box while you slide */
+.sw-bubble {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #fff;
+  color: #111;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .15s ease, transform .15s ease
+}
+
+.song-wave.sliding .sw-bubble {
+  opacity: 1;
+  transform: none
+}
+
+/* how long the song plays: 5s, 10s, 15s, 20s, 30s */
+.sw-lengths {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px
+}
+
+.sw-length {
+  flex: 1;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .08);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease
+}
+
+.sw-length.on {
+  background: #fff;
+  color: #111
 }
 
 /* where the song is right now */
@@ -15716,6 +15788,12 @@ html.pin-in-open .region-switcher {
    - the post window rises in gently with the photo, instead of just appearing
    - .no-color-glide: the starting colors are set at once, without gliding */
 .viewer.opening {
+  transition: background-color .3s ease, --post-glow-1 .8s ease, --post-glow-2 .8s ease, --post-glow-3 .8s ease,
+    --post-wash-1 .8s ease, --post-wash-2 .8s ease, --post-wash-3 .8s ease
+}
+
+/* the colors keep gliding a little after the photo has landed (app.js COLOR_GLIDE_MS) */
+.viewer.slow-color-glide {
   transition: background-color .3s ease, --post-glow-1 .8s ease, --post-glow-2 .8s ease, --post-glow-3 .8s ease,
     --post-wash-1 .8s ease, --post-wash-2 .8s ease, --post-wash-3 .8s ease
 }
