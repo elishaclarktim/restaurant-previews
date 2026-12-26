@@ -1539,7 +1539,7 @@
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap an event to read all about it.');
-    overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Close events">✕</button>' +
+    overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>' +
       '<div class="ef-column"><div class="ef-hint" aria-hidden="true">Closest events first</div><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
     document.body.appendChild(overlay);
     document.documentElement.classList.add('event-feed-open');

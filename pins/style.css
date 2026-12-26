@@ -17375,3 +17375,112 @@ html.dm-page-open .dm-hue {
 .ef-card > .es-heart {
   z-index: 10
 }
+
+/* ======================================================================
+   Back arrows everywhere: just the arrow, no circle around it, in the top left
+   (Search, Notifications, Messages, Trending, the city page, events and profiles).
+   ====================================================================== */
+#explore #exClose,
+.cp-back,
+.ef-exit,
+.prof-back {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .45)); /* so it still reads over a light map or photo */
+  transition: opacity .15s ease, transform .15s ease
+}
+
+#explore #exClose:hover,
+.cp-back:hover,
+.prof-back:hover {
+  background: none
+}
+
+#explore #exClose:active,
+.cp-back:active,
+.ef-exit:active,
+.prof-back:active {
+  background: none;
+  opacity: .6;
+  transform: scale(.9)
+}
+
+#explore #exClose svg,
+.cp-back svg,
+.ef-exit svg,
+.prof-back svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
+
+/* events: the arrow moves to the top left */
+.ef-exit {
+  left: calc(6px + env(safe-area-inset-left));
+  right: auto
+}
+
+/* profiles: the back arrow top left, and your menu (the three lines) top right */
+.prof-back {
+  position: absolute;
+  top: 10px;
+  left: 6px;
+  z-index: 2
+}
+
+.pop.big .prof-back {
+  top: calc(10px + var(--sat, 0px))
+}
+
+/* only the full-size profile has it (the small card closes with its own button) */
+.pop:not(.big) .prof-back {
+  display: none
+}
+
+.prof-menu {
+  left: auto;
+  right: 14px;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .45))
+}
+
+/* the search box: see-through, with only a thin edge */
+#explore .ex-search {
+  background: rgba(255, 255, 255, .06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16)
+}
+
+/* Search and Trending sit over the same changing colors as Messages and Notifications */
+#explore[data-mode="search"],
+#explore[data-mode="trending"] {
+  background: rgba(4, 6, 10, .3)
+}
+
+/* the events screen: the same colors, but fainter, and under the events (they're z-index 990) */
+html.event-feed-open .dm-hue {
+  z-index: 989;
+  opacity: .22
+}
+
+/* the temperature glides to its spot on the city page (a little lower), and glides back after */
+.weather-corner {
+  transition: opacity .35s ease, top .45s cubic-bezier(.2, .8, .2, 1)
+}

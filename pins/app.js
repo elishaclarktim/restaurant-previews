@@ -3143,8 +3143,9 @@
       const coverShown = editing && pendingCover !== undefined ? pendingCover : (u.cover || '');
       const coverPhoto = coverShown ? `;background-image:url('${esc(coverShown)}')` : '';
       const dyed = u.dye && u.dye.length >= 2 ? ' dyed' : '';
+      const backArrow = `<button class="prof-back" data-act="profback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>`;
       const coverInside = editing ? editCoverBadgesHtml(coverShown) :
-        (me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : '');
+        backArrow + (me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : '');
       const coverEditing = editing ?
         ` id="coverPreview" data-act="photomenu" data-kind="cover" role="button" tabindex="0" aria-label="${coverShown ? 'Change your cover photo' : 'Add a cover photo'}"` : '';
       const avatarHtml = editing ? editAvatarHtml(u) :
@@ -4954,37 +4955,23 @@
     const EX_EASE = 'cubic-bezier(.2,.8,.2,1)',
       FULL = 'inset(0px 0px 0px 0px round 24px)';
 
+    const CHAT_OPEN_MS = 340;
+    const CHAT_EASE = 'cubic-bezier(.25, .9, .3, 1)';
     function openThreadFrom(row, id) {
       if (calm() || exEl.hidden || !row || !Element.prototype.animate) return openExplore('dm', id);
-      const from = insetOf(row),
-        under = exSnapshot(1119); // the list stays underneath while the chat opens over it
+      // a still copy of your messages, which drifts a little to the left and fades under the chat
+      const messagesCopy = exSnapshot(1121);
       openExplore('dm', id);
-      under.animate([{
-        opacity: 1
-      }, {
-        opacity: 0.4
-      }], {
-        duration: 380,
-        fill: 'forwards'
-      });
-      exEl.animate([{
-        clipPath: from
-      }, {
-        clipPath: FULL
-      }], {
-        duration: 420,
-        easing: EX_EASE
-      }).onfinish = () => under.remove();
-      exBody.animate([{
-        transform: 'translateY(12px)',
-        opacity: 0.6
-      }, {
-        transform: 'none',
-        opacity: 1
-      }], {
-        duration: 420,
-        easing: EX_EASE
-      });
+      const drift = messagesCopy.animate([
+        { transform: 'none', opacity: 1 },
+        { transform: 'translateX(-60px)', opacity: 0 }
+      ], { duration: CHAT_OPEN_MS, easing: CHAT_EASE, fill: 'forwards' });
+      drift.onfinish = () => messagesCopy.remove();
+      // the chat comes in from the right edge
+      exEl.animate([
+        { transform: `translateX(${innerWidth}px)` },
+        { transform: 'none' }
+      ], { duration: CHAT_OPEN_MS, easing: CHAT_EASE });
     }
 
     function closeThreadToRow() {
@@ -5081,11 +5068,42 @@
 
     function stopShiftingHues() {
       document.documentElement.classList.remove('dm-page-open');
+      const eventsShowing = document.documentElement.classList.contains('event-feed-open');
+      if (eventsShowing) {
+        return; // the events screen still shows the colors
+      }
       clearInterval(hueTimer);
       hueTimer = null;
     }
 
+    // the events screen (explore-places.js adds html.event-feed-open): the same colors, fainter
+    // (style.css: html.event-feed-open .dm-hue)
+    let eventsWereShowing = false;
+    new MutationObserver(() => {
+      const eventsShowing = document.documentElement.classList.contains('event-feed-open');
+      if (eventsShowing === eventsWereShowing) {
+        return;
+      }
+      eventsWereShowing = eventsShowing;
+      if (eventsShowing) {
+        startShiftingHues();
+        document.documentElement.classList.remove('dm-page-open');
+      } else if (!document.documentElement.classList.contains('dm-page-open')) {
+        clearInterval(hueTimer);
+        hueTimer = null;
+      }
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+    // counts each time one of these pages opens fresh, so a close that's still finishing
+    // can tell that a new page has opened since, and leaves it alone
+    let exploreOpenings = 0;
+
     function openExplore(mode = 'search', peer = null) {
+      // the last page is still on its way out: finish closing it now, and open fresh
+      if (exEl.dataset.tucking) {
+        exploreOpenings++;
+        closeExplore();
+      }
       closePop();
       closeSheet();
       const was = exMode;
@@ -5114,12 +5132,11 @@
       if (mode !== 'dm') exBody.scrollTop = 0;
       // the page's look for each kind (style.css "Search, Notifications and Messages as pages")
       exEl.dataset.mode = mode;
-      const showsTheColors = mode === 'dm' || mode === 'alerts'; // Messages and Notifications
-      if (showsTheColors) startShiftingHues();
-      else stopShiftingHues();
+      startShiftingHues(); // the slowly changing colors, behind Search, Messages, Notifications and Trending
       if (!exEl.hidden && was && !exEl.classList.contains('ex-out')) return mode === 'search' && $('#exQ').focus();
       // a page like the events and city pages: the side bar steps away and the map blurs behind it
       document.documentElement.classList.add('explore-page-open');
+      exploreOpenings++;
       exEl.hidden = false;
       exEl.classList.remove('ex-out');
       // grow out of the button that opened it
@@ -5132,6 +5149,12 @@
       if (mode === 'search' && matchMedia('(hover:hover)').matches) setTimeout(() => $('#exQ') && $('#exQ').focus({
         preventScroll: true
       }), 200);
+    }
+
+    // the side bar, the sharp map and the weather come back now, before the page has finished leaving
+    function letTheMapBackNow() {
+      document.documentElement.classList.remove('explore-page-open');
+      stopShiftingHues();
     }
 
     function closeExplore(animate) {
@@ -13624,6 +13647,10 @@
     } = b.dataset;
     if (!S.me && NEEDS_ACCOUNT.has(act)) return toast('Create an account first to do that.');
     switch (act) {
+      case 'profback':
+        // the same as closing it any other way (your own tucks into your button)
+        $('#popClose').click();
+        break;
       case 'openevent': {
         const eventId = b.dataset.eventId;
         closeExplore(true);
@@ -15033,7 +15060,20 @@
     if (view && view.v !== 'onboard' && view.v !== 'signin') hideSheet();
   }
   // closing a side bar window, by its button again or its X, tucks it back into that button
-  const tuckExplore = () => tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), 0, 0, () => closeExplore());
+  // closing: the map sharpens and the side bar glides back the moment you leave (like the city
+  // page), while the page shrinks and fades away quickly where it is. (It used to fly into its
+  // button first, which is hidden off the edge while the page is open, so the map waited.)
+  const tuckExplore = () => {
+    letTheMapBackNow();
+    const closingOpening = exploreOpenings;
+    tuckInto(exEl, null, 0, 0, () => closeUnlessReopened(closingOpening));
+  };
+  // a close finishing late only closes the page if no new page has opened since it started
+  function closeUnlessReopened(closingOpening) {
+    if (closingOpening === exploreOpenings) {
+      closeExplore();
+    }
+  }
   const tuckPin = () => {
     const root = document.documentElement;
     const pinButton = $('#btnPin');
@@ -15467,7 +15507,9 @@
       springBack(exEl);
       return;
     }
-    tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), dx, dy, () => closeExplore());
+    letTheMapBackNow();
+    const closingOpening = exploreOpenings;
+    tuckInto(exEl, null, dx, dy, () => closeUnlessReopened(closingOpening));
   }
   // while a finger drags: in a chat the page just slides right with it (no shrinking, no fading
   // window); anywhere else the page follows the finger and shrinks, like the other windows
