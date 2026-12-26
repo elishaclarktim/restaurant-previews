@@ -9,10 +9,12 @@
    Let go before the end and it all just glides back.
 
    Each page has its own animation (style.css "pull to refresh, with a pin"):
-     ring    Notifications  a ring draws itself around the pin's head, then spins
+     buzz    Notifications  sound marks fill in beside the head, then the pin buzzes like a phone
+                            on vibrate: it shakes, the marks pulse out, and little dashes fly off it
      chat    Messages       three typing dots appear over the pin, then bounce like someone typing
      lens    Search         a magnifying glass draws around the head, then looks around
-     spark   Events         little rays grow around the head, then burst like fireworks
+     disco   Events         the pin's head turns into a mirror ball as you pull, then it spins,
+                            throwing colored light beams around and sparkles that twinkle
      signal  Profiles       signal waves appear over the pin, then it sends out pings
    (The city page keeps its own pin drop, in city-page.js.)
 
@@ -38,7 +40,7 @@
   const DONE_POP_MS = 240;          // the little "done" pop of the pin's head before it goes
   const HEAD_X = 16;                // the pin's head, in the drawing's grid
   const HEAD_Y = 15;
-  const RING_RADIUS = 13;
+  const RING_RADIUS = 13;                        // the magnifying glass's circle (Search)
   const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
   /* ---------- the drawings ---------- */
@@ -49,9 +51,34 @@
 
   // the part that fills in around the head, for each page
   function extraDrawing(style) {
-    if (style === 'ring') {
-      return '<circle class="pr-ring" cx="16" cy="15" r="13" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"' +
-        ' stroke-dasharray="' + RING_LENGTH.toFixed(2) + '" stroke-dashoffset="' + RING_LENGTH.toFixed(2) + '"/>';
+    if (style === 'buzz') {
+      // two curved marks on each side of the head, like a phone on vibrate: (( ● ))
+      let marks = '<g class="pr-buzz-marks">';
+      const MARK_RADII = [13.5, 19];
+      for (const radius of MARK_RADII) {
+        marks += '<path class="pr-buzz-mark pr-buzz-left" d="' + sideArc(radius, Math.PI) + '"' +
+          ' fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>';
+        marks += '<path class="pr-buzz-mark pr-buzz-right" d="' + sideArc(radius, 0) + '"' +
+          ' fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>';
+      }
+      marks += '</g>';
+      // little dashes that fly off the head while it buzzes (each one in its own direction)
+      let bits = '<g class="pr-buzz-bits">';
+      const BIT_COUNT = 8;
+      const BIT_FLIES = 11; // how far each dash flies (in the drawing's grid)
+      for (let bit = 0; bit < BIT_COUNT; bit++) {
+        const angle = (bit + 0.5) / BIT_COUNT * 2 * Math.PI;
+        const x1 = HEAD_X + Math.cos(angle) * 12;
+        const y1 = HEAD_Y + Math.sin(angle) * 12;
+        const x2 = HEAD_X + Math.cos(angle) * 15;
+        const y2 = HEAD_Y + Math.sin(angle) * 15;
+        const flyX = (Math.cos(angle) * BIT_FLIES).toFixed(1);
+        const flyY = (Math.sin(angle) * BIT_FLIES).toFixed(1);
+        bits += '<line class="pr-buzz-bit" x1="' + x1.toFixed(2) + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="' + y2.toFixed(2) + '"' +
+          ' stroke="' + (bit % 2 ? '#ffd166' : '#fff') + '" stroke-width="1.8" stroke-linecap="round"' +
+          ' style="--fly-x:' + flyX + 'px;--fly-y:' + flyY + 'px;animation-delay:' + ((bit % 4) * 0.09).toFixed(2) + 's"/>';
+      }
+      return marks + bits + '</g>';
     }
     if (style === 'chat') {
       return '<g class="pr-dots">' +
@@ -69,19 +96,28 @@
         ' stroke-dasharray="' + handleLength + '" stroke-dashoffset="' + handleLength + '"/>' +
         '</g>';
     }
-    if (style === 'spark') {
-      let rays = '<g class="pr-rays"><circle cx="16" cy="15" r="21" fill="none"/>';
-      const RAY_COUNT = 8;
-      for (let ray = 0; ray < RAY_COUNT; ray++) {
-        const angle = ray / RAY_COUNT * 2 * Math.PI - Math.PI / 2;
-        const x1 = HEAD_X + Math.cos(angle) * 13;
-        const y1 = HEAD_Y + Math.sin(angle) * 13;
-        const x2 = HEAD_X + Math.cos(angle) * 19;
-        const y2 = HEAD_Y + Math.sin(angle) * 19;
-        rays += '<line class="pr-ray" x1="' + x1.toFixed(2) + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="' + y2.toFixed(2) + '"' +
-          ' stroke="' + (ray % 2 ? '#ffd166' : '#fff') + '" stroke-width="2.2" stroke-linecap="round"/>';
-      }
-      return rays + '</g>';
+    if (style === 'disco') {
+      // behind the ball: colored light beams (they turn while it spins) and sparkles
+      const BEAM_COLORS = ['#ffd166', '#6fe3ff', '#b28cff', '#8cff9e', '#ffffff', '#ffb347'];
+      let behind = '<g class="pr-disco-beams"><circle cx="16" cy="15" r="27" fill="none"/>';
+      BEAM_COLORS.forEach((color, beam) => {
+        const angle = beam / BEAM_COLORS.length * 2 * Math.PI + 0.3;
+        const x1 = HEAD_X + Math.cos(angle) * 11;
+        const y1 = HEAD_Y + Math.sin(angle) * 11;
+        const x2 = HEAD_X + Math.cos(angle) * 26;
+        const y2 = HEAD_Y + Math.sin(angle) * 26;
+        behind += '<line class="pr-disco-beam" x1="' + x1.toFixed(2) + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="' + y2.toFixed(2) + '"' +
+          ' stroke="' + color + '" stroke-width="3.2" stroke-linecap="round"/>';
+      });
+      behind += '</g>';
+      const SPARKLE_SPOTS = [[-5, -4], [37, -2], [-3, 30], [36, 31]];
+      SPARKLE_SPOTS.forEach(([x, y], index) => {
+        // a four-pointed star
+        const star = 'M' + x + ' ' + (y - 4) + ' Q' + x + ' ' + y + ' ' + (x + 4) + ' ' + y + ' Q' + x + ' ' + y + ' ' + x + ' ' + (y + 4) +
+          ' Q' + x + ' ' + y + ' ' + (x - 4) + ' ' + y + ' Q' + x + ' ' + y + ' ' + x + ' ' + (y - 4) + 'Z';
+        behind += '<path class="pr-disco-sparkle" d="' + star + '" fill="#fff" style="animation-delay:' + (index * 0.18).toFixed(2) + 's"/>';
+      });
+      return behind;
     }
     if (style === 'signal') {
       let waves = '<g class="pr-pings">';
@@ -98,6 +134,47 @@
     return '';
   }
 
+  // drawn over the pin: for the disco ball, mirror tiles on its head
+  let discoNumber = 0; // each drawing's clip needs its own name
+  function overDrawing(style) {
+    if (style !== 'disco') return '';
+    discoNumber++;
+    const clipName = 'prDiscoClip' + discoNumber;
+    const shadeName = 'prDiscoShade' + discoNumber;
+    // rows of little square mirrors; the pattern repeats every TILE_REPEAT across, so sliding the
+    // tiles by exactly that much (over and over) looks like the ball turning
+    const TILE = 3;
+    const TILE_REPEAT = TILE * 2;
+    const MIRROR_SHINE = [0.12, 0.6, 0.3, 0.85, 0.2, 0.45];
+    let tiles = '';
+    for (let row = 0; row < 7; row++) {
+      for (let column = -2; column < 9; column++) {
+        const shine = MIRROR_SHINE[(row * 2 + ((column % 2) + 2) % 2) % MIRROR_SHINE.length];
+        tiles += '<rect x="' + (6 + column * TILE + 0.3) + '" y="' + (5 + row * TILE + 0.3) + '" width="2.4" height="2.4" rx=".4"' +
+          ' fill="#fff" opacity="' + shine + '"/>';
+      }
+    }
+    return '<defs>' +
+      '<clipPath id="' + clipName + '"><circle cx="16" cy="15" r="9"/></clipPath>' +
+      '<radialGradient id="' + shadeName + '" cx=".38" cy=".34" r=".72">' +
+      '<stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>' +
+      '</defs>' +
+      '<g class="pr-disco-ball" clip-path="url(#' + clipName + ')">' +
+      '<g class="pr-disco-tiles" style="--tile-repeat:' + TILE_REPEAT + 'px">' + tiles + '</g>' +
+      '<circle cx="16" cy="15" r="9" fill="url(#' + shadeName + ')"/>' +
+      '</g>';
+  }
+
+  // a short curve beside the head: on its left (facing = PI) or right (facing = 0)
+  function sideArc(radius, facing) {
+    const half = Math.PI * 0.2;
+    const x1 = HEAD_X + Math.cos(facing - half) * radius;
+    const y1 = HEAD_Y + Math.sin(facing - half) * radius;
+    const x2 = HEAD_X + Math.cos(facing + half) * radius;
+    const y2 = HEAD_Y + Math.sin(facing + half) * radius;
+    return 'M' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' A' + radius + ' ' + radius + ' 0 0 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2);
+  }
+
   // the top part of a circle around the head (from up-left to up-right), for the signal waves
   function arcPath(radius) {
     const startAngle = -Math.PI * 0.78;
@@ -111,8 +188,15 @@
 
   // shows how far the pull is (share: 0 nothing, to 1 the full pull) in each page's own way
   function showProgress(drawing, style, share) {
-    if (style === 'ring') {
-      drawing.querySelector('.pr-ring').style.strokeDashoffset = (RING_LENGTH * (1 - share)).toFixed(2);
+    if (style === 'buzz') {
+      // the inner pair of marks comes in first, then the outer pair
+      drawing.querySelectorAll('.pr-buzz-mark').forEach((mark, index) => {
+        const pair = Math.floor(index / 2);
+        mark.style.opacity = partOf(share, pair * 0.5, pair * 0.5 + 0.5).toFixed(3);
+      });
+      // and the pin gives a tiny shiver when the pull is full
+      const body = drawing.querySelector('.pr-body');
+      if (body) body.classList.toggle('pr-shiver', share >= 1);
     } else if (style === 'chat') {
       drawing.querySelectorAll('.pr-dot').forEach((dot, index) => {
         dot.style.opacity = partOf(share, index / 3, (index + 1) / 3).toFixed(3);
@@ -123,10 +207,12 @@
       const handleShare = partOf(share, 0.75, 1);
       drawing.querySelector('.pr-lens-glass').style.strokeDashoffset = (RING_LENGTH * (1 - glassShare)).toFixed(2);
       drawing.querySelector('.pr-lens-handle').style.strokeDashoffset = (9 * (1 - handleShare)).toFixed(2);
-    } else if (style === 'spark') {
-      drawing.querySelectorAll('.pr-ray').forEach((ray, index, all) => {
-        const rayShare = partOf(share, index / all.length, (index + 1) / all.length);
-        ray.style.opacity = rayShare.toFixed(3);
+    } else if (style === 'disco') {
+      // the mirrors cover the head first, then the beams and sparkles come in
+      drawing.querySelector('.pr-disco-ball').style.opacity = partOf(share, 0, 0.6).toFixed(3);
+      drawing.querySelector('.pr-disco-beams').style.opacity = partOf(share, 0.45, 1).toFixed(3);
+      drawing.querySelectorAll('.pr-disco-sparkle').forEach((sparkle, index, all) => {
+        sparkle.style.opacity = partOf(share, 0.6 + index * 0.1, 0.7 + index * 0.1).toFixed(3);
       });
     } else if (style === 'signal') {
       drawing.querySelectorAll('.pr-wave').forEach((wave, index) => {
@@ -154,7 +240,7 @@
     let start = null;        // where the finger started (while a pull might be starting)
     let down = 0;            // how far the page is down now
     let share = 0;           // 0 to 1: how much of the full pull
-    let style = 'ring';
+    let style = 'buzz';
     let drawing = null;
     let busy = false;        // refreshing, or gliding back
     let frameAsked = false;
@@ -167,7 +253,8 @@
     function makeDrawing() {
       style = styleNow();
       box.innerHTML = '<svg class="pr-pin pr-' + style + '" viewBox="-16 -18 64 74" width="64" height="74">' +
-        extraDrawing(style) + PIN_DRAWING + '</svg>';
+        extraDrawing(style) + (style === 'buzz' ? '<g class="pr-body">' + PIN_DRAWING + '</g>' : PIN_DRAWING) +
+        overDrawing(style) + '</svg>';
       drawing = box.firstChild;
     }
 

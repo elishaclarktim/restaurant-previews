@@ -17638,9 +17638,7 @@ html.event-feed-open .dm-hue {
 }
 
 /* the parts that animate turn around (or grow from) their own middle */
-.pr-pin .pr-ring,
 .pr-pin .pr-lens,
-.pr-pin .pr-rays,
 .pr-pin .pr-ping,
 .pr-pin .pr-dot,
 .pr-pin .pr-head {
@@ -17662,7 +17660,7 @@ html.event-feed-open .dm-hue {
 }
 
 /* full pull: what's around the head glows a little */
-.pr-box.ready .pr-pin > :not(.pr-head):not(line):not(circle[opacity]) {
+.pr-box.ready .pr-pin > :not(.pr-head):not(line):not(circle[opacity]):not(.pr-body):not(.pr-buzz-bits) {
   filter: drop-shadow(0 0 3px rgba(255, 255, 255, .7))
 }
 
@@ -17677,24 +17675,106 @@ html.event-feed-open .dm-hue {
   }
 }
 
-/* --- Notifications: the ring spins --- */
-.pr-box.refreshing .pr-ring {
-  stroke-dashoffset: 58 !important;
-  animation: pr-spin .8s linear infinite
+/* --- Notifications: the pin buzzes like a phone on vibrate --- */
+.pr-buzz-mark {
+  opacity: 0
 }
 
-@keyframes pr-spin {
-  from {
-    transform: rotate(-90deg)
+.pr-buzz-bit {
+  opacity: 0
+}
+
+.pr-pin .pr-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100% /* it shakes from the bottom of its stick */
+}
+
+.pr-pin .pr-buzz-left,
+.pr-pin .pr-buzz-right,
+.pr-pin .pr-buzz-bit {
+  transform-box: fill-box;
+  transform-origin: center
+}
+
+/* a full pull: one little shiver, so you feel it's ready */
+.pr-body.pr-shiver {
+  animation: pr-buzz-shake .09s linear 3
+}
+
+/* refreshing: the pin shakes fast, the marks pulse outward, the dashes fly off */
+.pr-box.refreshing .pr-body {
+  animation: pr-buzz-shake .1s linear infinite
+}
+
+@keyframes pr-buzz-shake {
+  0%,
+  100% {
+    transform: rotate(0)
   }
 
-  to {
-    transform: rotate(270deg)
+  25% {
+    transform: rotate(-5deg)
+  }
+
+  75% {
+    transform: rotate(5deg)
   }
 }
 
-.pr-ring {
-  transform: rotate(-90deg)
+.pr-box.refreshing .pr-buzz-left {
+  animation: pr-buzz-out-left .5s ease-out infinite
+}
+
+.pr-box.refreshing .pr-buzz-right {
+  animation: pr-buzz-out-right .5s ease-out infinite
+}
+
+.pr-box.refreshing .pr-buzz-mark:nth-child(n+3) {
+  animation-delay: .12s
+}
+
+@keyframes pr-buzz-out-left {
+  0% {
+    opacity: 1;
+    transform: translateX(2px)
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(-5px)
+  }
+}
+
+@keyframes pr-buzz-out-right {
+  0% {
+    opacity: 1;
+    transform: translateX(-2px)
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(5px)
+  }
+}
+
+.pr-box.refreshing .pr-buzz-bit {
+  animation: pr-buzz-fly .42s ease-out infinite
+}
+
+@keyframes pr-buzz-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(.6)
+  }
+
+  25% {
+    opacity: 1
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--fly-x), var(--fly-y)) scale(1)
+  }
 }
 
 /* --- Messages: the dots bounce, like someone typing --- */
@@ -17747,28 +17827,90 @@ html.event-feed-open .dm-hue {
   }
 }
 
-/* --- Events: the rays burst out, like fireworks --- */
-.pr-box.refreshing .pr-ray {
+/* --- Events: the pin's head is a mirror ball that spins and throws light --- */
+.pr-disco-ball,
+.pr-disco-beams,
+.pr-disco-sparkle {
+  opacity: 0
+}
+
+.pr-disco-beam {
+  opacity: .7
+}
+
+.pr-pin .pr-disco-beams,
+.pr-pin .pr-disco-sparkle {
+  transform-box: fill-box;
+  transform-origin: center
+}
+
+.pr-box.refreshing .pr-disco-ball,
+.pr-box.refreshing .pr-disco-beams {
   opacity: 1 !important
 }
 
-.pr-box.refreshing .pr-rays {
-  animation: pr-burst .9s cubic-bezier(.2, .8, .3, 1) infinite
+/* the mirrors slide by one repeat, over and over: the ball turns */
+.pr-box.refreshing .pr-disco-tiles {
+  animation: pr-disco-turn .5s linear infinite
 }
 
-@keyframes pr-burst {
-  0% {
-    transform: scale(.75) rotate(0);
-    opacity: 1
+@keyframes pr-disco-turn {
+  from {
+    transform: translateX(0)
   }
 
-  70% {
-    opacity: .9
+  to {
+    transform: translateX(var(--tile-repeat))
+  }
+}
+
+/* the beams sweep around the room, flickering a little */
+.pr-box.refreshing .pr-disco-beams {
+  animation: pr-disco-sweep 2.4s linear infinite
+}
+
+@keyframes pr-disco-sweep {
+  from {
+    transform: rotate(0)
   }
 
+  to {
+    transform: rotate(360deg)
+  }
+}
+
+.pr-box.refreshing .pr-disco-beam {
+  animation: pr-disco-flicker .6s ease-in-out infinite alternate
+}
+
+.pr-box.refreshing .pr-disco-beam:nth-child(odd) {
+  animation-delay: .3s
+}
+
+@keyframes pr-disco-flicker {
+  from {
+    opacity: .25
+  }
+
+  to {
+    opacity: .85
+  }
+}
+
+.pr-box.refreshing .pr-disco-sparkle {
+  animation: pr-disco-twinkle .7s ease-in-out infinite
+}
+
+@keyframes pr-disco-twinkle {
+  0%,
   100% {
-    transform: scale(1.45) rotate(22deg);
-    opacity: 0
+    opacity: 0;
+    transform: scale(.4) rotate(0)
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.1) rotate(45deg)
   }
 }
 

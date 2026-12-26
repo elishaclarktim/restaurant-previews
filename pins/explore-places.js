@@ -2616,7 +2616,7 @@
     start();
   }
 
-  /* pulling the events down from the first one refreshes them (pull-refresh.js "spark": rays
+  /* pulling the events down from the first one refreshes them (pull-refresh.js "disco": a mirror ball
      grow around the pin, then burst like fireworks): every calendar is asked again for its
      events, then this city's events are drawn fresh */
   function followPullToRefresh() {
@@ -2628,7 +2628,7 @@
       scroller: thisFeed.list,
       mover: thisFeed.overlay.querySelector('.ef-list-wrap'),
       boxIn: thisFeed.overlay.querySelector('.ef-column'),
-      style: 'spark',
+      style: 'disco',
       canStart: () => feed === thisFeed && !thisFeed.details,
       refresh: async () => {
         await window.PinsExplore.refresh();

@@ -15938,7 +15938,7 @@
      (Search and Trending). Each one really loads again: your account's posts, likes, comments
      and friends from the server (when you're signed in to it), then the page is drawn fresh.
      Inside a chat there's no pull (pulling down there is for reading older messages). */
-  const EXPLORE_PULL_LOOK = { alerts: 'ring', dm: 'chat', search: 'lens', trending: 'lens' };
+  const EXPLORE_PULL_LOOK = { alerts: 'buzz', dm: 'chat', search: 'lens', trending: 'lens' };
   const freshFromTheServer = () => (cloudOn() ? syncWithCloud() : Promise.resolve()).catch(() => {});
 
   async function refreshExplorePage() {
@@ -15967,7 +15967,7 @@
   window.PinsPullRefresh.attach({
     scroller: exBody,
     boxIn: exEl,
-    style: () => EXPLORE_PULL_LOOK[exMode] || 'ring',
+    style: () => EXPLORE_PULL_LOOK[exMode] || 'buzz',
     canStart: () => !exEl.hidden && Boolean(exMode) && !(exMode === 'dm' && dmPeer),
     refresh: refreshExplorePage
   });
