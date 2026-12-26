@@ -5016,7 +5016,11 @@
         exBody.innerHTML = trendBody();
       }
       if (mode !== 'dm') exBody.scrollTop = 0;
+      // the page's look for each kind (style.css "Search, Notifications and Messages as pages")
+      exEl.dataset.mode = mode;
       if (!exEl.hidden && was && !exEl.classList.contains('ex-out')) return mode === 'search' && $('#exQ').focus();
+      // a page like the events and city pages: the side bar steps away and the map blurs behind it
+      document.documentElement.classList.add('explore-page-open');
       exEl.hidden = false;
       exEl.classList.remove('ex-out');
       // grow out of the button that opened it
@@ -5033,6 +5037,8 @@
 
     function closeExplore(animate) {
       if (exEl.hidden) return;
+      // the side bar glides back while the page goes away
+      document.documentElement.classList.remove('explore-page-open');
       for (const sel of Object.values(EX_BTN)) $(sel).classList.remove('on');
       exMode = null;
       dmPeer = null;
@@ -15398,7 +15404,15 @@
       });
     }
   })();
-  $('#exClose').onclick = () => tuckExplore();
+  // the back arrow: in a chat, back to all your messages; otherwise the page tucks into its button
+  $('#exClose').onclick = () => {
+    const inAChat = exMode === 'dm' && dmPeer;
+    if (inAChat) {
+      closeThreadToRow();
+      return;
+    }
+    tuckExplore();
+  };
   exBody.addEventListener('click', onAct);
   // (there's no "my location" arrow button anymore: the Pin in button sits in that corner now,
   //  and your profile button already takes you to where you are)

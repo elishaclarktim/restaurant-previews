@@ -1928,7 +1928,7 @@
     }
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GROW_MS });
     // keyboard focus moves into the page (its first button: the close or shrink button)
-    const firstButton = page.querySelector('.cp-close, .cp-tools button, button');
+    const firstButton = page.querySelector('.cp-back, .cp-close, .cp-tools button, button');
     if (firstButton) firstButton.focus({ preventScroll: true });
     return true;
   }
@@ -2145,6 +2145,10 @@
     const viewer = whoIsLooking(cityPage);
     page.innerHTML =
       `<header class="cp-cover" style="${tieDyeStyle(city.name)}">` +
+        // the back arrow, top left, on the same line as the city's name
+        '<button type="button" class="cp-back" aria-label="Back">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>' +
+        '</button>' +
 
         '<div class="cp-cover-words">' +
           '<p class="cp-kicker">City page</p>' +
@@ -2170,6 +2174,13 @@
         `<section class="cp-part cp-eat" data-part="eat"><h3 class="cp-part-title">Top Restaurants <small>Voted by locals · ${monthName()}</small></h3><ol class="cp-restaurants"></ol></section>` +
         '<section class="cp-part cp-board" data-part="board"><h3 class="cp-part-title">Town Square<span class="cp-dot" hidden></span></h3><div class="cp-composer"></div><div class="cp-kind-filter" role="group" aria-label="Show"></div><ol class="cp-posts"></ol></section>' +
       '</div>';
+
+    // the back arrow takes you back to the map, the same way a swipe does
+    const backButton = page.querySelector('.cp-back');
+    backButton.addEventListener('click', event => {
+      event.stopPropagation();
+      minimizeCityPage();
+    });
 
     for (const tab of page.querySelectorAll('.cp-tabs button')) {
       tab.addEventListener('click', () => showPart(tab.dataset.part));

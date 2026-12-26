@@ -16412,3 +16412,273 @@ html.glass-lens .region-button::after {
 .city-page.pull-returning {
   transition: transform .36s cubic-bezier(.2, .9, .3, 1.1) !important
 }
+
+/* ======================================================================
+   Search, Notifications, Messages and Trending as pages, like the events, city and Pin in pages:
+   the whole screen over the blurred map, the side bar stepping away to the right, a column down
+   the middle with a big title at the top, a glass back arrow top left, and each group of things
+   on its own dark glass card. (app.js openExplore adds html.explore-page-open and #explore[data-mode].)
+   Swiping it away still tucks it into its button; in a chat, a swipe right goes back to all messages.
+   ====================================================================== */
+html.explore-page-open .dock,
+html.explore-page-open .pin-it,
+html.explore-page-open .locate-btn {
+  translate: 180% 0;
+  scale: .55;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: translate .55s cubic-bezier(.6, 0, .8, .4), scale .55s cubic-bezier(.6, 0, .8, .4), opacity .45s ease .1s
+}
+
+html.explore-page-open #map {
+  filter: blur(12px)
+}
+
+html.explore-page-open .region-switcher,
+html.explore-page-open .weather-corner {
+  opacity: 0 !important;
+  pointer-events: none !important
+}
+
+/* the page: the whole screen, see-through */
+#explore,
+.explore.ex-ghost {
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: auto;
+  padding: calc(10px + var(--sat, 0px)) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: rgba(4, 6, 10, .14);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none
+}
+
+/* opening: it grows out of its button (the origin is set by app.js), like the other pages */
+#explore.ex-in {
+  animation: pin-page-in .38s var(--ease)
+}
+
+/* the top: the back arrow on the left, the title big in the middle */
+#explore .ex-top {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 6px 16px 14px;
+  border: 0;
+  background: none;
+  box-sizing: border-box
+}
+
+#explore #exClose {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  right: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(20, 22, 26, .6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14)
+}
+
+#explore .ex-head {
+  padding: 0 48px;
+  text-align: center
+}
+
+#explore .ex-head h2 {
+  margin: 2px 0 0;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  color: #fff
+}
+
+#explore .ex-head p {
+  margin: 4px 0 0;
+  color: rgba(255, 255, 255, .55);
+  font-size: 12px;
+  font-weight: 550
+}
+
+/* the search box: a soft glass pill, next to the back arrow */
+#explore[data-mode="search"] .ex-head {
+  padding: 0 0 0 48px;
+  text-align: left
+}
+
+#explore .ex-search {
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(12, 13, 15, .82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1)
+}
+
+#explore .ex-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .35)
+}
+
+/* a chat's top: the person, in the middle */
+#explore .dm-head {
+  justify-content: center;
+  padding-left: 0
+}
+
+#explore .dm-head > .ic {
+  display: none; /* the back arrow on the left does this (and a swipe right) */
+}
+
+/* the column down the middle, fading away at the top and bottom as it scrolls */
+#explore .ex-body {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 4px 16px calc(40px + var(--sab, 0px));
+  box-sizing: border-box;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 40px), transparent)
+}
+
+#explore .ex-body::-webkit-scrollbar {
+  display: none
+}
+
+/* section titles: small capitals, like the city page's */
+#explore .ex-h,
+#explore .nt-sec {
+  margin: 18px 4px 8px;
+  color: rgba(255, 255, 255, .6);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase
+}
+
+#explore .ex-body > .ex-h:first-child,
+#explore .ex-body > .nt-sec:first-child {
+  margin-top: 4px
+}
+
+/* each group on its own dark glass card */
+#explore .nt-list,
+#explore .ex-list,
+#explore .dm-friends,
+#explore .ex-none,
+#explore .dm-empty {
+  padding: 8px;
+  border-radius: 22px;
+  background: rgba(12, 13, 15, .82);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .07),
+    0 0 22px rgba(255, 255, 255, .05),
+    0 18px 40px rgba(0, 0, 0, .35)
+}
+
+#explore .dm-friends {
+  padding: 12px 10px
+}
+
+#explore .ex-none,
+#explore .dm-empty {
+  padding: 22px 16px;
+  text-align: center
+}
+
+/* the rows inside a card: soft, no lines between them */
+#explore .nt-row,
+#explore .ex-row {
+  border: 0;
+  border-radius: 16px;
+  background: none
+}
+
+#explore .nt-row:hover,
+#explore .ex-row:hover {
+  background: rgba(255, 255, 255, .05)
+}
+
+/* search's photo grid and chips: rounder, like the city page's tiles */
+#explore .ex-grid .tile {
+  border-radius: 18px;
+  overflow: hidden
+}
+
+#explore .ex-chips .chip-btn {
+  border: 0;
+  background: rgba(12, 13, 15, .82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1)
+}
+
+/* the message box: a glass pill at the bottom of the column */
+#explore .ex-foot {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px 16px calc(12px + var(--sab, 0px));
+  box-sizing: border-box;
+  border: 0;
+  background: none
+}
+
+#explore .ex-foot input {
+  border: 0;
+  border-radius: 999px;
+  background: rgba(12, 13, 15, .86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1)
+}
+
+@media (prefers-reduced-motion:reduce) {
+  #explore.ex-in {
+    animation: none
+  }
+}
+
+/* ---------- the city page's back arrow: a glass circle in the top left, level with the city's name
+   (the same look as the back arrow on Search, Notifications and Messages) ---------- */
+.cp-cover {
+  position: relative;
+  padding-left: 56px;
+  padding-right: 56px
+}
+
+.cp-back {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 22, 26, .6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .15s ease, background .15s ease
+}
+
+.cp-back:active {
+  transform: scale(.92);
+  background: rgba(20, 22, 26, .8)
+}
+
+.cp-back svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
