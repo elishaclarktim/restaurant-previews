@@ -16348,3 +16348,40 @@ html.glass-lens .pin-it::after,
 html.glass-lens .region-button::after {
   display: none
 }
+
+/* ---------- the city page's news, in four parts (city-page.js NEWS_SECTIONS) ---------- */
+.cp-news-section + .cp-news-section {
+  margin-top: 18px
+}
+
+.cp-news-heading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted)
+}
+
+/* breaking news stands out in red, with a little pulsing dot */
+.cp-news-breaking .cp-news-heading {
+  color: #ff5a67
+}
+
+.cp-news-breaking .cp-news-heading::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #ff3347;
+  vertical-align: 1px;
+  animation: breaking-pulse 1.6s ease-in-out infinite
+}
+
+@keyframes breaking-pulse {
+  50% {
+    opacity: .3
+  }
+}

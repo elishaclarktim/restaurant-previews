@@ -1639,9 +1639,14 @@
   }
 
   // one station's stories
+  const BUSY_RETRY_MS = 1500; // the feed reader said "too many at once": ask once more after this
   async function loadFeed(feed) {
     const readerAddress = 'https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(feed.url);
-    const response = await fetch(readerAddress);
+    let response = await fetch(readerAddress);
+    if (response.status === 429) {
+      await new Promise(resolve => setTimeout(resolve, BUSY_RETRY_MS));
+      response = await fetch(readerAddress);
+    }
     if (!response.ok) {
       throw new Error(`${feed.name} answered with ${response.status}`);
     }
@@ -1976,11 +1981,182 @@
     }));
   }
 
+  /* ---------- the city page's news, in four parts ----------
+     - Breaking news: police, fire, crashes, storms, closures and other alerts from the last day
+     - Local headlines: the stations' own news (loadHeadlines above)
+     - Traffic & roads: crashes, closures, lanes, detours, roadwork and VDOT / FDOT notices
+     - Community announcements: the city's government, schools, libraries and parks
+     Breaking news, traffic and community come from Google News searches for the city (read through
+     rss2json like the stations' feeds). Each search names the state, and only stories that mention
+     the city or its area are kept, so a Norfolk in another state doesn't get mixed in. */
+  const SECTION_STORIES = 5;        // stories shown in each part
+  const BREAKING_FROM_LAST_HOURS = 24;
+  // the wider area a city's news often names instead of the city itself
+  const AREA_OF_CITY = {
+    Norfolk: 'Hampton Roads',
+    'Virginia Beach': 'Hampton Roads',
+    Chesapeake: 'Hampton Roads',
+    Portsmouth: 'Hampton Roads',
+    Suffolk: 'Hampton Roads',
+    Hampton: 'Hampton Roads',
+    'Newport News': 'Hampton Roads',
+    Arlington: 'Northern Virginia',
+    Alexandria: 'Northern Virginia',
+    Richmond: 'Central Virginia',
+    Roanoke: 'Roanoke Valley',
+    Lynchburg: 'Central Virginia',
+    Miami: 'South Florida',
+    'Fort Lauderdale': 'South Florida',
+    Orlando: 'Central Florida',
+    Tampa: 'Tampa Bay',
+    'St. Petersburg': 'Tampa Bay',
+    Jacksonville: 'First Coast',
+    Tallahassee: 'Big Bend',
+    'Florida Keys': 'Monroe County'
+  };
+  // not news: obituaries, job ads, betting, and "watch the 6 p.m. news" listings
+  const NOT_NEWS = /obituar|funeral home|\bjobs?\b|hiring|openings|prediction|\bodds\b|betting|\bat \d{1,2}(:\d\d)? ?[ap]\.?m\.?\s*$|^watch\b|^live:/i;
+  const BREAKING_WORDS = /breaking|police|fire|shooting|shot|stabbing|crash|killed|dies|dead|injured|emergency|alert|warning|evacuat|missing|closed|closure|storm|flood|tornado|hurricane|outage|lockdown|arrest|charged/i;
+  // (not plain "road": "Sewells Point Road" or "Hampton Roads" in a crime story isn't traffic news)
+  const TRAFFIC_WORDS = /traffic|crash|\broad ?(closure|closed|work|construction)|roads? (closed|closing|reopen)|roadway|\blanes?\b|detour|bridge|tunnel|interstate|\bi-\d+|highway|vdot|fdot|paving|commute|toll|express lanes|\bramp\b|interchange|wreck|overturned|backup|delays?\b/i;
+  const CRIME_WORDS = /shoot|shot\b|stab|homicide|murder|robbery|gunman/i;
+  const COMMUNITY_WORDS = /council|school board|public schools|library|parks|recreation|volunteer|festival|parade|community|neighborhood|town hall|announces|grant|public meeting|cleanup|food drive|donat|museum|celebrat|opening|ribbon|holiday (schedule|closures)|city hall|mayor/i;
+
+  function googleNewsFeed(name, searchWords) {
+    const address = 'https://news.google.com/rss/search?q=' + encodeURIComponent(searchWords) +
+      '&hl=en-US&gl=US&ceid=US:en';
+    return { name, url: address, fromGoogleNews: true };
+  }
+
+  function topicFeedsFor(city) {
+    const state = STATE_NAMES[city.state] || city.state;
+    const name = city.name;
+    const quoted = `"${name}"`;
+    // (two searches a city: the feed reader only takes a few new searches a day from one connection)
+    return {
+      traffic: googleNewsFeed('Traffic', `${quoted} ${state} (traffic OR crash OR "road closure" OR lanes OR detour OR roadwork OR VDOT OR FDOT OR bridge OR interstate) when:3d`),
+      community: googleNewsFeed('Community', `("City of ${name}" OR "${name} City Council" OR "${name} Public Library" OR "${name} Public Schools" OR "${name} Parks" OR "${name} community") ${state} when:7d`)
+    };
+  }
+
+  // a Google News headline ends with " - Source": the source goes where the station's name goes
+  function tidyGoogleStory(story) {
+    const dash = story.title.lastIndexOf(' - ');
+    if (dash > 20) {
+      story.source = story.title.slice(dash + 3).trim();
+      story.title = story.title.slice(0, dash).trim();
+    }
+    // Google's "summary" is just the headline and source again
+    story.summary = '';
+    return story;
+  }
+
+  function mentionsCityOrArea(story, city) {
+    const words = (story.title + ' ' + story.summary).toLowerCase();
+    const area = AREA_OF_CITY[city.name];
+    return words.includes(city.name.toLowerCase()) || Boolean(area && words.includes(area.toLowerCase()));
+  }
+
+  // each search is remembered for a while, so opening a city page again doesn't ask again
+  const TOPIC_KEPT_MINUTES = 10;
+  const topicsLoaded = new Map(); // search address → { at, stories }
+  async function loadTopic(feed, city) {
+    const kept = topicsLoaded.get(feed.url);
+    if (kept && Date.now() - kept.at < TOPIC_KEPT_MINUTES * 60 * 1000) return kept.stories;
+    const stories = await loadFeed(feed);
+    const chosen = stories
+      .map(tidyGoogleStory)
+      .filter(story => !NOT_NEWS.test(story.title) && mentionsCityOrArea(story, city))
+      .sort((first, second) => timeOf(second) - timeOf(first));
+    topicsLoaded.set(feed.url, { at: Date.now(), stories: chosen });
+    return chosen;
+  }
+
+  // the searches go out a moment apart (the feed reader turns away many at once)
+  const SEARCH_GAP_MS = 350;
+  function loadTopicAfter(waitMs, feed, city) {
+    return new Promise(resolve => setTimeout(resolve, waitMs)).then(() => loadTopic(feed, city));
+  }
+
+  // the same story told by two stations: kept once (by the first words of the headline)
+  function storyKey(story) {
+    return story.title.toLowerCase().replace(/[^a-z0-9 ]/g, '').slice(0, 50);
+  }
+
+  // the words that matter in a headline (longer than 3 letters)
+  function mainWords(story) {
+    return new Set(story.title.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(word => word.length > 3));
+  }
+  const SAME_STORY_SHARE = 0.5; // headlines sharing half their main words tell the same story
+
+  function sameStory(first, second) {
+    let shared = 0;
+    for (const word of first) {
+      if (second.has(word)) shared++;
+    }
+    const smaller = Math.min(first.size, second.size) || 1;
+    return shared / smaller >= SAME_STORY_SHARE;
+  }
+
+  // taken: the stories already shown in another part ({ keys, wordSets }), so none shows twice
+  function takeNew(stories, taken, howMany, keep) {
+    const chosen = [];
+    for (const story of stories) {
+      if (chosen.length === howMany) break;
+      const key = storyKey(story);
+      if (taken.keys.has(key)) continue;
+      if (keep && !keep(story)) continue;
+      const words = mainWords(story);
+      const toldAlready = taken.wordSets.some(otherWords => sameStory(words, otherWords));
+      if (toldAlready) continue;
+      taken.keys.add(key);
+      taken.wordSets.push(words);
+      chosen.push(story);
+    }
+    return chosen;
+  }
+
+  // all four parts for a city: { breaking, local, traffic, community } (any part can be empty)
+  async function loadNewsSections(city) {
+    const feeds = topicFeedsFor(city);
+    const [localAnswer, trafficAnswer, communityAnswer] = await Promise.allSettled([
+      loadHeadlines(city),
+      loadTopicAfter(SEARCH_GAP_MS, feeds.traffic, city),
+      loadTopicAfter(SEARCH_GAP_MS * 2, feeds.community, city)
+    ]);
+    const nothingLoaded = [localAnswer, trafficAnswer, communityAnswer]
+      .every(answer => answer.status !== 'fulfilled');
+    if (nothingLoaded) throw new Error('None of the news loaded');
+    const local = localAnswer.status === 'fulfilled' ? localAnswer.value : [];
+    const searched = answer => (answer.status === 'fulfilled' ? answer.value : []);
+    const recentEnough = Date.now() - BREAKING_FROM_LAST_HOURS * 60 * 60 * 1000;
+    const isRecent = story => story.publishedAt && story.publishedAt.getTime() >= recentEnough;
+    const taken = { keys: new Set(), wordSets: [] };
+    const newestFirst = (first, second) => timeOf(second) - timeOf(first);
+    const isTraffic = story => TRAFFIC_WORDS.test(story.title) && !CRIME_WORDS.test(story.title);
+    // traffic first (so a crash on the interstate goes here, not under breaking):
+    // the search, plus the stations' own road stories
+    const trafficCandidates = searched(trafficAnswer).concat(local.filter(isTraffic)).sort(newestFirst);
+    const traffic = takeNew(trafficCandidates, taken, SECTION_STORIES, isTraffic);
+    // breaking: the stations' alert stories from the last day (plus any the searches found)
+    const everything = local.concat(searched(trafficAnswer), searched(communityAnswer)).sort(newestFirst);
+    const breaking = takeNew(everything, taken, SECTION_STORIES,
+      story => isRecent(story) && BREAKING_WORDS.test(story.title));
+    // community: the search, plus the stations' stories about the city's council, schools, parks...
+    const isCommunity = story => COMMUNITY_WORDS.test(story.title) && !CRIME_WORDS.test(story.title);
+    const communityCandidates = searched(communityAnswer).concat(local.filter(isCommunity)).sort(newestFirst);
+    const community = takeNew(communityCandidates, taken, SECTION_STORIES,
+      story => !BREAKING_WORDS.test(story.title) || isCommunity(story));
+    const headlines = takeNew(local, taken, SECTION_STORIES + 3);
+    return { breaking, local: headlines, traffic, community };
+  }
+
   window.PinsCityNews = {
     allCities,
     closestCity,
     cityPinNear,
     loadHeadlines,
+    loadNewsSections,
     makeHeadlineRow,
     makeLocalSiteLinks,
     backToSmallWindow,

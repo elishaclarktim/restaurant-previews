@@ -2683,6 +2683,14 @@
 
   /* ---------- local news (from city-news.js) ---------- */
 
+  // the news parts, in order: [which part, its heading, what it says when there's nothing]
+  const NEWS_SECTIONS = [
+    ['breaking', 'Breaking news', 'Nothing breaking right now.'],
+    ['local', 'Local headlines', 'No local headlines right now.'],
+    ['traffic', 'Traffic & roads', 'No traffic or road news right now.'],
+    ['community', 'Community announcements', 'No community announcements right now.']
+  ];
+
   async function drawNews(city) {
     const box = page.querySelector('.cp-news-list');
     const news = window.PinsCityNews;
@@ -2691,19 +2699,38 @@
       return;
     }
     try {
-      const headlines = await news.loadHeadlines(city);
+      // four parts: breaking news, local headlines, traffic & roads, community announcements
+      const sections = await news.loadNewsSections(city);
       if (pageCity !== city) {
         return; // closed (or another city opened) while it loaded
       }
       const scrolledTo = box.scrollTop;
       box.innerHTML = '';
-      const list = document.createElement('ol');
-      list.className = 'cn-list';
-      showingHeadlines = headlines.slice(0, 8);
-      for (const headline of showingHeadlines) {
-        list.appendChild(news.makeHeadlineRow(headline, false));
+      showingHeadlines = [];
+      for (const [key, heading, whenEmpty] of NEWS_SECTIONS) {
+        const stories = sections[key] || [];
+        const part = document.createElement('div');
+        part.className = `cp-news-section cp-news-${key}`;
+        const title = document.createElement('h4');
+        title.className = 'cp-news-heading';
+        title.textContent = heading;
+        part.appendChild(title);
+        if (!stories.length) {
+          const note = document.createElement('p');
+          note.className = 'cp-note';
+          note.textContent = whenEmpty;
+          part.appendChild(note);
+        } else {
+          const list = document.createElement('ol');
+          list.className = 'cn-list';
+          for (const headline of stories) {
+            list.appendChild(news.makeHeadlineRow(headline, false));
+          }
+          part.appendChild(list);
+          showingHeadlines.push(...stories);
+        }
+        box.appendChild(part);
       }
-      box.appendChild(list);
       box.appendChild(news.makeLocalSiteLinks(city, 'More local news'));
       box.scrollTop = scrolledTo;
       updateDots(city);
