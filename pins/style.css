@@ -18499,3 +18499,99 @@ img.tile-shown {
 .pin-choice.on .pin-choice-word {
   text-shadow: none
 }
+
+
+/* ---------- Pin in's colors: the whole ring shows, the row fades at its sides ----------
+   The row had almost no room around the swatches, so a picked swatch's ring was cut off. Now
+   there's room for it, and the row fades out at both sides as it scrolls instead of being cut. */
+.pin-colors {
+  padding: 8px 16px;
+  margin: -4px -6px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%)
+}
+
+/* the ring: a round white line with a little space between it and the swatch (the card shows
+   through the space). It's its own circle, since older iPhones draw outlines square. */
+.pin-color {
+  position: relative
+}
+
+.pin-color::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  pointer-events: none;
+  transition: border-color .15s ease
+}
+
+.pin-color.on {
+  transform: scale(1.06);
+  box-shadow: none
+}
+
+.pin-color.on::after {
+  border-color: #fff
+}
+
+/* the colorful swatch, while its color dropdown is open: a softer ring */
+.pin-color-mix[aria-expanded="true"]:not(.on)::after {
+  border-color: rgba(255, 255, 255, .5)
+}
+
+/* ---------- the color dropdown in Pin in (the same choices as the profile's color page) ---------- */
+.post-color-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .32s cubic-bezier(.2, .8, .2, 1), opacity .25s ease
+}
+
+.post-color-panel.open {
+  grid-template-rows: 1fr;
+  opacity: 1
+}
+
+.post-color-inner {
+  min-height: 0;
+  overflow: hidden
+}
+
+.post-color-panel.open .post-color-inner {
+  padding-top: 12px
+}
+
+.post-color-panel .color-grid {
+  margin-top: 10px
+}
+
+.post-color-panel .post-color-surprise {
+  display: block;
+  width: 100%;
+  margin-top: 12px
+}
+
+/* ---------- the time dial: straight up and down only ----------
+   The wheels could also slide sideways (a long day like "Sat, Dec 27" was wider than its column),
+   and the picked row grew a little, so the numbers shifted around. Now they only scroll up and down. */
+.dial-wheel {
+  overflow-x: hidden;
+  touch-action: pan-y;
+  overscroll-behavior: contain
+}
+
+.dial-wheels {
+  touch-action: pan-y
+}
+
+.dial-row {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color .15s
+}
+
+.dial-row.picked {
+  transform: none
+}

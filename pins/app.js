@@ -10506,6 +10506,7 @@
         <section class="pin-card">
           <h3 class="pin-card-title">Color</h3>
           ${pinColorsHtml()}
+          ${postColorPanelHtml()}
         </section>
         <section class="pin-card">
           <h3 class="pin-card-title">Caption</h3>
@@ -10901,17 +10902,76 @@
       showPlaceInTitle();
     }
   });
-  // a tap on the empty space around Pin in's cards closes it (asking first if you've started a post)
-  $('#sheet').addEventListener('click', event => {
-    const isPinIn = view && view.v === 'compose';
-    if (!isPinIn) {
+  /* Leaving Pin in: only the back button, or a swipe in from the left edge of the screen (a tap
+     on the empty space around the cards or on the map doesn't close it anymore: too easy by accident).
+     The page follows your finger to the right; let go far enough (or flick) and it slides away. If
+     you've started a post, it asks first (save a draft, discard, or keep editing). */
+  const PIN_IN_EDGE = 28;            // a swipe has to start this close to the left edge
+  const PIN_IN_SWIPE_AWAY = 90;      // pixels to the right that close it
+  const PIN_IN_FLICK = 0.5;          // or a quick flick (pixels per millisecond)
+  let pinInSwipe = null;
+
+  document.addEventListener('touchstart', event => {
+    const isPinIn = view && view.v === 'compose' && !$('#sheet').hidden;
+    if (!isPinIn || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    if (touch.clientX > PIN_IN_EDGE) return;
+    pinInSwipe = { x: touch.clientX, y: touch.clientY, following: false, lastX: touch.clientX, lastTime: event.timeStamp, speed: 0 };
+  }, { passive: true });
+
+  document.addEventListener('touchmove', event => {
+    if (!pinInSwipe) return;
+    const touch = event.touches[0];
+    const movedRight = touch.clientX - pinInSwipe.x;
+    const movedUpOrDown = Math.abs(touch.clientY - pinInSwipe.y);
+    if (!pinInSwipe.following) {
+      if (movedUpOrDown > 14 && movedUpOrDown > movedRight) {
+        pinInSwipe = null; // scrolling, not a swipe
+        return;
+      }
+      if (movedRight < 10) return;
+      pinInSwipe.following = true;
+      $('#sheet').style.transition = 'none';
+    }
+    event.preventDefault();
+    const timePassed = Math.max(1, event.timeStamp - pinInSwipe.lastTime);
+    pinInSwipe.speed = pinInSwipe.speed * 0.4 + ((touch.clientX - pinInSwipe.lastX) / timePassed) * 0.6;
+    pinInSwipe.lastX = touch.clientX;
+    pinInSwipe.lastTime = event.timeStamp;
+    $('#sheet').style.translate = Math.max(0, movedRight) + 'px 0';
+  }, { passive: false });
+
+  function endPinInSwipe(event) {
+    if (!pinInSwipe) return;
+    const swipe = pinInSwipe;
+    pinInSwipe = null;
+    if (!swipe.following) return;
+    const sheet = $('#sheet');
+    const touch = event.changedTouches && event.changedTouches[0];
+    const movedRight = touch ? touch.clientX - swipe.x : 0;
+    const farEnough = event.type !== 'touchcancel' && (movedRight > PIN_IN_SWIPE_AWAY || (swipe.speed > PIN_IN_FLICK && movedRight > 30));
+    const GLIDE = 'translate .3s cubic-bezier(.2, .8, .2, 1)';
+    sheet.style.transition = GLIDE;
+    if (farEnough && !composeHasWork()) {
+      // nothing started: it slides away to the right, and the side bar glides back
+      sheet.style.translate = window.innerWidth + 'px 0';
+      document.documentElement.classList.remove('pin-in-open');
+      setTimeout(() => {
+        hideSheet();
+        sheet.style.transition = '';
+        sheet.style.translate = '';
+      }, 300);
       return;
     }
-    const tappedSomething = event.target.closest('.pin-card, .pin-head, .scheduled-pins, a, button, input, textarea, select, label');
-    if (!tappedSomething) {
-      askBeforeLeavingPinIn();
-    }
-  });
+    // springs back (and if you swiped far enough with a post started, it asks what to do with it)
+    sheet.style.translate = '';
+    setTimeout(() => {
+      sheet.style.transition = '';
+    }, 300);
+    if (farEnough) askBeforeLeavingPinIn();
+  }
+  document.addEventListener('touchend', endPinInSwipe, { passive: true });
+  document.addEventListener('touchcancel', endPinInSwipe, { passive: true });
 
   function onMapClick(e) {
     if (draft) {
@@ -15652,7 +15712,7 @@
   // picked: the hue that starts out chosen, or 'mix' (the surprise tie-dye)
   function pinColorsHtml(picked = 'mix') {
     const mixOn = picked === 'mix';
-    const mixSwatch = `<button type="button" class="pin-color pin-color-mix${mixOn ? ' on' : ''}" data-pin-hue="mix" role="radio" aria-checked="${mixOn}" aria-label="Surprise tie-dye (tap again for new colors)"></button>`;
+    const mixSwatch = `<button type="button" class="pin-color pin-color-mix${mixOn ? ' on' : ''}" data-pin-hue="mix" role="radio" aria-checked="${mixOn}" aria-label="More colors" aria-haspopup="true" aria-expanded="false"></button>`;
     const swatches = PICKABLE_HUES.map(hue => {
       const [main, after, before] = dyeHuesAround(hue);
       const look = `background: radial-gradient(circle at 30% 30%, ${hueColor(after, 1)}, transparent 60%), radial-gradient(circle at 75% 75%, ${hueColor(before, 1)}, transparent 60%), ${hueColor(main, 1)}`;
@@ -15662,19 +15722,160 @@
     return `<div class="pin-colors" role="radiogroup" aria-label="Your post's color">${mixSwatch}${swatches}</div>`;
   }
 
-  // tapping a swatch: Pin in turns that color (Mix again: new surprise colors)
+  // tapping a swatch: Pin in turns that color. The first one (the colorful one) opens the color
+  // dropdown instead, with the same choices as your profile's color page.
   document.addEventListener('click', event => {
     const swatch = event.target.closest('#sheet .pin-color');
     if (!swatch) return;
     const picked = swatch.dataset.pinHue;
-    paintPinInTieDye(picked === 'mix' ? randomDyeHues() : dyeHuesAround(Number(picked)));
+    if (picked === 'mix') {
+      togglePostColorPanel();
+      return;
+    }
+    paintPinInTieDye(dyeHuesAround(Number(picked)));
     lightUpSwatch(swatch);
+    togglePostColorPanel(false);
+  });
+
+  /* ---------- the color dropdown in Pin in ----------
+     The same choices as your profile's color page: Solid (every color around the wheel), Tie-dye
+     (the ready-made mixes), and Mix your own (pick up to three). A post's colors are kept as spots
+     on the color wheel (so they can blend while you scroll from post to post), so each choice is
+     turned into those: a solid color is that color three times, a mix is its colors' spots. */
+  const POST_SOLID_HUES = [];
+  const POST_HUE_STEP = 15; // the profile's color wheel goes in steps of 15
+  for (let hue = 0; hue < 360; hue += POST_HUE_STEP) POST_SOLID_HUES.push(hue);
+  const MOST_IN_A_POST_MIX = 3; // a post's tie-dye has three colors
+  let postColorTab = 'solid';
+  let postMixDraft = [];        // the hues picked so far for your own mix
+
+  // "#ff5f6d" → its spot on the color wheel (0 to 360)
+  function hueOfColor(hex) {
+    const digits = String(hex).replace('#', '');
+    const red = parseInt(digits.slice(0, 2), 16) / 255;
+    const green = parseInt(digits.slice(2, 4), 16) / 255;
+    const blue = parseInt(digits.slice(4, 6), 16) / 255;
+    const biggest = Math.max(red, green, blue);
+    const spread = biggest - Math.min(red, green, blue);
+    if (!spread) return 0;
+    let hue;
+    if (biggest === red) hue = ((green - blue) / spread) % 6;
+    else if (biggest === green) hue = (blue - red) / spread + 2;
+    else hue = (red - green) / spread + 4;
+    return Math.round((hue * 60 + 360) % 360);
+  }
+
+  // a list of hues made into the post's three colors (two colors: the first comes back as the third)
+  function threeHues(hues) {
+    if (hues.length === 1) return [hues[0], hues[0], hues[0]];
+    if (hues.length === 2) return [hues[0], hues[1], hues[0]];
+    return hues.slice(0, MOST_IN_A_POST_MIX);
+  }
+
+  function postSwatchHtml(hue, action, isOn) {
+    return `<button type="button" class="color-swatch${isOn ? ' on' : ''}" style="background:${hueColor(hue, 1)}"
+      data-post-color="${action}" data-hue="${hue}" aria-label="Color"></button>`;
+  }
+
+  function postMixLook(hues) {
+    return `background: radial-gradient(circle at 25% 30%, ${hueColor(hues[0], 1)}, transparent 62%),
+      radial-gradient(circle at 78% 35%, ${hueColor(hues[1], 1)}, transparent 62%),
+      radial-gradient(circle at 50% 85%, ${hueColor(hues[2], 1)}, transparent 62%), ${hueColor(hues[0], 1)}`;
+  }
+
+  // what's inside the dropdown (drawn again when you switch tabs or pick colors for your mix)
+  function postColorPanelInside() {
+    const current = pinInHues.join();
+    const tabs = `<div class="color-tabs">
+      <button type="button" data-post-color="tab" data-tab="solid" aria-pressed="${postColorTab === 'solid'}">Solid</button>
+      <button type="button" data-post-color="tab" data-tab="dye" aria-pressed="${postColorTab === 'dye'}">Tie-dye</button>
+    </div>`;
+    const surprise = '<button type="button" class="btn post-color-surprise" data-post-color="surprise">Surprise me</button>';
+    if (postColorTab === 'solid') {
+      const swatches = POST_SOLID_HUES.map(hue => postSwatchHtml(hue, 'solid', threeHues([hue]).join() === current)).join('');
+      return `${tabs}<div class="color-grid">${swatches}</div>${surprise}`;
+    }
+    const mixes = DYE_MIXES.map(([name, colors], index) => {
+      const hues = threeHues(colors.map(hueOfColor));
+      return `<button type="button" class="dye-mix${hues.join() === current ? ' on' : ''}" data-post-color="mix" data-mix="${index}">
+        <span style="${postMixLook(hues)}"></span><small>${esc(name)}</small></button>`;
+    }).join('');
+    const slots = [];
+    for (let index = 0; index < MOST_IN_A_POST_MIX; index++) {
+      const hue = postMixDraft[index];
+      slots.push(hue === undefined
+        ? '<span class="mix-slot empty"></span>'
+        : `<button type="button" class="mix-slot" style="background:${hueColor(hue, 1)}" data-post-color="mixremove" data-index="${index}" aria-label="Take this color out"></button>`);
+    }
+    const palette = POST_SOLID_HUES.map(hue => postSwatchHtml(hue, 'mixadd', postMixDraft.includes(hue))).join('');
+    return `${tabs}<div class="dye-mixes">${mixes}</div>
+      <h3 class="ex-h">Mix your own</h3>
+      <div class="mix-slots">${slots.join('')}
+        <button type="button" class="btn primary" data-post-color="mixuse"${postMixDraft.length >= 2 ? '' : ' disabled'}>Use this mix</button>
+      </div>
+      <div class="color-grid">${palette}</div>${surprise}`;
+  }
+
+  function postColorPanelHtml() {
+    return `<div class="post-color-panel" id="postColorPanel" aria-hidden="true"><div class="post-color-inner">${postColorPanelInside()}</div></div>`;
+  }
+
+  function drawPostColorPanel() {
+    const inner = document.querySelector('#postColorPanel .post-color-inner');
+    if (inner) inner.innerHTML = postColorPanelInside();
+  }
+
+  // opens or closes the dropdown (open: true or false; left out: the other way)
+  function togglePostColorPanel(open) {
+    const panel = $('#postColorPanel');
+    if (!panel) return;
+    const opening = open === undefined ? !panel.classList.contains('open') : open;
+    if (opening) drawPostColorPanel();
+    panel.classList.toggle('open', opening);
+    panel.setAttribute('aria-hidden', String(!opening));
+    const mixSwatch = document.querySelector('#sheet .pin-color-mix');
+    if (mixSwatch) mixSwatch.setAttribute('aria-expanded', String(opening));
+  }
+
+  // a color from the dropdown: Pin in turns that color, and the colorful swatch lights up
+  function usePostColors(hues) {
+    paintPinInTieDye(hues);
+    const mixSwatch = document.querySelector('#sheet .pin-color-mix');
+    if (mixSwatch) lightUpSwatch(mixSwatch);
+    drawPostColorPanel();
+  }
+
+  document.addEventListener('click', event => {
+    const control = event.target.closest('#postColorPanel [data-post-color]');
+    if (!control) return;
+    const action = control.dataset.postColor;
+    if (action === 'tab') {
+      postColorTab = control.dataset.tab;
+      drawPostColorPanel();
+    } else if (action === 'solid') {
+      usePostColors(threeHues([Number(control.dataset.hue)]));
+    } else if (action === 'mix') {
+      const colors = DYE_MIXES[Number(control.dataset.mix)][1];
+      usePostColors(threeHues(colors.map(hueOfColor)));
+    } else if (action === 'mixadd') {
+      const hue = Number(control.dataset.hue);
+      if (postMixDraft.includes(hue)) postMixDraft = postMixDraft.filter(other => other !== hue);
+      else if (postMixDraft.length < MOST_IN_A_POST_MIX) postMixDraft.push(hue);
+      drawPostColorPanel();
+    } else if (action === 'mixremove') {
+      postMixDraft.splice(Number(control.dataset.index), 1);
+      drawPostColorPanel();
+    } else if (action === 'mixuse' && postMixDraft.length >= 2) {
+      usePostColors(threeHues(postMixDraft));
+    } else if (action === 'surprise') {
+      usePostColors(randomDyeHues());
+    }
   });
 
   // a tap on Pin in: start a post (or put Pin in away again)
   function pinInTapped() {
     if (!S.me) return openSheet('onboard');
-    if (view && view.v === 'compose') return tuckPin();
+    if (view && view.v === 'compose') return; // Pin in closes with its back button (or a swipe from the left)
     closeAllWindows();
     startCompose();
   }
@@ -15686,7 +15887,7 @@
       return;
     }
     if (!S.me) return openSheet('onboard');
-    if (view && view.v === 'compose') return tuckPin();
+    if (view && view.v === 'compose') return; // Pin in closes with its back button (or a swipe from the left)
     if (pinChoices.open) {
       closePinChoices();
       return;
@@ -16166,8 +16367,7 @@
   });
   map.on('click', () => {
     if (draft) {
-      askBeforeLeavingPinIn(); // tapping the map is one of the two ways out of Pin in
-      return;
+      return; // Pin in only closes with its back button or a swipe from the left edge
     }
     const mapJustMoved = performance.now() - lastMapMoveTime < JUST_MOVED_MS;
     if (mapJustMoved) return;
