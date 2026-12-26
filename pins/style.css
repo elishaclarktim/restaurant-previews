@@ -17561,3 +17561,271 @@ html.event-feed-open .dm-hue {
     animation-duration: 2s
   }
 }
+
+/* the color glows are softened only by their fade-out edge: the big blur filter on them used a lot
+   of the phone's memory (with too little memory left, the phone closes the app) */
+.dm-hue i {
+  filter: none;
+  width: 70vmax;
+  height: 70vmax;
+  -webkit-mask-image: radial-gradient(closest-side, #000, rgba(0, 0, 0, .55) 45%, transparent);
+  mask-image: radial-gradient(closest-side, #000, rgba(0, 0, 0, .55) 45%, transparent)
+}
+
+/* ---------- Search: the photos bigger and closer together ----------
+   No dark edge around each one (no border, nothing dark behind it), only a small gap between
+   them, and they reach closer to the sides of the screen. The corners stay round. */
+#explore[data-mode="search"] .ex-body {
+  padding-left: 8px;
+  padding-right: 8px
+}
+
+#explore[data-mode="search"] .ex-grid {
+  gap: 3px
+}
+
+#explore[data-mode="search"] .ex-grid .tile {
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none
+}
+
+#explore[data-mode="search"] .ex-grid .tile .ph,
+#explore[data-mode="search"] .ex-grid .tile img,
+#explore[data-mode="search"] .ex-grid .tile video {
+  border-radius: 14px
+}
+
+/* the place chips keep their space from the edges */
+#explore[data-mode="search"] .ex-chips,
+#explore[data-mode="search"] .ex-h {
+  margin-left: 6px;
+  margin-right: 6px
+}
+
+/* ======================================================================
+   Pull to refresh, with a pin (pull-refresh.js): the same pin rising from behind the page's
+   top edge everywhere, with a different animation around its head on each page.
+   ====================================================================== */
+.pr-box {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s ease
+}
+
+.pr-box.showing {
+  opacity: 1
+}
+
+.pr-pin {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 64px;
+  height: 74px;
+  margin-left: -32px;
+  overflow: visible;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .4))
+}
+
+/* the parts that animate turn around (or grow from) their own middle */
+.pr-pin .pr-ring,
+.pr-pin .pr-lens,
+.pr-pin .pr-rays,
+.pr-pin .pr-ping,
+.pr-pin .pr-dot,
+.pr-pin .pr-head {
+  transform-box: fill-box;
+  transform-origin: center
+}
+
+/* gliding back (and settling in to refresh): smooth, a soft ease at the end */
+.pr-box.pr-gliding {
+  transition: height .46s cubic-bezier(.22, 1, .36, 1), opacity .3s ease
+}
+
+.pr-box.pr-gliding .pr-pin {
+  transition: transform .46s cubic-bezier(.22, 1, .36, 1), opacity .3s ease
+}
+
+.pr-gliding {
+  transition: transform .46s cubic-bezier(.22, 1, .36, 1)
+}
+
+/* full pull: what's around the head glows a little */
+.pr-box.ready .pr-pin > :not(.pr-head):not(line):not(circle[opacity]) {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .7))
+}
+
+/* done: the pin's head gives a little pop before it goes back down */
+.pr-box.done .pr-head {
+  animation: pr-done-pop .24s cubic-bezier(.2, 1.6, .4, 1)
+}
+
+@keyframes pr-done-pop {
+  50% {
+    transform: scale(1.18)
+  }
+}
+
+/* --- Notifications: the ring spins --- */
+.pr-box.refreshing .pr-ring {
+  stroke-dashoffset: 58 !important;
+  animation: pr-spin .8s linear infinite
+}
+
+@keyframes pr-spin {
+  from {
+    transform: rotate(-90deg)
+  }
+
+  to {
+    transform: rotate(270deg)
+  }
+}
+
+.pr-ring {
+  transform: rotate(-90deg)
+}
+
+/* --- Messages: the dots bounce, like someone typing --- */
+.pr-box.refreshing .pr-dot {
+  opacity: 1 !important;
+  animation: pr-typing 1s ease-in-out infinite
+}
+
+.pr-box.refreshing .pr-dot:nth-child(2) {
+  animation-delay: .15s
+}
+
+.pr-box.refreshing .pr-dot:nth-child(3) {
+  animation-delay: .3s
+}
+
+@keyframes pr-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) scale(1)
+  }
+
+  30% {
+    transform: translateY(-5px) scale(1.1)
+  }
+}
+
+/* --- Search: the magnifying glass looks around --- */
+.pr-box.refreshing .pr-lens {
+  animation: pr-look-around 1.1s ease-in-out infinite
+}
+
+@keyframes pr-look-around {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0)
+  }
+
+  25% {
+    transform: translate(-4px, -3px) rotate(-8deg)
+  }
+
+  50% {
+    transform: translate(0, -5px) rotate(0)
+  }
+
+  75% {
+    transform: translate(4px, -3px) rotate(8deg)
+  }
+}
+
+/* --- Events: the rays burst out, like fireworks --- */
+.pr-box.refreshing .pr-ray {
+  opacity: 1 !important
+}
+
+.pr-box.refreshing .pr-rays {
+  animation: pr-burst .9s cubic-bezier(.2, .8, .3, 1) infinite
+}
+
+@keyframes pr-burst {
+  0% {
+    transform: scale(.75) rotate(0);
+    opacity: 1
+  }
+
+  70% {
+    opacity: .9
+  }
+
+  100% {
+    transform: scale(1.45) rotate(22deg);
+    opacity: 0
+  }
+}
+
+/* --- Profiles: it sends out a signal --- */
+.pr-ping {
+  opacity: 0
+}
+
+.pr-box.refreshing .pr-wave {
+  animation: pr-wave-blink 1.2s ease-in-out infinite
+}
+
+.pr-box.refreshing .pr-wave:nth-child(2) {
+  animation-delay: .2s
+}
+
+.pr-box.refreshing .pr-wave:nth-child(3) {
+  animation-delay: .4s
+}
+
+@keyframes pr-wave-blink {
+  0%,
+  100% {
+    opacity: .25
+  }
+
+  40% {
+    opacity: 1
+  }
+}
+
+.pr-box.refreshing .pr-ping {
+  animation: pr-ping 1.5s cubic-bezier(.2, .7, .4, 1) infinite
+}
+
+.pr-box.refreshing .pr-ping:nth-child(2) {
+  animation-delay: .5s
+}
+
+.pr-box.refreshing .pr-ping:nth-child(3) {
+  animation-delay: 1s
+}
+
+@keyframes pr-ping {
+  0% {
+    transform: scale(1);
+    opacity: .8
+  }
+
+  100% {
+    transform: scale(3.3);
+    opacity: 0
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .pr-box.refreshing * {
+    animation-duration: 2.4s !important
+  }
+}

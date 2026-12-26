@@ -48,6 +48,12 @@
     places() {
       return places;
     },
+    // load everything again right now (pulling down on the events screen), even if it was
+    // loaded a moment ago; gives back a promise that's done once the fresh events are in
+    refresh() {
+      lastLoaded = 0;
+      return loadEverything();
+    },
   };
 
   // ---------- small helpers ----------

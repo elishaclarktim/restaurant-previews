@@ -14768,7 +14768,9 @@
   }
 
   popBody.addEventListener('touchstart', event => {
-    const canPull = pop && pop.big && !pop.editing && !refreshingProfile && popBody.scrollTop <= 0 && event.touches.length === 1;
+    // (profiles now use the signal pull from pull-refresh.js, set up further down)
+    const PROFILES_USE_THE_SIGNAL_PULL = true;
+    const canPull = !PROFILES_USE_THE_SIGNAL_PULL && pop && pop.big && !pop.editing && !refreshingProfile && popBody.scrollTop <= 0 && event.touches.length === 1;
     if (!canPull) {
       pull = null;
       return;
@@ -15527,122 +15529,57 @@
   }
   sideSwipe(exEl, dragExplore, swipedExploreAway, () => springBack(exEl));
 
-  /* ---------- Notifications: pull down to refresh, with a pin ----------
-     Pull the list down from the top and a pin rises up from behind the list's top edge, as if
-     the list was hiding it. A thin ring draws itself around the pin's head as you pull; when the
-     ring is all the way around, you've pulled as far as it goes. Let go there and it refreshes:
-     the ring spins while the notifications load, then the list slides back up over the pin.
-     Let go before that and it all just slides back. */
-  const NT_PULL_MOST = 110;          // the farthest the list moves down (pixels)
-  const NT_PULL_RESISTANCE = 0.5;    // the list moves half as far as your finger, so it feels heavy
-  const NT_PULL_STARTS_AFTER = 6;    // a little movement first, so taps still work
-  const NT_REFRESH_AT_LEAST_MS = 700; // the ring spins at least this long, so you see it refresh
-  const NT_REFRESH_AT_MOST_MS = 1500; // and never longer than this, even on a slow connection
-  const NT_RETURN_MS = 320;
-  const NT_RING_LENGTH = 2 * Math.PI * 13; // the ring around the pin's head (radius 13)
+  /* ---------- pull down to refresh, with a pin (pull-refresh.js) ----------
+     Search, Messages, Notifications and Trending share one page, so its animation depends on
+     which one is open: a ring (Notifications), typing dots (Messages), a magnifying glass
+     (Search and Trending). Each one really loads again: your account's posts, likes, comments
+     and friends from the server (when you're signed in to it), then the page is drawn fresh.
+     Inside a chat there's no pull (pulling down there is for reading older messages). */
+  const EXPLORE_PULL_LOOK = { alerts: 'ring', dm: 'chat', search: 'lens', trending: 'lens' };
+  const freshFromTheServer = () => (cloudOn() ? syncWithCloud() : Promise.resolve()).catch(() => {});
 
-  const ntPull = document.createElement('div');
-  ntPull.className = 'nt-pull';
-  ntPull.setAttribute('aria-hidden', 'true');
-  ntPull.innerHTML = `<svg class="nt-pull-pin" viewBox="0 0 32 50">
-      <line x1="16" y1="22" x2="16" y2="47" stroke="#e8e8ea" stroke-width="2.6" stroke-linecap="round"/>
-      <circle cx="16" cy="15" r="9" fill="#ff3347"/>
-      <circle cx="13" cy="12" r="2.6" fill="#fff" opacity=".55"/>
-      <circle class="nt-pull-ring" cx="16" cy="15" r="13" fill="none" stroke="#fff" stroke-width="1.8"
-        stroke-linecap="round" stroke-dasharray="${NT_RING_LENGTH.toFixed(2)}" stroke-dashoffset="${NT_RING_LENGTH.toFixed(2)}"
-        transform="rotate(-90 16 15)"/>
-    </svg>`;
-  exEl.insertBefore(ntPull, exBody);
-  const ntPullPin = ntPull.querySelector('.nt-pull-pin');
-  const ntPullRing = ntPull.querySelector('.nt-pull-ring');
-  let ntPullStart = null;   // where the finger started, while a pull might be starting
-  let ntPulled = 0;         // how far the list is down right now
-  let ntRefreshing = false;
-
-  function placeNotificationPull(down) {
-    const share = Math.min(1, down / NT_PULL_MOST);
-    exBody.style.transform = down > 0 ? `translateY(${down}px)` : '';
-    // the box the pin shows in ends at the list's top edge, so the pin rises out from behind it
-    ntPull.style.height = down + 'px';
-    // the pin starts all the way down behind the edge and comes fully up at the farthest pull
-    ntPullPin.style.transform = `translateY(${((1 - share) * 60).toFixed(1)}px)`;
-    ntPullRing.style.strokeDashoffset = (NT_RING_LENGTH * (1 - share)).toFixed(2);
-    ntPull.classList.toggle('ready', share >= 1);
-  }
-
-  function slideNotificationsBack() {
-    exBody.classList.add('nt-pull-returning');
-    ntPull.classList.add('nt-pull-returning');
-    placeNotificationPull(0);
-    setTimeout(() => {
-      exBody.classList.remove('nt-pull-returning');
-      ntPull.classList.remove('nt-pull-returning', 'spinning');
-      exBody.style.transform = '';
-    }, NT_RETURN_MS);
-  }
-
-  async function refreshNotifications() {
-    ntRefreshing = true;
-    ntPull.classList.add('spinning');
-    if (navigator.vibrate) navigator.vibrate(10);
-    const getFresh = (cloudOn() ? syncWithCloud() : Promise.resolve()).catch(() => {});
-    const atLeast = new Promise(resolve => setTimeout(resolve, NT_REFRESH_AT_LEAST_MS));
-    const atMost = new Promise(resolve => setTimeout(resolve, NT_REFRESH_AT_MOST_MS));
-    await Promise.race([Promise.all([getFresh, atLeast]), atMost]);
-    if (exMode === 'alerts' && !exEl.hidden) {
+  async function refreshExplorePage() {
+    const mode = exMode;
+    await freshFromTheServer();
+    if (exEl.hidden || exMode !== mode) return; // closed, or switched pages, while it loaded
+    if (mode === 'alerts') {
       renderAlerts();
       S.notifSeen = Date.now();
       save();
       notifBadge();
+    } else if (mode === 'dm') {
+      renderDM();
+      dmBadge();
+    } else if (mode === 'search') {
+      const searchBox = $('#exQ');
+      const words = searchBox ? searchBox.value : '';
+      exBody.innerHTML = searchBody(words);
+      if (words) searchWorldPlaces(words); // the places around the world, looked up again
+    } else if (mode === 'trending') {
+      exBody.innerHTML = trendBody();
     }
-    slideNotificationsBack();
-    ntPulled = 0;
-    ntRefreshing = false;
   }
 
-  exBody.addEventListener('touchstart', event => {
-    const canPull = exMode === 'alerts' && exBody.scrollTop <= 0 && event.touches.length === 1 && !ntRefreshing;
-    ntPullStart = canPull ? { x: event.touches[0].clientX, y: event.touches[0].clientY, pulling: false } : null;
-  }, { passive: true });
+  window.PinsPullRefresh.attach({
+    scroller: exBody,
+    boxIn: exEl,
+    style: () => EXPLORE_PULL_LOOK[exMode] || 'ring',
+    canStart: () => !exEl.hidden && Boolean(exMode) && !(exMode === 'dm' && dmPeer),
+    refresh: refreshExplorePage
+  });
 
-  exBody.addEventListener('touchmove', event => {
-    if (!ntPullStart) return;
-    const touch = event.touches[0];
-    const dx = touch.clientX - ntPullStart.x;
-    const dy = touch.clientY - ntPullStart.y;
-    if (!ntPullStart.pulling) {
-      if (Math.hypot(dx, dy) < NT_PULL_STARTS_AFTER) return;
-      // only a pull straight down starts it (sideways is the page's swipe, up is scrolling)
-      if (dy <= 0 || Math.abs(dx) > dy) {
-        ntPullStart = null;
-        return;
-      }
-      ntPullStart.pulling = true;
-      ntPull.style.top = exBody.offsetTop + 'px'; // its top is the list's top before the pull
-      ntPull.classList.add('showing');
+  /* profiles: pulling down sends out a signal (pull-refresh.js "signal"), and the profile's
+     posts, comments and friends come fresh from the server */
+  window.PinsPullRefresh.attach({
+    scroller: popBody,
+    boxIn: popEl,
+    style: 'signal',
+    canStart: () => Boolean(pop && pop.big && !pop.editing),
+    refresh: async () => {
+      await freshFromTheServer();
+      showFreshProfile();
     }
-    event.preventDefault(); // the list doesn't scroll or bounce while it's being pulled
-    const wasReady = ntPulled >= NT_PULL_MOST;
-    ntPulled = Math.min(NT_PULL_MOST, Math.max(0, dy * NT_PULL_RESISTANCE));
-    placeNotificationPull(ntPulled);
-    const nowReady = ntPulled >= NT_PULL_MOST;
-    if (nowReady && !wasReady && navigator.vibrate) navigator.vibrate(6); // a tick when the ring closes
-  }, { passive: false });
-
-  function endNotificationPull() {
-    if (!ntPullStart) return;
-    const wasPulling = ntPullStart.pulling;
-    ntPullStart = null;
-    if (!wasPulling) return;
-    if (ntPulled >= NT_PULL_MOST) {
-      refreshNotifications();
-      return;
-    }
-    ntPulled = 0;
-    slideNotificationsBack();
-  }
-  exBody.addEventListener('touchend', endNotificationPull);
-  exBody.addEventListener('touchcancel', endNotificationPull); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
+  }); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
     () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), null, dx, dy, () => hideSheet()),
     () => springBack($('#sheet')),

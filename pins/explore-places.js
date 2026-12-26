@@ -1563,6 +1563,7 @@
     }
     followSidewaysSwipes();
     followLongPresses();
+    followPullToRefresh();
     // near the end of what's there: add the next few
     feed.list.addEventListener('scroll', () => {
       if (!feed) {
@@ -2613,6 +2614,32 @@
       return;
     }
     start();
+  }
+
+  /* pulling the events down from the first one refreshes them (pull-refresh.js "spark": rays
+     grow around the pin, then burst like fireworks): every calendar is asked again for its
+     events, then this city's events are drawn fresh */
+  function followPullToRefresh() {
+    if (!window.PinsPullRefresh) {
+      return;
+    }
+    const thisFeed = feed;
+    window.PinsPullRefresh.attach({
+      scroller: thisFeed.list,
+      mover: thisFeed.overlay.querySelector('.ef-list-wrap'),
+      boxIn: thisFeed.overlay.querySelector('.ef-column'),
+      style: 'spark',
+      canStart: () => feed === thisFeed && !thisFeed.details,
+      refresh: async () => {
+        await window.PinsExplore.refresh();
+        if (feed !== thisFeed) {
+          return; // the events screen was closed while they loaded
+        }
+        thisFeed.cities = feedCities().cities;
+        const cityIndex = Math.min(thisFeed.cityIndex, Math.max(0, thisFeed.cities.length - 1));
+        showCity(cityIndex, 0);
+      }
+    });
   }
 
   // opening an event from somewhere else (like a notification): the feed at its place

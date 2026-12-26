@@ -10,6 +10,12 @@
      - in the middle, the map is magnified a little
    Then the canvas is softly blurred and darkened (style.css "Glass lenses").
    When the map is still, nothing is drawn, so it costs nothing.
+
+   Kept light on memory (phones close the app when it uses too much, which looks like a crash):
+     - the map's picture is copied only once per frame, into one small shared copy at screen size
+       (not the phone's full sharpness), and every lens reads from that copy
+     - at most about 12 copies a second, and the very last frame after the map stops is always drawn
+     - nothing at all while the side bar is away (a page is open over the map) or the app is hidden
    ====================================================================== */
 (function () {
   const GLASS_CONTROLS = ['.dock', '#btnLocate', '#btnPin', '.region-button'];
@@ -23,11 +29,20 @@
   const RIM_SHARE = 0.55;            // how far in from the edge the bend reaches (share of the half-size)
   const MOST_SHARPNESS = 2;          // canvas pixels per screen pixel, at most (sharper costs more)
   const FIND_CONTROLS_EVERY_MS = 1000;
+  const LEAST_MS_BETWEEN_COPIES = 80; // about 12 copies of the map a second, at most
+  // while one of these is open, the side bar and buttons are away, so there's nothing to draw
+  const PAGES_OVER_THE_MAP = ['explore-page-open', 'city-page-open', 'event-feed-open', 'profile-open', 'picture-open'];
 
   const lenses = new Map(); // control element → { canvas, drawing, scratch, scratchDrawing }
   let map = null;
   let mapCanvas = null;
   let drawWaiting = false;
+  let lastCopyAt = 0;
+  let lastFrameWanted = false;  // the map stopped: draw its very last frame, even if it's soon
+  let skippedAFrame = false;    // a frame came too soon and wasn't copied (so the last one may be missing)
+  // the one small copy of the map that every lens reads from
+  const sharedCopy = document.createElement('canvas');
+  const sharedDrawing = sharedCopy.getContext('2d');
 
   function startWhenTheMapIsReady() {
     const mapBox = document.getElementById('map');
@@ -43,6 +58,14 @@
     setInterval(findControls, FIND_CONTROLS_EVERY_MS); // the pill and buttons can come and go
     // right after the map draws a frame, its picture can be copied (later it may already be cleared)
     map.on('render', drawAllLenses);
+    // the map stopped moving: one more frame, so the lenses show where it stopped
+    // (only when a frame was skipped, so this never keeps the map drawing)
+    map.on('idle', () => {
+      if (!skippedAFrame) return;
+      skippedAFrame = false;
+      lastFrameWanted = true;
+      redrawSoon();
+    });
     // a control that moved while the map stood still (the side bar sliding away): draw once more
     window.addEventListener('resize', redrawSoon);
     document.addEventListener('transitionend', redrawSoon, true);
@@ -84,13 +107,40 @@
     }
   }
 
+  function somethingCoversTheMap() {
+    const pageClasses = document.documentElement.classList;
+    return PAGES_OVER_THE_MAP.some(name => pageClasses.contains(name));
+  }
+
   function drawAllLenses() {
     if (!mapCanvas || !mapCanvas.width) return;
+    if (document.hidden || somethingCoversTheMap()) return;
+    const now = performance.now();
+    const tooSoon = now - lastCopyAt < LEAST_MS_BETWEEN_COPIES;
+    if (tooSoon && !lastFrameWanted) {
+      skippedAFrame = true;
+      return;
+    }
+    skippedAFrame = false;
+    lastCopyAt = now;
+    lastFrameWanted = false;
     const mapBox = mapCanvas.getBoundingClientRect();
     if (!mapBox.width) return;
-    // map pixels per screen pixel
-    const mapScaleX = mapCanvas.width / mapBox.width;
-    const mapScaleY = mapCanvas.height / mapBox.height;
+    // one copy of the whole map at screen size (one screen pixel = one pixel of the copy)
+    const copyWidth = Math.round(mapBox.width);
+    const copyHeight = Math.round(mapBox.height);
+    if (sharedCopy.width !== copyWidth || sharedCopy.height !== copyHeight) {
+      sharedCopy.width = copyWidth;
+      sharedCopy.height = copyHeight;
+    }
+    try {
+      sharedDrawing.drawImage(mapCanvas, 0, 0, mapCanvas.width, mapCanvas.height, 0, 0, copyWidth, copyHeight);
+    } catch (problem) {
+      return; // couldn't copy the map this time (it happens while the map is starting)
+    }
+    // the lenses read from the copy: one of its pixels per screen pixel
+    const mapScaleX = 1;
+    const mapScaleY = 1;
     for (const [control, lens] of lenses) {
       try {
         drawLens(control, lens, mapBox, mapScaleX, mapScaleY);
@@ -156,7 +206,7 @@
     const keptRight = Math.min(mapWidth, areaLeft + areaWidth);
     const keptBottom = Math.min(mapHeight, areaTop + areaHeight);
     if (keptRight <= keptLeft || keptBottom <= keptTop) return;
-    lens.scratchDrawing.drawImage(mapCanvas,
+    lens.scratchDrawing.drawImage(sharedCopy,
       keptLeft * mapScaleX, keptTop * mapScaleY, (keptRight - keptLeft) * mapScaleX, (keptBottom - keptTop) * mapScaleY,
       (keptLeft - areaLeft) * sharpness, (keptTop - areaTop) * sharpness,
       (keptRight - keptLeft) * sharpness, (keptBottom - keptTop) * sharpness);

@@ -1,7 +1,7 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v271';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'glass-lens.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js', 'vendor/supabase.js', 'cloud.js',
+const CACHE = 'pins-v272';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'pull-refresh.js', 'glass-lens.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js', 'vendor/supabase.js', 'cloud.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
   'map3d.js', 'map-key.js', 'map-settings.js', 'map-overlays.js', 'city-news.js', 'city-page.js', 'weather.js', 'weather-effects.js', 'overlaps.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js'
