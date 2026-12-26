@@ -15988,3 +15988,169 @@ html.pin-in-open .region-switcher {
     animation: none
   }
 }
+
+/* ---------- Edit profile picture (app.js "Edit profile picture") ----------
+   Full screen and dark. The photo sits in the middle under a circle; outside the circle is dimmed,
+   so you see the whole photo while placing it. */
+.avatar-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(0, 0, 0, .94);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: fadein .25s ease
+}
+
+.avatar-editor.closing {
+  opacity: 0;
+  transition: opacity .38s ease
+}
+
+.ae-top {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  background: linear-gradient(rgba(0, 0, 0, .7), transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--sat, 0px) + 12px) 16px 12px
+}
+
+.ae-top b {
+  font-size: 16px
+}
+
+.ae-text-btn {
+  border: 0;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  font-size: 16px;
+  padding: 8px 4px;
+  cursor: pointer
+}
+
+.ae-done {
+  font-weight: 700;
+  color: #4da3ff
+}
+
+/* the circle: as big as the screen allows */
+.ae-stage {
+  position: relative;
+  flex: none;
+  width: min(84vw, 380px, 52vh);
+  aspect-ratio: 1;
+  margin: auto 0;
+  cursor: grab;
+  will-change: transform
+}
+
+.ae-photo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  transform-origin: 50% 50%;
+  pointer-events: none
+}
+
+/* everything outside the circle is dimmed by a huge shadow around it */
+.ae-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* a thin white ring (drawn as an inner shadow, since older iPhones draw outlines square) */
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .9), 0 0 0 200vmax rgba(0, 0, 0, .62);
+  pointer-events: none
+}
+
+.ae-controls {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding-left: max(16px, calc(50% - 210px));
+  padding-right: max(16px, calc(50% - 210px));
+  padding-top: 16px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .8) 30%);
+  padding-bottom: calc(var(--sab, 0px) + 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px
+}
+
+.ae-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted)
+}
+
+.ae-slider span {
+  width: 36px
+}
+
+.ae-slider input {
+  flex: 1;
+  height: 28px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none
+}
+
+.ae-slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .3)
+}
+
+.ae-slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .4)
+}
+
+.ae-slider input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .3)
+}
+
+.ae-slider input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff
+}
+
+.ae-tilt-number {
+  width: 34px;
+  text-align: right;
+  color: var(--white);
+  font-variant-numeric: tabular-nums
+}
+
+.ae-buttons {
+  display: flex;
+  gap: 10px
+}
+
+.ae-buttons .btn {
+  flex: 1
+}

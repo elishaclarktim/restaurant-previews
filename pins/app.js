@@ -5807,6 +5807,10 @@
         return;
       }
       viewer.dataset.busy = '1';
+      // where the photo will be once the window has risen into place: measured before the rise
+      // starts, so the flying photo lands exactly on it (aiming at the rising window made it jump)
+      const landingSpot = dst.getBoundingClientRect();
+      const takeOffSpot = src.getBoundingClientRect();
       dst.style.visibility = 'hidden';
       tile.style.visibility = 'hidden';
       viewer.classList.add('opening');
@@ -5814,7 +5818,7 @@
       viewer.classList.add('slow-color-glide');
       clearTimeout(openViewer.glideTimer);
       openViewer.glideTimer = setTimeout(() => viewer.classList.remove('slow-color-glide'), COLOR_GLIDE_MS);
-      const flight = flyPhoto(src, src.getBoundingClientRect(), dst.getBoundingClientRect(), '16px', '0px', 340);
+      const flight = flyPhoto(src, takeOffSpot, landingSpot, '16px', '0px', 340);
       flight.then(flyingCopy => waitForPhotoReady(dst).then(() => {
         dst.style.visibility = '';
         tile.style.visibility = '';
@@ -8730,7 +8734,7 @@
 
   /* ---------- sheet (trending, places, requests, pin in, profile setup) ---------- */
   /* ---------- profile photo: pick, position, zoom ---------- */
-  const CROP = 200, AV_OUT = 1080; // preview size, and saved size in pixels (big enough to zoom in on, like Instagram)
+  const CROP = 200, AV_OUT = 2048; // preview size, and saved size in pixels (sharp even when someone zooms in on it)
   let av = {
     img: null,
     removed: false,
@@ -8763,7 +8767,13 @@
   function readAvatar(file) {
     if (!file.type.startsWith('image/')) return toast('That file isn\'t a photo. Pick a JPEG, PNG or similar image.');
     const url = URL.createObjectURL(file);
-    loadAvatar(url, true, () => URL.revokeObjectURL(url));
+    sharpWorkingCopy(url).then(source => {
+      URL.revokeObjectURL(url);
+      openAvatarEditor(source, null);
+    }).catch(() => {
+      URL.revokeObjectURL(url);
+      toast("Couldn't open that photo. Try a JPEG or PNG.");
+    });
   }
 
   function loadAvatar(src, isNew, done) {
@@ -8844,12 +8854,375 @@
   }
 
   function cropToDataURL() {
+    if (av.finished) return av.finished; // made by "Edit profile picture", already at full quality
     const s = avScale(),
       c = document.createElement('canvas');
     c.width = c.height = AV_OUT;
     c.getContext('2d').drawImage(av.img, -av.x / s, -av.y / s, CROP / s, CROP / s, 0, 0, AV_OUT, AV_OUT);
     return c.toDataURL('image/jpeg', 0.9);
   }
+
+
+  /* ---------- Edit profile picture ----------
+     A full screen editor: your photo glides out of the profile circle into the middle of the screen,
+     with the circle over it (the part outside the circle is dimmed). Then:
+       - drag it with one finger
+       - pinch with two fingers to zoom in or out, and twist them to tilt it
+       - or use the Zoom and Tilt sliders, ↻ to turn it a quarter turn, and Reset
+     Done saves exactly what's in the circle at 2048 × 2048 pixels (the highest quality Pins keeps).
+     The photo you started from, and how you placed it, are kept on this phone, so editing it again
+     starts right where you left off, from the full photo (not from the already-cut circle). */
+  const EDITOR_SAVED_SIZE = AV_OUT;           // pixels across the saved profile picture
+  const EDITOR_WORKING_LONGEST_SIDE = 4096;   // the photo is kept this sharp while you edit
+  const EDITOR_WORKING_MOST_PIXELS = 12e6;    // (phones refuse to draw much bigger pictures)
+  const EDITOR_SMALLEST_ZOOM = 0.5;           // zoom out until the photo is half the circle
+  const EDITOR_BIGGEST_ZOOM = 6;
+  const EDITOR_MOST_TILT = 45;                // degrees, each way, on the Tilt slider
+  const EDITOR_GLIDE_MS = 380;
+  const wantsLessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // a sharp copy of a photo to edit (huge phone photos are brought down to a size phones can draw)
+  function sharpWorkingCopy(address) {
+    return new Promise((resolve, reject) => {
+      const photo = new Image();
+      if (/^https?:/.test(address)) photo.crossOrigin = 'anonymous'; // a photo on the server: allowed to be read
+      photo.onload = () => {
+        const width = photo.naturalWidth;
+        const height = photo.naturalHeight;
+        const bySide = EDITOR_WORKING_LONGEST_SIDE / Math.max(width, height);
+        const byPixels = Math.sqrt(EDITOR_WORKING_MOST_PIXELS / (width * height));
+        const shrink = Math.min(1, bySide, byPixels);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(width * shrink);
+        canvas.height = Math.round(height * shrink);
+        const drawing = canvas.getContext('2d');
+        drawing.imageSmoothingQuality = 'high';
+        drawing.drawImage(photo, 0, 0, canvas.width, canvas.height);
+        try {
+          resolve(canvas.toDataURL('image/jpeg', 0.95));
+        } catch (notAllowed) {
+          reject(notAllowed); // a photo from a site that won't let it be read
+        }
+      };
+      photo.onerror = reject;
+      photo.src = address;
+    });
+  }
+
+  const avatarEditor = document.createElement('div');
+  avatarEditor.className = 'avatar-editor';
+  avatarEditor.hidden = true;
+  avatarEditor.innerHTML = `
+    <div class="ae-top">
+      <button type="button" class="ae-text-btn" data-ae="cancel">Cancel</button>
+      <b>Edit profile picture</b>
+      <button type="button" class="ae-text-btn ae-done" data-ae="done">Done</button>
+    </div>
+    <div class="ae-stage" aria-label="Your profile picture. Drag to move it, pinch to zoom, twist to tilt.">
+      <img class="ae-photo" alt="" draggable="false">
+      <span class="ae-ring" aria-hidden="true"></span>
+    </div>
+    <div class="ae-controls">
+      <label class="ae-slider"><span>Zoom</span>
+        <input type="range" data-ae-slider="zoom" min="${EDITOR_SMALLEST_ZOOM}" max="${EDITOR_BIGGEST_ZOOM}" step="0.01" value="1"></label>
+      <label class="ae-slider"><span>Tilt</span>
+        <input type="range" data-ae-slider="tilt" min="-${EDITOR_MOST_TILT}" max="${EDITOR_MOST_TILT}" step="0.5" value="0">
+        <b class="ae-tilt-number">0°</b></label>
+      <div class="ae-buttons">
+        <button type="button" class="btn" data-ae="turn" aria-label="Turn a quarter turn">↻ Turn</button>
+        <button type="button" class="btn" data-ae="reset">Reset</button>
+      </div>
+    </div>`;
+  document.body.appendChild(avatarEditor);
+  const editorStage = avatarEditor.querySelector('.ae-stage');
+  const editorPhoto = avatarEditor.querySelector('.ae-photo');
+  const zoomSlider = avatarEditor.querySelector('[data-ae-slider="zoom"]');
+  const tiltSlider = avatarEditor.querySelector('[data-ae-slider="tilt"]');
+  const tiltNumber = avatarEditor.querySelector('.ae-tilt-number');
+
+  /* how the photo sits: x and y are how far its middle is from the circle's middle (as a share of
+     the circle's width, so it's the same on any screen), zoom 1 = it just covers the circle,
+     turns = quarter turns, tilt = the extra degrees */
+  let editing = null; // { source, photo, zoom, x, y, turns, tilt }
+  let editorDrawWaiting = false;
+
+  // the circle's real size (offsetWidth ignores the grow-in glide, which shrinks it for a moment)
+  function editorCircleSize() {
+    return editorStage.offsetWidth;
+  }
+
+  // the photo's size at zoom 1, in screen pixels per photo pixel (just covers the circle)
+  function editorBaseScale() {
+    const photo = editing.photo;
+    return editorCircleSize() / Math.min(photo.naturalWidth, photo.naturalHeight);
+  }
+
+  function editorAngle() {
+    return editing.turns * 90 + editing.tilt;
+  }
+
+  function drawEditorSoon() {
+    if (editorDrawWaiting) return;
+    editorDrawWaiting = true;
+    requestAnimationFrame(() => {
+      editorDrawWaiting = false;
+      drawEditor();
+    });
+  }
+
+  function drawEditor() {
+    if (!editing) return;
+    const size = editorCircleSize();
+    const scale = editorBaseScale() * editing.zoom;
+    const moveX = editing.x * size;
+    const moveY = editing.y * size;
+    editorPhoto.style.width = editing.photo.naturalWidth + 'px';
+    editorPhoto.style.height = editing.photo.naturalHeight + 'px';
+    editorPhoto.style.transform =
+      `translate(-50%, -50%) translate(${moveX}px, ${moveY}px) rotate(${editorAngle()}deg) scale(${scale})`;
+    zoomSlider.value = editing.zoom;
+    tiltSlider.value = editing.tilt;
+    tiltNumber.textContent = `${Math.round(editing.tilt)}°`;
+  }
+
+  function startingPlacement() {
+    return { zoom: 1, x: 0, y: 0, turns: 0, tilt: 0 };
+  }
+
+  // placement: where it was left last time (or null to start centered)
+  function openAvatarEditor(source, placement) {
+    const photo = new Image();
+    photo.onload = () => {
+      editing = Object.assign({ source, photo }, startingPlacement(), placement || {});
+      editorPhoto.src = source;
+      avatarEditor.hidden = false;
+      avatarEditor.classList.remove('closing');
+      drawEditor();
+      glideEditorFromCircle();
+    };
+    photo.onerror = () => toast("Couldn't open that photo. Try a JPEG or PNG.");
+    photo.src = source;
+  }
+
+  // the photo grows out of the profile circle into the middle of the screen
+  function glideEditorFromCircle() {
+    const circle = document.getElementById('avCrop');
+    const from = circle && circle.getBoundingClientRect();
+    const to = editorStage.getBoundingClientRect();
+    avatarEditor.classList.add('opening');
+    if (!from || !from.width || wantsLessMotion()) {
+      requestAnimationFrame(() => avatarEditor.classList.remove('opening'));
+      return;
+    }
+    const scale = from.width / to.width;
+    const moveX = (from.left + from.width / 2) - (to.left + to.width / 2);
+    const moveY = (from.top + from.height / 2) - (to.top + to.height / 2);
+    editorStage.style.transition = 'none';
+    editorStage.style.transform = `translate(${moveX}px, ${moveY}px) scale(${scale})`;
+    void editorStage.offsetWidth;
+    editorStage.style.transition = `transform ${EDITOR_GLIDE_MS}ms var(--ease)`;
+    editorStage.style.transform = '';
+    requestAnimationFrame(() => avatarEditor.classList.remove('opening'));
+  }
+
+  // and shrinks back into the circle when you're done
+  function closeAvatarEditor() {
+    const circle = document.getElementById('avCrop');
+    const from = editorStage.getBoundingClientRect();
+    const to = circle && circle.getBoundingClientRect();
+    avatarEditor.classList.add('closing');
+    if (to && to.width && !wantsLessMotion()) {
+      const scale = to.width / from.width;
+      const moveX = (to.left + to.width / 2) - (from.left + from.width / 2);
+      const moveY = (to.top + to.height / 2) - (from.top + from.height / 2);
+      editorStage.style.transition = `transform ${EDITOR_GLIDE_MS}ms var(--ease)`;
+      editorStage.style.transform = `translate(${moveX}px, ${moveY}px) scale(${scale})`;
+    }
+    setTimeout(() => {
+      avatarEditor.hidden = true;
+      avatarEditor.classList.remove('closing');
+      editorStage.style.transition = '';
+      editorStage.style.transform = '';
+      editing = null;
+    }, EDITOR_GLIDE_MS);
+  }
+
+  // Done: draws exactly what's in the circle, at full size
+  function finishAvatarEdit() {
+    const size = editorCircleSize();
+    const toSaved = EDITOR_SAVED_SIZE / size; // screen pixels → saved pixels
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = EDITOR_SAVED_SIZE;
+    const drawing = canvas.getContext('2d');
+    drawing.imageSmoothingQuality = 'high';
+    drawing.fillStyle = '#000'; // zoomed out past the edges: black behind it
+    drawing.fillRect(0, 0, EDITOR_SAVED_SIZE, EDITOR_SAVED_SIZE);
+    // the same steps as the photo on screen: move, turn, then grow
+    drawing.translate(EDITOR_SAVED_SIZE / 2 + editing.x * size * toSaved, EDITOR_SAVED_SIZE / 2 + editing.y * size * toSaved);
+    drawing.rotate(editorAngle() * Math.PI / 180);
+    const scale = editorBaseScale() * editing.zoom * toSaved;
+    drawing.scale(scale, scale);
+    const photo = editing.photo;
+    drawing.drawImage(photo, -photo.naturalWidth / 2, -photo.naturalHeight / 2);
+    const finished = canvas.toDataURL('image/jpeg', 0.95);
+    const placement = {
+      zoom: editing.zoom,
+      x: editing.x,
+      y: editing.y,
+      turns: editing.turns,
+      tilt: editing.tilt
+    };
+    const source = editing.source;
+    // the circle on the profile shows the finished picture
+    const shown = new Image();
+    shown.onload = () => {
+      av = {
+        img: shown,
+        removed: false,
+        changed: true,
+        zoom: 1,
+        x: 0,
+        y: 0,
+        finished,
+        source,
+        placement
+      };
+      drawCrop();
+      closeAvatarEditor();
+    };
+    shown.src = finished;
+  }
+
+  // "Edit profile picture" in the photo menu: the photo you're showing now, placed where you left it
+  function editCurrentAvatar() {
+    if (av.finished) {
+      openAvatarEditor(av.source, av.placement);
+      return;
+    }
+    const me = S.me || {};
+    const keptSource = me.photoSource && !photoStillLoading(me.photoSource) ? me.photoSource : null;
+    if (keptSource) {
+      openAvatarEditor(keptSource, me.photoEdit || null);
+      return;
+    }
+    const current = av.img ? cropToDataURL() : me.photo;
+    if (!current) return;
+    sharpWorkingCopy(current)
+      .then(source => openAvatarEditor(source, null))
+      .catch(() => toast("Couldn't open your photo to edit. Try choosing it from your library."));
+  }
+
+  avatarEditor.addEventListener('click', event => {
+    const button = event.target.closest('[data-ae]');
+    if (!button || !editing) return;
+    const what = button.dataset.ae;
+    if (what === 'cancel') closeAvatarEditor();
+    if (what === 'done') finishAvatarEdit();
+    if (what === 'turn') {
+      editing.turns = (editing.turns + 1) % 4;
+      drawEditorSoon();
+    }
+    if (what === 'reset') {
+      Object.assign(editing, startingPlacement());
+      drawEditorSoon();
+    }
+  });
+
+  zoomSlider.addEventListener('input', () => {
+    if (!editing) return;
+    editing.zoom = Number(zoomSlider.value);
+    drawEditorSoon();
+  });
+  tiltSlider.addEventListener('input', () => {
+    if (!editing) return;
+    editing.tilt = Number(tiltSlider.value);
+    drawEditorSoon();
+  });
+
+  // fingers on the photo: one drags; two pinch (zoom), twist (tilt) and move it together
+  const editorFingers = new Map();
+  let editorGesture = null;
+
+  function twoFingerShape() {
+    const [first, second] = [...editorFingers.values()];
+    return {
+      distance: Math.hypot(second.x - first.x, second.y - first.y),
+      angle: Math.atan2(second.y - first.y, second.x - first.x) * 180 / Math.PI,
+      middleX: (first.x + second.x) / 2,
+      middleY: (first.y + second.y) / 2
+    };
+  }
+
+  function startEditorGesture() {
+    const placementNow = { zoom: editing.zoom, tilt: editing.tilt, x: editing.x, y: editing.y };
+    if (editorFingers.size >= 2) {
+      editorGesture = Object.assign({ fingers: 2, shape: twoFingerShape() }, placementNow);
+      return;
+    }
+    const finger = [...editorFingers.values()][0];
+    editorGesture = Object.assign({ fingers: 1, startX: finger.x, startY: finger.y }, placementNow);
+  }
+
+  avatarEditor.addEventListener('pointerdown', event => {
+    if (!editing || event.target.closest('.ae-top, .ae-controls')) return;
+    event.preventDefault();
+    try {
+      avatarEditor.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // dragging still works without it
+    }
+    editorFingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    startEditorGesture();
+  });
+
+  avatarEditor.addEventListener('pointermove', event => {
+    const finger = editorFingers.get(event.pointerId);
+    if (!finger || !editing || !editorGesture) return;
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+    const size = editorCircleSize();
+    if (editorGesture.fingers === 2 && editorFingers.size >= 2) {
+      const shape = twoFingerShape();
+      const startShape = editorGesture.shape;
+      const zoom = editorGesture.zoom * shape.distance / startShape.distance;
+      editing.zoom = Math.min(EDITOR_BIGGEST_ZOOM, Math.max(EDITOR_SMALLEST_ZOOM, zoom));
+      let twisted = shape.angle - startShape.angle;
+      if (twisted > 180) twisted -= 360;
+      if (twisted < -180) twisted += 360;
+      editing.tilt = editorGesture.tilt + twisted;
+      editing.x = editorGesture.x + (shape.middleX - startShape.middleX) / size;
+      editing.y = editorGesture.y + (shape.middleY - startShape.middleY) / size;
+    } else if (editorGesture.fingers === 1) {
+      editing.x = editorGesture.x + (finger.x - editorGesture.startX) / size;
+      editing.y = editorGesture.y + (finger.y - editorGesture.startY) / size;
+    }
+    drawEditorSoon();
+  });
+
+  function liftEditorFinger(event) {
+    if (!editorFingers.has(event.pointerId)) return;
+    editorFingers.delete(event.pointerId);
+    if (!editing) return;
+    // twisting can go past the slider's ends: the extra is kept, and the slider shows the closest it can
+    if (editorFingers.size > 0) startEditorGesture();
+    else editorGesture = null;
+  }
+  avatarEditor.addEventListener('pointerup', liftEditorFinger);
+  avatarEditor.addEventListener('pointercancel', liftEditorFinger);
+
+  // a mouse wheel or trackpad pinch zooms
+  avatarEditor.addEventListener('wheel', event => {
+    if (!editing) return;
+    event.preventDefault();
+    const zoomSpeed = event.ctrlKey ? 0.01 : 0.002;
+    const zoom = editing.zoom * (1 - event.deltaY * zoomSpeed);
+    editing.zoom = Math.min(EDITOR_BIGGEST_ZOOM, Math.max(EDITOR_SMALLEST_ZOOM, zoom));
+    drawEditorSoon();
+  }, { passive: false });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && editing) closeAvatarEditor();
+  });
 
   /* ---------- who can join: people who live in Virginia or Florida ----------
      Signing up asks for your ZIP code. The first three digits of a ZIP code say where it is:
@@ -9033,6 +9406,7 @@
   photoMenu.innerHTML = `
     <div class="photo-menu-panel" role="dialog" aria-modal="true" aria-label="Change photo">
       <div class="photo-menu-current"></div>
+      <button type="button" data-photo-choice="editavatar">Edit profile picture</button>
       <button type="button" data-photo-choice="adjust">Adjust cover photo</button>
       <button type="button" data-photo-choice="library">Choose from library</button>
       <button type="button" data-photo-choice="facebook">Import from Facebook</button>
@@ -9068,6 +9442,8 @@
     photoMenu.querySelector('.photo-menu-remove').hidden = !currentPhoto;
     // a cover you already have can be moved and zoomed again
     photoMenu.querySelector('[data-photo-choice="adjust"]').hidden = !(isCover && currentPhoto);
+    // a profile picture you already have can be moved, zoomed and tilted again
+    photoMenu.querySelector('[data-photo-choice="editavatar"]').hidden = isCover || !currentPhoto;
     photoMenuCurrentPhoto = currentPhoto;
     photoMenu.querySelector('.photo-menu-note').textContent = isCover
       ? 'Your cover photo is public. Anyone can see it, on Pins and anywhere your profile is shared.'
@@ -9110,6 +9486,8 @@
     const choice = choiceButton.dataset.photoChoice;
     if (choice === 'adjust') {
       openCoverCropper(photoMenuCurrentPhoto);
+    } else if (choice === 'editavatar') {
+      editCurrentAvatar();
     } else if (choice === 'library') {
       $('#photoMenuLibrary').click();
     } else if (choice === 'camera') {
@@ -13452,7 +13830,7 @@
         break;
       case 'photomenu':
         // a new profile photo is in the circle: taps and drags move it instead
-        if (b.id === 'avCrop' && av.img) break;
+        if (b.id === 'avCrop' && av.img && !av.finished) break;
         openPhotoMenu(b.dataset.kind);
         break;
       case 'avremove':
@@ -13861,7 +14239,7 @@
 
   document.addEventListener('pointerdown', event => {
     const cropBox = event.target.closest('#avCrop');
-    if (!cropBox || !av.img) {
+    if (!cropBox || !av.img || av.finished) {
       return;
     }
     event.preventDefault();
@@ -13999,8 +14377,21 @@
         }
         S.me.links = links;
       }
-      if (av.removed && !av.img) delete S.me.photo;
-      else if (av.img && av.changed) S.me.photo = cropToDataURL();
+      if (av.removed && !av.img) {
+        delete S.me.photo;
+        delete S.me.photoSource;
+        delete S.me.photoEdit;
+      } else if (av.img && av.changed) {
+        S.me.photo = cropToDataURL();
+        // the full photo and how it was placed, so editing it again starts from there
+        if (av.finished) {
+          S.me.photoSource = av.source;
+          S.me.photoEdit = av.placement;
+        } else {
+          delete S.me.photoSource;
+          delete S.me.photoEdit;
+        }
+      }
       // the cover photo: a new one, or removed
       if (pendingCover === '') {
         delete S.me.cover;
