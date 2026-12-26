@@ -14,17 +14,19 @@
 importScripts('burst-looks.js');
 
 const MOST_COLORS = 256;
-const BITS_PER_CHANNEL = 5;                 // colors are grouped 32 steps per channel to count them
+const BITS_PER_CHANNEL = 5;                 // colors are counted in groups of 8 shades per channel...
 const LEVELS = 1 << BITS_PER_CHANNEL;
-const BURST_GRAIN = 0.45;                   // lighter grain than photos (grain makes GIFs much bigger)
+const MATCH_BITS = 6;                       // ...but matched to the palette in groups of 4 shades (finer)
+const MATCH_LEVELS = 1 << MATCH_BITS;
+const BURST_GRAIN = 0.35;                   // lighter grain than photos (grain makes GIFs blotchy and big)
 // a 4 × 4 pattern for ordered dithering (values 0 to 15)
 const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const DITHER_STRENGTH = 10;
+const DITHER_STRENGTH = 8;
 
 self.onmessage = event => {
-  const { frames, width, height, look, delayMs } = event.data;
+  const { frames, order, width, height, look, delayMs } = event.data;
   try {
-    const gif = makeGif(frames, width, height, look, delayMs);
+    const gif = makeGif(frames, order, width, height, look, delayMs);
     self.postMessage({ ok: true, gif }, [gif.buffer]);
   } catch (problem) {
     self.postMessage({ ok: false, message: String(problem && problem.message || problem) });
@@ -33,22 +35,24 @@ self.onmessage = event => {
 
 /* ---------- the 256 colors for one frame (median cut) ---------- */
 function paletteFor(pixels) {
-  // count how often each grouped color appears
-  const counts = new Uint32Array(LEVELS * LEVELS * LEVELS);
+  // count how often each group of colors appears, and add up its real colors
+  // (so each palette color is the true average, not the middle of a group)
+  const binCount = LEVELS * LEVELS * LEVELS;
+  const counts = new Uint32Array(binCount);
+  const sums = new Float64Array(binCount * 3);
   const shift = 8 - BITS_PER_CHANNEL;
   for (let at = 0; at < pixels.length; at += 4) {
     const key = ((pixels[at] >> shift) << (2 * BITS_PER_CHANNEL)) | ((pixels[at + 1] >> shift) << BITS_PER_CHANNEL) | (pixels[at + 2] >> shift);
     counts[key]++;
+    sums[key * 3] += pixels[at];
+    sums[key * 3 + 1] += pixels[at + 1];
+    sums[key * 3 + 2] += pixels[at + 2];
   }
   const colors = [];
-  for (let key = 0; key < counts.length; key++) {
-    if (counts[key] === 0) continue;
-    colors.push({
-      r: ((key >> (2 * BITS_PER_CHANNEL)) & (LEVELS - 1)),
-      g: ((key >> BITS_PER_CHANNEL) & (LEVELS - 1)),
-      b: (key & (LEVELS - 1)),
-      count: counts[key]
-    });
+  for (let key = 0; key < binCount; key++) {
+    const count = counts[key];
+    if (count === 0) continue;
+    colors.push({ r: sums[key * 3] / count, g: sums[key * 3 + 1] / count, b: sums[key * 3 + 2] / count, count });
   }
   // split the group with the widest spread of color, at its middle, until there are 256 groups
   let groups = [colors];
@@ -93,10 +97,9 @@ function paletteFor(pixels) {
       b += color.b * color.count;
       total += color.count;
     }
-    const step = 256 / LEVELS;
-    palette[index * 3] = Math.min(255, Math.round(r / total * step + step / 2));
-    palette[index * 3 + 1] = Math.min(255, Math.round(g / total * step + step / 2));
-    palette[index * 3 + 2] = Math.min(255, Math.round(b / total * step + step / 2));
+    palette[index * 3] = Math.round(r / total);
+    palette[index * 3 + 1] = Math.round(g / total);
+    palette[index * 3 + 2] = Math.round(b / total);
   });
   return { palette, used: groups.length };
 }
@@ -122,8 +125,9 @@ function spreadOf(group) {
 /* ---------- each pixel to its nearest palette color ---------- */
 function indexPixels(pixels, width, height, palette, used) {
   const indexes = new Uint8Array(width * height);
-  const nearestOf = new Int16Array(LEVELS * LEVELS * LEVELS).fill(-1); // remembered answers
-  const shift = 8 - BITS_PER_CHANNEL;
+  const nearestOf = new Int16Array(MATCH_LEVELS * MATCH_LEVELS * MATCH_LEVELS).fill(-1); // remembered answers
+  const shift = 8 - MATCH_BITS;
+  const half = 1 << (shift - 1);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const pixel = y * width + x;
@@ -132,14 +136,18 @@ function indexPixels(pixels, width, height, palette, used) {
       const r = Math.max(0, Math.min(255, pixels[at] + nudge));
       const g = Math.max(0, Math.min(255, pixels[at + 1] + nudge));
       const b = Math.max(0, Math.min(255, pixels[at + 2] + nudge));
-      const key = ((r >> shift) << (2 * BITS_PER_CHANNEL)) | ((g >> shift) << BITS_PER_CHANNEL) | (b >> shift);
+      const key = ((r >> shift) << (2 * MATCH_BITS)) | ((g >> shift) << MATCH_BITS) | (b >> shift);
       let nearest = nearestOf[key];
       if (nearest < 0) {
+        // matched from the middle of its group of shades
+        const groupR = ((r >> shift) << shift) + half;
+        const groupG = ((g >> shift) << shift) + half;
+        const groupB = ((b >> shift) << shift) + half;
         let best = Infinity;
         for (let index = 0; index < used; index++) {
-          const dr = r - palette[index * 3];
-          const dg = g - palette[index * 3 + 1];
-          const db = b - palette[index * 3 + 2];
+          const dr = groupR - palette[index * 3];
+          const dg = groupG - palette[index * 3 + 1];
+          const db = groupB - palette[index * 3 + 2];
           const distance = dr * dr * 2 + dg * dg * 4 + db * db * 3;
           if (distance < best) {
             best = distance;
@@ -160,7 +168,16 @@ function lzw(indexes) {
   const CLEAR = 1 << MIN_CODE_SIZE;
   const END = CLEAR + 1;
   const MOST_CODES = 4096;
-  const out = [];
+  let out = new Uint8Array(1 << 18);
+  let outLength = 0;
+  const keep = value => {
+    if (outLength === out.length) {
+      const bigger = new Uint8Array(out.length * 2);
+      bigger.set(out);
+      out = bigger;
+    }
+    out[outLength++] = value;
+  };
   let bitBuffer = 0;
   let bitCount = 0;
   let codeSize = MIN_CODE_SIZE + 1;
@@ -171,7 +188,7 @@ function lzw(indexes) {
     bitBuffer |= code << bitCount;
     bitCount += codeSize;
     while (bitCount >= 8) {
-      out.push(bitBuffer & 255);
+      keep(bitBuffer & 255);
       bitBuffer >>>= 8;
       bitCount -= 8;
     }
@@ -203,14 +220,26 @@ function lzw(indexes) {
   }
   write(current);
   write(END);
-  if (bitCount > 0) out.push(bitBuffer & 255);
-  return out;
+  if (bitCount > 0) keep(bitBuffer & 255);
+  return out.subarray(0, outLength);
 }
 
 /* ---------- the GIF file ---------- */
-function makeGif(frames, width, height, lookKey, delayMs) {
-  const bytes = [];
-  const push = (...values) => bytes.push(...values);
+function makeGif(frames, order, width, height, lookKey, delayMs) {
+  // the GIF's bytes, in a buffer that grows when it's full (a plain list would use 8 times the memory)
+  let buffer = new Uint8Array(1 << 20);
+  let length = 0;
+  const bytes = {
+    push(value) {
+      if (length === buffer.length) {
+        const bigger = new Uint8Array(buffer.length * 2);
+        bigger.set(buffer);
+        buffer = bigger;
+      }
+      buffer[length++] = value;
+    }
+  };
+  const push = (...values) => values.forEach(value => bytes.push(value));
   const pushWord = value => push(value & 255, (value >> 8) & 255);
   const pushText = text => { for (const letter of text) push(letter.charCodeAt(0)); };
 
@@ -223,14 +252,21 @@ function makeGif(frames, width, height, lookKey, delayMs) {
   pushText('NETSCAPE2.0');
   push(3, 1, 0, 0, 0);
 
+  // each different frame is made once (look, colors, packing); the forward-and-back order
+  // then uses them again, so the phone only holds BURST_FRAMES pictures, not twice as many
   const look = self.PinsBurstLooks.lookByKey(lookKey);
-  const delay = Math.max(2, Math.round(delayMs / 10)); // in hundredths of a second
-  frames.forEach((buffer, frameNumber) => {
+  const made = frames.map((buffer, frameNumber) => {
     const pixels = new Uint8ClampedArray(buffer);
-    const picture = { data: pixels, width, height };
-    self.PinsBurstLooks.apply(picture, look, BURST_GRAIN, frameNumber);
+    self.PinsBurstLooks.apply({ data: pixels, width, height }, look, BURST_GRAIN, frameNumber);
     const { palette, used } = paletteFor(pixels);
-    const indexes = indexPixels(pixels, width, height, palette, used);
+    const packed = lzw(indexPixels(pixels, width, height, palette, used));
+    self.postMessage({ progress: (frameNumber + 1) / frames.length });
+    return { palette, packed };
+  });
+
+  const delay = Math.max(2, Math.round(delayMs / 10)); // in hundredths of a second
+  order.forEach(index => {
+    const { palette, packed } = made[index];
     // how long this frame shows
     push(0x21, 0xf9, 4, 0x00);
     pushWord(delay);
@@ -242,18 +278,16 @@ function makeGif(frames, width, height, lookKey, delayMs) {
     pushWord(width);
     pushWord(height);
     push(0x87); // its own color list, 2^(7+1) = 256 colors
-    for (let index = 0; index < MOST_COLORS * 3; index++) push(palette[index] || 0);
+    for (let at = 0; at < MOST_COLORS * 3; at++) bytes.push(palette[at] || 0);
     // the packed pixels, in pieces of at most 255 bytes
     push(8);
-    const packed = lzw(indexes);
     for (let at = 0; at < packed.length; at += 255) {
-      const piece = packed.slice(at, at + 255);
-      push(piece.length);
-      for (const value of piece) bytes.push(value);
+      const end = Math.min(at + 255, packed.length);
+      bytes.push(end - at);
+      for (let place = at; place < end; place++) bytes.push(packed[place]);
     }
     push(0);
-    self.postMessage({ progress: (frameNumber + 1) / frames.length });
   });
   push(0x3b); // the end
-  return new Uint8Array(bytes);
+  return buffer.slice(0, length);
 }

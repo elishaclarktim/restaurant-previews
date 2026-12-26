@@ -6033,10 +6033,18 @@
        nothing on the page has to be measured and laid out again on each frame, so it stays smooth.
          - the copy is drawn once at the bigger of the two sizes (so it stays sharp), then scaled
          - clip-path trims it to the shape of the tile or the post photo, with their round corners */
-    function flyPhoto(el, from, to, rFrom, rTo, ms) {
+    // hideOnTakeOff: the real photos to hide once the flying copy is showing (hiding them before
+    // the copy was drawn left a black gap for a moment)
+    const LONGEST_TAKE_OFF_WAIT_MS = 160;
+    function flyPhoto(el, from, to, rFrom, rTo, ms, hideOnTakeOff) {
       const g = document.createElement('div');
       g.className = 'flyph';
       const c = el.cloneNode(true);
+      if (c.tagName === 'IMG') {
+        // the copy shows right away: never "load it later" (that left it black while it flew)
+        c.removeAttribute('loading');
+        c.loading = 'eager';
+      }
       g.appendChild(c);
       if (c.tagName === 'VIDEO') {
         c.currentTime = el.currentTime;
@@ -6065,15 +6073,22 @@
         g.style.webkitClipPath = clip;
       };
       lookLike(from, rFrom);
-      document.body.appendChild(g);
-      void g.offsetWidth;
-      g.style.transition = `transform ${ms}ms var(--ease), clip-path ${ms}ms var(--ease), -webkit-clip-path ${ms}ms var(--ease)`;
-      lookLike(to, rTo);
-      // when it has landed, it waits for the real photo to be ready to show (a photo that isn't
-      // decoded yet would flash blank), and the real photo is shown under it before it goes away
-      return new Promise(res => setTimeout(() => {
-        res(g);
-      }, ms + 20));
+      // the copy is unpacked before it takes off, so it's never a black box for a moment
+      const copyReady = c.tagName === 'IMG' && c.decode
+        ? Promise.race([c.decode().catch(() => {}), new Promise(res => setTimeout(res, LONGEST_TAKE_OFF_WAIT_MS))])
+        : Promise.resolve();
+      return copyReady.then(() => new Promise(res => {
+        document.body.appendChild(g);
+        (hideOnTakeOff || []).forEach(element => {
+          if (element) element.style.visibility = 'hidden';
+        });
+        void g.offsetWidth;
+        g.style.transition = `transform ${ms}ms var(--ease), clip-path ${ms}ms var(--ease), -webkit-clip-path ${ms}ms var(--ease)`;
+        lookLike(to, rTo);
+        // when it has landed, it waits for the real photo to be ready to show (a photo that isn't
+        // decoded yet would flash blank), and the real photo is shown under it before it goes away
+        setTimeout(() => res(g), ms + 20);
+      }));
     }
 
     // the flying copy goes away only once the real photo is drawn underneath it, so nothing flashes
@@ -6084,6 +6099,27 @@
       const decoded = photo.decode().catch(() => {});
       const tooLong = new Promise(res => setTimeout(res, LONGEST_PHOTO_WAIT_MS));
       return Promise.race([decoded, tooLong]);
+    }
+    // waits (a little while at most) for a grid tile's small copy to be made and drawn
+    const LONGEST_TILE_WAIT_MS = 700;
+    function tileReadyToShow(tilePhoto) {
+      if (!tilePhoto || tilePhoto.tagName !== 'IMG') return Promise.resolve();
+      return new Promise(resolve => {
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          watcher.disconnect();
+          clearTimeout(tooLong);
+          waitForPhotoReady(tilePhoto).then(resolve);
+        };
+        const watcher = new MutationObserver(() => {
+          if (!tilePhoto.classList.contains('tile-waiting')) finish();
+        });
+        const tooLong = setTimeout(finish, LONGEST_TILE_WAIT_MS);
+        if (!tilePhoto.classList.contains('tile-waiting')) finish();
+        else watcher.observe(tilePhoto, { attributes: true, attributeFilter: ['class', 'src'] });
+      });
     }
     const LONGEST_FRAME_WAIT_MS = 120; // (a phone that's busy can hold frames back: it goes by then anyway)
     function removeAfterTwoFrames(element) {
@@ -6160,13 +6196,12 @@
       const landingSpot = dst.getBoundingClientRect();
       const takeOffSpot = src.getBoundingClientRect();
       dst.style.visibility = 'hidden';
-      tile.style.visibility = 'hidden';
       viewer.classList.add('opening');
       // the colors keep gliding after the photo lands (cutting the glide short made them jump)
       viewer.classList.add('slow-color-glide');
       clearTimeout(openViewer.glideTimer);
       openViewer.glideTimer = setTimeout(() => viewer.classList.remove('slow-color-glide'), COLOR_GLIDE_MS);
-      const flight = flyPhoto(src, takeOffSpot, landingSpot, '16px', '0px', 340);
+      const flight = flyPhoto(src, takeOffSpot, landingSpot, '16px', '0px', 340, [tile]);
       flight.then(flyingCopy => waitForPhotoReady(dst).then(() => {
         dst.style.visibility = '';
         tile.style.visibility = '';
@@ -6474,11 +6509,16 @@
       });
       const tph = tile.querySelector('.ph');
       const from = src.getBoundingClientRect();
-      src.style.visibility = 'hidden';
-      tile.style.visibility = 'hidden';
-      flyPhoto(src, from, tph.getBoundingClientRect(), '0px', '16px', 380).then(flyingCopy => {
+      // the tile's small copy starts being made now, so it's ready when the photo lands
+      if (tph && tph.classList.contains('tile-waiting')) {
+        watchTiles(tile);
+        tph.style.animation = 'none'; // no fade-in: it appears right under the landing photo
+      }
+      flyPhoto(src, from, tph.getBoundingClientRect(), '0px', '16px', 380, [src, tile]).then(async flyingCopy => {
         tile.style.visibility = '';
-        removeAfterTwoFrames(flyingCopy); // the tile shows under it first
+        // the flying photo stays until the tile's own photo is drawn under it, so it never goes black
+        await tileReadyToShow(tph);
+        removeAfterTwoFrames(flyingCopy);
         done();
       });
     }
