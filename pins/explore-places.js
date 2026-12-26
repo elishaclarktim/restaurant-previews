@@ -1344,15 +1344,11 @@
      outside the window to close it all: the map comes back into focus, glides back to where it
      was, and the city pins drop back down. */
   const FEED_SHOWS_AFTER_MS = 40;     // the window comes up right away
-  const MAP_WAITS_FOR_FEED_MS = 650;  // the map behind only starts moving once the window is up
   const FEED_FIRST_SLIDES = 15;       // events put in the feed at first...
   const FEED_MORE_SLIDES = 15;        // ...and how many more each time you get near the end
   const NEAR_ME_METERS = 80000;       // you're this close to where you're looking: distances count from you
   const METERS_PER_MILE = 1609.34;
   const FEED_CLOSE_MS = 320;
-  const MAP_FOLLOWS_AFTER_MS = 180;   // the map behind moves once a swipe has settled, not during it
-  const MAP_GLIDE_MS = 900;
-  const MAP_ZOOM_BEHIND = 13;         // engine zoom the map shows each event at, behind the blur
   let feed = null;                    // the open feed: { overlay, list, items, drawn, cameraBefore, showing }
   let feedTimer = null;
 
@@ -1703,7 +1699,7 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Events near you, soonest first. Swipe up for the next one. Tap an event to read all about it.');
     overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>' +
-      '<div class="ef-column"><div class="ef-hint" aria-hidden="true">Closest events first</div><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
+      '<div class="ef-column"><div class="ef-hint" aria-hidden="true">Today’s events first</div><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
     document.body.appendChild(overlay);
     document.documentElement.classList.add('event-feed-open');
     const found = feedCities();
@@ -1717,7 +1713,6 @@
       items: [],
       drawn: 0,
       cameraBefore,
-      mapMayMove: false, // the map waits until the window is all the way up
     };
     if (startAtPlace) {
       jumpToPlace(startAtPlace);
@@ -1737,20 +1732,7 @@
       if (onSlide >= feed.drawn - 4) {
         drawMoreSlides(FEED_MORE_SLIDES);
       }
-      // once the swipe settles, the map behind glides over to that event
-      clearTimeout(feed.mapTimer);
-      feed.mapTimer = setTimeout(() => moveMapBehind(onSlide), MAP_FOLLOWS_AFTER_MS);
     }, { passive: true });
-    // first the window opens, then the map behind starts gliding to the event on screen
-    feed.mapStartTimer = setTimeout(() => {
-      if (!feed) {
-        return;
-      }
-      feed.mapMayMove = true;
-      const slideHeight = feed.list.clientHeight || 1;
-      const onSlide = Math.round(feed.list.scrollTop / slideHeight);
-      moveMapBehind(onSlide);
-    }, MAP_WAITS_FOR_FEED_MS);
     // a tap outside the window (anywhere that isn't a card or the city bar) closes it all
     overlay.addEventListener('click', event => {
       if (event.target.closest('.ef-exit')) {
@@ -1863,7 +1845,6 @@
       button.classList.toggle('on', button.dataset.eventType === typeKey);
     });
     feed.list.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
-    moveMapBehind(0);
   }
 
   // shows a city's events. direction: 1 slides in from the right, -1 from the left, 0 just shows
@@ -1896,10 +1877,9 @@
         { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' }
       );
     }
-    moveMapBehind(0);
   }
 
-  // "Closest events first" above the city's name: fades in, then right back out, with each city
+  // "Today's events first" above the city's name: fades in, then right back out, with each city
   const HINT_SHOWS_MS = 1600;
   function flashTheHint() {
     const hint = feed.overlay.querySelector('.ef-hint');
@@ -2358,27 +2338,10 @@
     feed.overlay.addEventListener('touchcancel', letGo, { passive: true });
   }
 
-  /* The map behind the blur goes to where the event on screen is. It can hardly be seen, so it's
-     kept cheap: one glide once a swipe has settled (never while swiping), at a zoom the map has
-     drawn plenty of, and while the feed is open the map's own windows and pins are hidden
-     (style.css: .event-feed-open) so the phone isn't drawing things nobody can see. */
-  function moveMapBehind(index) {
-    if (!feed || !feed.mapMayMove || !feed.items[index] || feed.showing === index) {
-      return;
-    }
-    feed.showing = index;
-    const place = feed.items[index].group.place;
-    feed.cameraBehind = place;
-    // easeTo travels straight there, without the zoom out and back in a flyTo does
-    pinsMap.gl.easeTo({
-      center: [place.lng, place.lat],
-      zoom: MAP_ZOOM_BEHIND,
-      pitch: 0, // flat behind the blur: a tilted map loads far more of itself, which nobody can see here
-      duration: MAP_GLIDE_MS,
-      essential: true,
-    });
-  }
-
+  /* The map behind the blur stays still the whole time the feed is open. It used to glide to
+     each event as you swiped, but every glide made the map load a new area (streets, buildings,
+     labels) that nobody could see through the blur, and the phone ran out of memory and closed
+     the app. Staying still, the map has nothing new to load, and closing the feed just un-blurs it. */
   function closeFeed(goBack) {
     clearTimeout(feedTimer);
     if (!feed) {
@@ -2386,8 +2349,6 @@
     }
     const closing = feed;
     feed = null;
-    clearTimeout(closing.mapTimer);
-    clearTimeout(closing.mapStartTimer);
     document.documentElement.classList.remove('event-feed-open');
     closing.overlay.classList.remove('open');
     closing.overlay.classList.add('closing');
@@ -2395,10 +2356,7 @@
       letGoOfFeedPictures(closing.list);
       closing.overlay.remove();
     }, FEED_CLOSE_MS);
-    // back to where you were looking before
-    if (goBack && closing.cameraBefore) {
-      pinsMap.gl.easeTo({ ...closing.cameraBefore, duration: 1100, essential: true }); // straight back, no zoom out
-    }
+    // (the map never moved, so there's nothing to fly back to: you're right where you were)
   }
 
   document.addEventListener('keydown', event => {
