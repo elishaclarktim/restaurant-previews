@@ -6447,6 +6447,7 @@
           viewerBody.insertAdjacentHTML('beforeend', `<div class="vp-end-room" style="height:${Math.ceil(missingRoom)}px" aria-hidden="true"></div>`);
         }
         viewerBody.scrollTop = el.offsetTop; // the tapped post stays exactly where it is
+        keepOnlyNearbyPostsBuilt();
       };
       // the tapped photo widens out of its tile into the post
       const src = tile && tile.querySelector('.ph'),
@@ -6483,6 +6484,57 @@
     }
     const COLOR_GLIDE_MS = 850;
     const SETTLE_BEFORE_THE_REST_MS = 120;
+
+    /* ---------- only the posts near the one you're on are kept built ----------
+       A profile or Explore can have hundreds of posts, and every post has its photos or video, its
+       buttons and its words, which the phone keeps layers in memory for. Scrolling through lots of
+       them piled those up until the phone closed the app. Now a post more than POSTS_KEPT_BUILT
+       screens away has its insides taken out (kept aside, buttons and all, with its video let go)
+       and keeps its height, so nothing jumps. Its insides go back when you come near it again. */
+    const POSTS_KEPT_BUILT = 3; // screens kept built above and below the one you're on
+
+    function keepOnlyNearbyPostsBuilt() {
+      const screenHeight = Math.max(1, viewerBody.clientHeight);
+      for (const post of viewerBody.querySelectorAll('.vpost')) {
+        const top = post.offsetTop;
+        const bottom = top + post.offsetHeight;
+        const screensAway = Math.max(0, viewerBody.scrollTop - bottom, top - (viewerBody.scrollTop + screenHeight)) / screenHeight;
+        const isNear = screensAway <= POSTS_KEPT_BUILT;
+        if (!isNear && !post.keptAside) {
+          takePostApart(post);
+        }
+        if (isNear && post.keptAside) {
+          putPostBackTogether(post);
+        }
+      }
+    }
+
+    function takePostApart(post) {
+      post.style.height = post.offsetHeight + 'px'; // its place keeps its size
+      for (const video of post.querySelectorAll('video')) {
+        video.dataset.videoSrc = video.getAttribute('src') || video.dataset.videoSrc || '';
+        video.classList.remove('tile-playing');
+        video.pause();
+        video.removeAttribute('src');
+        video.load(); // (this is what actually frees the video's memory)
+      }
+      const keptAside = document.createDocumentFragment();
+      while (post.firstChild) {
+        keptAside.appendChild(post.firstChild);
+      }
+      post.keptAside = keptAside;
+    }
+
+    function putPostBackTogether(post) {
+      post.appendChild(post.keptAside);
+      post.keptAside = null;
+      post.style.height = '';
+      for (const video of post.querySelectorAll('video[data-video-src]')) {
+        if (!video.getAttribute('src') && video.dataset.videoSrc) {
+          video.src = video.dataset.videoSrc;
+        }
+      }
+    }
     // posts opened from Trending, Search or a list: the map behind glides to where each one was pinned,
     // so closing the windows leaves you right there
     function followPost(pid) {
@@ -6494,8 +6546,11 @@
       const p = postById(pid);
       if (!p || p.lat == null || viewer.dataset.at === pid) return;
       viewer.dataset.at = pid;
-      glideTo([p.lat, p.lng]);
+      // the map stays still behind the posts (moving it loaded map pieces the whole time you scrolled,
+      // which used up the phone's memory); it glides to the last post's spot once the viewer closes
+      mapSpotForWhenTheViewerCloses = [p.lat, p.lng];
     }
+    let mapSpotForWhenTheViewerCloses = null;
     /* Scrolling through posts:
          - the song switches the moment the next post reaches the middle (checked once per frame)
          - the map glides over to that post's spot once you stop scrolling (moving the map while
@@ -6507,6 +6562,7 @@
       return [...viewerBody.querySelectorAll('.vpost')].find(a => a.getBoundingClientRect().bottom > mid);
     }
     viewerBody.addEventListener('scroll', () => {
+      keepOnlyNearbyPostsBuilt();
       if (!scrollCheckWaiting) {
         scrollCheckWaiting = true;
         requestAnimationFrame(() => {
@@ -6743,6 +6799,11 @@
         viewer.style.removeProperty('--away');
         letGoOfTiles(viewerBody); // its photos and videos let go of their memory first
         viewerBody.innerHTML = '';
+        // the map glides to where the last post you looked at was pinned
+        if (mapSpotForWhenTheViewerCloses) {
+          glideTo(mapSpotForWhenTheViewerCloses);
+          mapSpotForWhenTheViewerCloses = null;
+        }
         delete viewer.dataset.tintedFor;
         viewerWindow.style.transform = '';
         viewerWindow.style.transition = '';
