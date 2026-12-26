@@ -33,13 +33,13 @@ window.PINS_SETTINGS = {
   trees: false,             // THE switch for 3D trees everywhere. Off = lighter map. (The new look below has its own.)
   treesFromZoom: 17,        // with trees on, they only show this close in (street level)
 
-  /* ---------- the new look (being tried out in Virginia first) ----------
+  /* ---------- the new look (Virginia and Florida) ----------
      Inside the regions listed here, the map gets 3D trees, detailed buildings, warmer colors and
      event markers. Everywhere else keeps the usual look. To try it in another region, add that
      region's id (from "regions" below). To turn it off, empty the list: regions: []
      Slower phones (light mode) skip the trees and detailed buildings, the heavy part. */
   newLook: {
-    regions: ['virginia'],
+    regions: ['virginia', 'florida'],
     trees: true,                       // 3D trees in the city view (Mapbox has trees from zoom 16 in)
     facades: true,                     // detailed buildings: windows, doors and roof shapes
     landColor: 'hsl(38, 60%, 80%)',    // sandier land            (Mapbox's own: hsl(20, 20%, 95%))

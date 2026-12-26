@@ -2152,7 +2152,7 @@
         '</button>' +
 
         '<div class="cp-cover-words">' +
-          '<p class="cp-kicker">City page</p>' +
+          '<p class="cp-kicker">City Hub</p>' +
           `<h2 class="cp-title">${cityPage.fullName}, ${city.state}</h2>` +
           `<p class="cp-stats">${cityPage.sampleMemberCount ? cityPage.sampleMemberCount.toLocaleString() + ' locals · ' : ''}${cityPage.stateName}</p>` +
         '</div>' +
@@ -2933,23 +2933,53 @@
   function mediaHtml(pin, forATile) {
     if (pin.media === 'video') {
       const sound = forATile ? ' muted' : '';
-      return `<video src="${pin.src}"${sound} loop playsinline preload="metadata"></video>`;
+      // the tile watcher gives it its video when it comes near the screen (see loadMedia)
+      return `<video data-media="${pin.src}"${sound} loop playsinline preload="metadata"></video>`;
     }
-    return `<img src="${pin.src}" alt="" loading="lazy">`;
+    return `<img data-media="${pin.src}" alt="">`;
+  }
+
+  // true when at least half of a tile is on screen
+  function tileIsShowing(tile) {
+    const box = tile.getBoundingClientRect();
+    const shownWidth = Math.min(box.right, innerWidth) - Math.max(box.left, 0);
+    const shownHeight = Math.min(box.bottom, innerHeight) - Math.max(box.top, 0);
+    return shownWidth > box.width / 2 && shownHeight > box.height / 2;
   }
 
   // tiles that have a video: they play while they're on screen, and stop when they're not
+  // Tiles load their picture or video when they come near the screen, and let go of it when they
+  // go far off (so a long row doesn't fill the phone's memory). Videos play while on screen.
+  const tileWatchers = new Map();   // each row of tiles → its watchers (replaced when the row is redrawn)
   function playTilesWhileShowing(holder) {
     if (!('IntersectionObserver' in window)) {
+      for (const tile of holder.querySelectorAll('.cp-reel-tile')) {
+        loadMedia(tile);
+      }
       return;
     }
-    const tileWatcher = new IntersectionObserver(entries => {
+    const oldWatchers = tileWatchers.get(holder);
+    if (oldWatchers) {
+      oldWatchers.forEach(watcher => watcher.disconnect());
+    }
+    const playerIsOpen = () => reelPlayer && !reelPlayer.hidden;
+    const nearWatcher = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && !playerIsOpen()) {
+          loadMedia(entry.target);
+        } else if (!entry.isIntersecting) {
+          unloadMedia(entry.target);
+        }
+      }
+    }, { root: holder, rootMargin: '0px 100%' }); // the row's width more to either side
+    const playWatcher = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const video = entry.target.querySelector('video');
         if (!video) {
           continue;
         }
-        if (entry.isIntersecting) {
+        if (entry.isIntersecting && !playerIsOpen()) {
+          loadMedia(entry.target);
           video.play().catch(() => {});
         } else {
           video.pause();
@@ -2957,8 +2987,10 @@
       }
     }, { root: page, threshold: 0.5 });
     for (const tile of holder.querySelectorAll('.cp-reel-tile')) {
-      tileWatcher.observe(tile);
+      nearWatcher.observe(tile);
+      playWatcher.observe(tile);
     }
+    tileWatchers.set(holder, [nearWatcher, playWatcher]);
   }
 
   // Top pins this week: ranked 1 to 10
@@ -3192,9 +3224,9 @@
     if (!reelPlayer) {
       makeReelPlayer();
     }
-    // the tiles behind it stop playing
-    for (const video of page.querySelectorAll('.cp-reel-tile video')) {
-      video.pause();
+    // the tiles behind it stop playing, and let go of their videos until the player closes
+    for (const tile of page.querySelectorAll('.cp-reel-tile')) {
+      unloadMedia(tile);
     }
     likesChanged = false;
     reelTopPinCount = pins.length;
@@ -3226,6 +3258,7 @@
           continue; // a picture
         }
         if (entry.isIntersecting) {
+          loadMedia(entry.target);
           video.currentTime = 0;
           video.muted = reelSoundOff;
           showReelSound(entry.target, reelSoundOff);
@@ -3240,8 +3273,10 @@
         }
       }
     }, { root: feed, threshold: 0.6 });
+    watchReelMedia(feed);
     for (const fullReel of feed.querySelectorAll('.cp-full-reel')) {
       reelWatcher.observe(fullReel);
+      reelMediaWatcher.observe(fullReel);
     }
     keepExploringAfter(city, viewer, pins, feed);
 
@@ -3308,6 +3343,7 @@
         const fullReel = makeFullReel({ name: cityName }, viewer, pin);
         feed.appendChild(fullReel);
         reelWatcher.observe(fullReel);
+        reelMediaWatcher.observe(fullReel);
       }
       // watch the newest last reel: getting near it adds more
       moreReelsWatcher.disconnect();
@@ -3336,9 +3372,13 @@
       moreReelsWatcher.disconnect();
       moreReelsWatcher = null;
     }
+    if (reelMediaWatcher) {
+      reelMediaWatcher.disconnect();
+      reelMediaWatcher = null;
+    }
     const finish = () => {
-      for (const video of reelPlayer.querySelectorAll('video')) {
-        video.pause();
+      for (const fullReel of reelPlayer.querySelectorAll('.cp-full-reel')) {
+        unloadMedia(fullReel);
       }
       reelPlayer.hidden = true;
       reelPlayer.querySelector('.cp-reel-feed').innerHTML = '';
@@ -3352,9 +3392,13 @@
         likesChanged = false;
         return;
       }
-      // the tiles on the page play again
-      for (const video of page.querySelectorAll('.cp-reel-tile video')) {
-        video.play().catch(() => {});
+      // the tiles on the page get their videos back, and the ones on screen play again
+      for (const tile of page.querySelectorAll('.cp-reel-tile')) {
+        loadMedia(tile);
+        const video = tile.querySelector('video');
+        if (video && tileIsShowing(tile)) {
+          video.play().catch(() => {});
+        }
       }
     };
     if (atOnce) {
@@ -3421,13 +3465,60 @@
   }
 
   // one pin, full screen: the video or picture, who posted it and where, and a like button
+  /* ---------- only the reels near the screen hold their picture or video ----------
+     A phone closes the app when it runs out of memory. Every video that has played keeps its
+     decoder and frames, and every picture keeps its decoded pixels, for as long as it has a src.
+     The feed never ends ("keep exploring"), so a reel more than a screen away lets go of its
+     media, and gets it back when you scroll near it again. */
+  let reelMediaWatcher = null;
+
+  // give a reel (or a tile) its picture or video
+  function loadMedia(holder) {
+    const media = holder.querySelector('[data-media]');
+    if (!media || media.getAttribute('src')) {
+      return;
+    }
+    media.setAttribute('src', media.dataset.media);
+  }
+
+  // let go of it: the video stops and its decoder is freed, the picture's pixels are freed
+  function unloadMedia(holder) {
+    const media = holder.querySelector('[data-media]');
+    if (!media || !media.getAttribute('src')) {
+      return;
+    }
+    if (media.tagName === 'VIDEO') {
+      media.pause();
+      media.removeAttribute('src');
+      media.load(); // (this is what actually frees the video's memory)
+      return;
+    }
+    media.removeAttribute('src');
+  }
+
+  function watchReelMedia(feed) {
+    if (reelMediaWatcher) {
+      reelMediaWatcher.disconnect();
+    }
+    reelMediaWatcher = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          loadMedia(entry.target);
+        } else {
+          unloadMedia(entry.target);
+        }
+      }
+    }, { root: feed, rootMargin: '100% 0px' }); // the reel on screen, and one screen above and below
+  }
+
   function makeFullReel(city, viewer, pin) {
     const credit = creditFor(pin.src);
     const fullReel = document.createElement('article');
     fullReel.className = 'cp-full-reel' + (pin.media === 'photo' ? ' is-photo' : '');
+    // the picture or video only loads when the reel comes near the screen (see watchReelMedia)
     const media = pin.media === 'video'
-      ? `<video src="${pin.src}" loop playsinline preload="metadata"></video>`
-      : `<img src="${pin.src}" alt="${escapeHtml(pin.place)}">`;
+      ? `<video data-media="${pin.src}" loop playsinline preload="metadata"></video>`
+      : `<img data-media="${pin.src}" alt="${escapeHtml(pin.place)}">`;
     const creditWord = pin.media === 'video' ? 'Video' : 'Photo';
     fullReel.innerHTML =
       media +

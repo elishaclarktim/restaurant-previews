@@ -165,7 +165,10 @@
   const NO_ACCESS_MESSAGE_EVERY_MS = 2500;
   // zooming in this close to an open region (from the middle of the screen to its nearest edge)
   // glides you into it, instead of saying you don't have access
-  const NEAR_AN_OPEN_REGION_KM = 600; // the "no access" message shows at most this often
+  const NEAR_AN_OPEN_REGION_KM = 600;
+  // closer than this to an open region (just off its coast, or just over its border), zooming in
+  // works freely, as if over the region itself: the camera can come in from the world without a jolt
+  const ZOOM_IN_FREELY_NEAR_KM = 120;
 
   /* ---------- screen points (pixels) ---------- */
 
@@ -836,7 +839,11 @@
 
     // true when zooming in is locked: looking at the whole world, and not over an open region
     worldIsLocked() {
-      return this.inWholeWorld() && !this.openRegionAtCenter();
+      if (!this.inWholeWorld()) {
+        return false;
+      }
+      const overOrNearAnOpenRegion = this.openRegionAtCenter() || this.nearestOpenRegion(ZOOM_IN_FREELY_NEAR_KM);
+      return !overOrNearAnOpenRegion;
     }
 
     /* The welcome screen (signing up): zooming in stops at about a state, everywhere, with no
@@ -869,10 +876,13 @@
         }
         return;
       }
-      // only put the limit on once the camera is out at it, so the map never jumps in the middle of a move
-      const outAtTheLimit = this.gl.getZoom() <= WORLD_LOCK_ZOOM + 0.01;
-      if (outAtTheLimit && this.gl.getMaxZoom() !== WORLD_LOCK_ZOOM) {
-        this.gl.setMaxZoom(WORLD_LOCK_ZOOM);
+      // The limit is wherever the camera is now (never closer in than it already is, so the map
+      // never jumps), and it follows the camera out until it reaches WORLD_LOCK_ZOOM. So after
+      // zooming out of Florida and moving over somewhere not open yet, you can keep moving and
+      // zooming out, but not zoom in there.
+      const limitHere = Math.max(WORLD_LOCK_ZOOM, this.gl.getZoom());
+      if (limitHere < this.gl.getMaxZoom() - 0.001) {
+        this.gl.setMaxZoom(limitHere);
       }
     }
 
@@ -885,27 +895,13 @@
         this.updateWorldLock();
         return;
       }
+      // Zoomed in over an open region (or just off its coast): keep to it from now on. Its edges go
+      // on once the whole screen is inside it (see applyRegionLimits), so nothing jumps.
+      // Nothing else happens when a move ends: the camera is never pulled or pushed by itself.
       const zoom = this.gl.getZoom();
-      const openRegion = this.openRegionAtCenter();
-      // zoomed in over an open region: keep to it from now on
+      const openRegion = this.openRegionAtCenter() || this.nearestOpenRegion(ZOOM_IN_FREELY_NEAR_KM);
       if (openRegion && zoom >= ENTER_OPEN_REGION_ZOOM) {
         this.enterRegion(openRegion, false);
-        return;
-      }
-      // zoomed in a little and just off an open region (over the ocean or the next state):
-      // glide on into it instead of being pushed back out
-      if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01 && !this.leavingRegion) {
-        const closeBy = this.nearestOpenRegion(NEAR_AN_OPEN_REGION_KM);
-        if (closeBy) {
-          this.glideIntoRegion(closeBy);
-          return;
-        }
-      }
-      // zoomed in over an open region, then dragged far off it: back out to the globe
-      // (not while the camera is rising out of a region on its way to the globe)
-      if (!openRegion && zoom > WORLD_LOCK_ZOOM + 0.01 && !this.leavingRegion) {
-        this.showNoAccess();
-        this.gl.easeTo({ zoom: WORLD_LOCK_ZOOM, duration: 600 });
         return;
       }
       this.updateWorldLock();
@@ -923,8 +919,8 @@
 
     // Someone tried to zoom out. Inside a region (Virginia, Florida), the map stops about where the
     // whole region fits. Trying to go farther out than that takes you out to the whole world: the
-    // limits come off right away, so the same pinch or scroll just keeps going, and when you let go
-    // the camera keeps rising smoothly until the whole planet shows.
+    // limits come off right away, so the same pinch or scroll just keeps going, and the camera stays
+    // wherever you let go (it doesn't fly up by itself). Dragging into the region's edge only stops there.
     noticeZoomingOut() {
       const inARegion = !this.inWholeWorld();
       const busy = this.regionLimitsWaiting || this.flyingDown;
@@ -963,41 +959,7 @@
     // out of the region and into the whole world, without stopping the zoom you're doing
     leaveRegionForTheWorld() {
       this.stopSpin();
-      this.leavingRegion = true;     // no "no access" message while the camera rises (see finishWorldMove)
       this.enterRegion(WHOLE_WORLD, false); // the edges and the lowest zoom come off right now
-      clearTimeout(this.riseTimer);
-      const RISE_AFTER_MS = 200;     // a moment for your scroll or pinch to keep going first
-      this.riseTimer = setTimeout(() => this.riseToTheWholeWorld(), RISE_AFTER_MS);
-    }
-
-    // once your hands are off the map, the camera glides up until the whole planet shows
-    riseToTheWholeWorld() {
-      if (!this.inWholeWorld()) {
-        this.leavingRegion = false;
-        return;
-      }
-      if (this.gl.isMoving()) {
-        this.gl.once('moveend', () => this.riseToTheWholeWorld());
-        return;
-      }
-      const alreadyOutThere = this.gl.getZoom() <= WORLD_VIEW_ZOOM + 0.3;
-      if (alreadyOutThere) {
-        this.leavingRegion = false;
-        return;
-      }
-      const RISE_MS = 1800;
-      const slowDownAtTheEnd = t => 1 - Math.pow(1 - t, 3);
-      this.gl.easeTo({
-        zoom: WORLD_VIEW_ZOOM,
-        pitch: 0,
-        bearing: 0,
-        duration: RISE_MS,
-        easing: slowDownAtTheEnd,
-        essential: true
-      });
-      this.gl.once('moveend', () => {
-        this.leavingRegion = false;
-      });
     }
 
     // someone tried to zoom in: if they're at the locked limit, tell them why it stops
@@ -1005,7 +967,7 @@
       if (!OPEN_REGIONS || this.welcomeMode || !this.worldIsLocked()) {
         return;
       }
-      const atTheLimit = this.gl.getZoom() >= WORLD_LOCK_ZOOM - 0.05;
+      const atTheLimit = this.gl.getZoom() >= this.gl.getMaxZoom() - 0.05;
       if (!atTheLimit || this.glidingIn) {
         return;
       }

@@ -122,5 +122,189 @@
  {
   "site": "https://visithampton.com",
   "name": "Visit Hampton's calendar"
+ },
+ {
+  "site": "https://frostscience.org",
+  "name": "Frost Science's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Phillip and Patricia Frost Museum of Science",
+   "address": "1101 Biscayne Blvd, Miami, FL 33132"
+  }
+ },
+ {
+  "site": "https://thebass.org",
+  "name": "The Bass's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "The Bass",
+   "address": "2100 Collins Ave, Miami Beach, FL 33139"
+  }
+ },
+ {
+  "site": "https://historymiami.org",
+  "name": "HistoryMiami's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "HistoryMiami Museum",
+   "address": "101 W Flagler St, Miami, FL 33130"
+  }
+ },
+ {
+  "site": "https://nsuartmuseum.org",
+  "name": "NSU Art Museum's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "NSU Art Museum Fort Lauderdale",
+   "address": "1 E Las Olas Blvd, Fort Lauderdale, FL 33301"
+  }
+ },
+ {
+  "site": "https://mods.org",
+  "name": "the Museum of Discovery and Science's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Museum of Discovery and Science",
+   "address": "401 SW 2nd St, Fort Lauderdale, FL 33312"
+  }
+ },
+ {
+  "site": "https://osc.org",
+  "name": "Orlando Science Center's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Orlando Science Center",
+   "address": "777 E Princeton St, Orlando, FL 32803"
+  }
+ },
+ {
+  "site": "https://orlandorep.com",
+  "name": "Orlando Family Stage's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Orlando Family Stage",
+   "address": "1001 E Princeton St, Orlando, FL 32803"
+  }
+ },
+ {
+  "site": "https://orlandoballet.org",
+  "name": "Orlando Ballet's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://zootampa.org",
+  "name": "ZooTampa's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "ZooTampa at Lowry Park",
+   "address": "1101 W Sligh Ave, Tampa, FL 33604"
+  }
+ },
+ {
+  "site": "https://tampamuseum.org",
+  "name": "Tampa Museum of Art's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Tampa Museum of Art",
+   "address": "120 W Gasparilla Plaza, Tampa, FL 33602"
+  }
+ },
+ {
+  "site": "https://hydeparkvillage.com",
+  "name": "Hyde Park Village's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Hyde Park Village",
+   "address": "1602 W Snow Ave, Tampa, FL 33606"
+  }
+ },
+ {
+  "site": "https://mfastpete.org",
+  "name": "the Museum of Fine Arts St. Petersburg's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Museum of Fine Arts, St. Petersburg",
+   "address": "255 Beach Dr NE, St. Petersburg, FL 33701"
+  }
+ },
+ {
+  "site": "https://floridaorchestra.org",
+  "name": "the Florida Orchestra's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://stpeteartsalliance.org",
+  "name": "St. Pete Arts Alliance's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://floridamuseum.ufl.edu",
+  "name": "the Florida Museum's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Florida Museum of Natural History",
+   "address": "3215 Hull Rd, Gainesville, FL 32611"
+  }
+ },
+ {
+  "site": "https://visitgainesville.com",
+  "name": "Visit Gainesville's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://floridahumanities.org",
+  "name": "Florida Humanities' calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://seasidefl.com",
+  "name": "Seaside's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Seaside",
+   "address": "63 Central Square, Santa Rosa Beach, FL 32459"
+  }
+ },
+ {
+  "site": "https://pcbeach.org",
+  "name": "Visit Panama City Beach's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://mexicobeach.com",
+  "name": "Mexico Beach's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://apalachicolabay.org",
+  "name": "Apalachicola Bay's calendar",
+  "state": "FL"
+ },
+ {
+  "site": "https://bigarts.org",
+  "name": "BIG ARTS Sanibel's calendar",
+  "state": "FL",
+  "home": {
+   "venue": "BIG ARTS",
+   "address": "900 Dunlop Rd, Sanibel, FL 33957"
+  }
+ },
+ {
+  "site": "https://ansg.org",
+  "name": "Ann Norton Sculpture Gardens' calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Ann Norton Sculpture Gardens",
+   "address": "253 Barcelona Rd, West Palm Beach, FL 33401"
+  }
+ },
+ {
+  "site": "https://boktowergardens.org",
+  "name": "Bok Tower Gardens' calendar",
+  "state": "FL",
+  "home": {
+   "venue": "Bok Tower Gardens",
+   "address": "1151 Tower Blvd, Lake Wales, FL 33853"
+  }
  }
 ]

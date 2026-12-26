@@ -1033,7 +1033,7 @@
       '<header class="cn-top">' +
         `<span class="cn-icon">${PLACE_ICON}</span>` +
         '<div class="cn-titles"><h2 class="cn-title"></h2><p class="cn-sub"></p></div>' +
-        `<button class="cn-close cn-grow" aria-label="Widen to the city page" hidden>${GROW_ICON}</button>` +
+        `<button class="cn-close cn-grow" aria-label="Widen to the City Hub" hidden>${GROW_ICON}</button>` +
         `<button class="cn-close" aria-label="Close the news">${CLOSE_ICON}</button>` +
       '</header>' +
       '<button type="button" class="cn-open-page" hidden></button>' +
@@ -1110,7 +1110,7 @@
     const openPageRow = newsWindow.querySelector('.cn-open-page');
     openPageRow.hidden = !bigPage;
     if (bigPage) {
-      openPageRow.innerHTML = `<b>${city.name} City Page</b><small>Local news, Top pins, Top Restaurants and Town Square</small><span aria-hidden="true">›</span>`;
+      openPageRow.innerHTML = `<b>${city.name} City Hub</b><small>Local news, Top pins, Top Restaurants and Town Square</small><span aria-hidden="true">›</span>`;
     }
 
     // the globe holds still while you read (it turns again when the window closes)
@@ -1458,7 +1458,7 @@
     const stateName = STATE_NAMES[city.state] || city.state;
     newsWindow.querySelector('.cn-icon').innerHTML = PLACE_ICON;
     newsWindow.querySelector('.cn-title').textContent = city.header || `${city.name}, ${city.state}`;
-    newsWindow.querySelector('.cn-sub').textContent = `City page · ${stateName}`;
+    newsWindow.querySelector('.cn-sub').textContent = `City Hub · ${stateName}`;
     newsWindow.querySelector('.cn-body').innerHTML = '';
   }
 

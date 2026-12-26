@@ -21,7 +21,7 @@
      - they fade in gently when they show up and fade out when they go. They show up right away,
        even while the map is still moving, and the ones showing stay while it moves
 
-   Event markers (the new look: newLook in map-settings.js, Virginia for now): inside its regions,
+   Event markers (the new look: newLook in map-settings.js, Virginia and Florida): inside its regions,
    the small window is a marker instead: a shiny ball in the color of its kind of event (music,
    sports, food...) sitting on a glass label with the name, when it is, and friends going. Markers
    stay markers until you tap one (then it opens into the preview, and a tap on the map closes it

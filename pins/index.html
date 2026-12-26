@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preload" href="fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=339">
+<link rel="stylesheet" href="style.css?v=340">
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
@@ -39,7 +39,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
   </button>
   <!-- The city page (see "the City page button" in app.js): the city closest to where you're looking. -->
-  <button id="btnCity" class="dk" aria-label="City page" data-label="City page">
+  <button id="btnCity" class="dk" aria-label="City Hub" data-label="City Hub">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l5-3v16"/><path d="M10 21V4h9v17"/><path d="M13 8h3M13 11.5h3M13 15h3"/></svg>
   </button>
   <button id="btnEvents" class="dk" aria-label="Events nearby" data-label="Events">
@@ -129,6 +129,7 @@
   <div class="st-frame">
     <div id="stBars" class="st-bars"></div>
     <header class="st-top"><div id="stWho" class="st-who"></div>
+      <button id="stDelete" class="ic st-delete" aria-label="Delete this story" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
       <button id="stClose" class="ic" aria-label="Close story"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <div id="stMedia" class="st-media"></div>
     <div id="stUp" class="st-up" role="group" aria-label="Up next" hidden></div>
@@ -169,9 +170,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="map-key.js?v=339"></script>
+<script src="map-key.js?v=340"></script>
 <!-- every setting that makes the map heavier or lighter, in one place (see map-settings.js) -->
-<script src="map-settings.js?v=339"></script>
+<script src="map-settings.js?v=340"></script>
 <script>
   // With a Mapbox key (see map-key.js), load Mapbox's map library. Without one, load the free MapLibre library.
   if (window.PINS_MAPBOX_KEY) {
@@ -181,33 +182,33 @@
     document.write('<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"><\/script>');
   }
 </script>
-<script src="map3d.js?v=339"></script>
+<script src="map3d.js?v=340"></script>
 <script src="place-photos.js"></script>
 <script src="place-videos.js"></script>
 <script src="vendor/qrcode.min.js"></script>
-<script src="vendor/supabase.js?v=339"></script>
-<script src="cloud.js?v=339"></script>
+<script src="vendor/supabase.js?v=340"></script>
+<script src="cloud.js?v=340"></script>
 <!-- pull down to refresh, with a pin (used by app.js and explore-places.js) -->
-<script src="pull-refresh.js?v=339"></script>
-<script src="burst-looks.js?v=339"></script>
-<script src="burst-camera.js?v=339"></script>
-<script src="app.js?v=339"></script>
-<script src="glass-lens.js?v=339"></script>
+<script src="pull-refresh.js?v=340"></script>
+<script src="burst-looks.js?v=340"></script>
+<script src="burst-camera.js?v=340"></script>
+<script src="app.js?v=340"></script>
+<script src="glass-lens.js?v=340"></script>
 <!-- birds, clouds and airplanes over the 3D buildings when zoomed in and tilted (see sky-life.js) -->
-<script src="sky-life.js?v=339"></script>
+<script src="sky-life.js?v=340"></script>
 <!-- the events for those windows, fetched fresh each time the app opens (see explore-data.js) -->
-<script src="explore-data.js?v=339"></script>
+<script src="explore-data.js?v=340"></script>
 <!-- floating windows over real events and places nearby (see explore-places.js) -->
 <!-- going, likes, polls and questions on events (see event-social.js) -->
-<script src="event-social.js?v=339"></script>
-<script src="explore-places.js?v=339"></script>
+<script src="event-social.js?v=340"></script>
+<script src="explore-places.js?v=340"></script>
 <!-- the line of text at the top, the location switcher, "Be the first to pin here." and the speed box (see map-overlays.js) -->
-<script src="map-overlays.js?v=339"></script>
-<script src="city-news.js?v=339"></script>
-<script src="city-page.js?v=339"></script>
-<script src="weather.js?v=339"></script>
-<script src="weather-effects.js?v=339"></script>
-<script src="overlaps.js?v=339"></script>
+<script src="map-overlays.js?v=340"></script>
+<script src="city-news.js?v=340"></script>
+<script src="city-page.js?v=340"></script>
+<script src="weather.js?v=340"></script>
+<script src="weather-effects.js?v=340"></script>
+<script src="overlaps.js?v=340"></script>
 <script>
   // offline support and "Add to Home Screen" (needs https or localhost)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

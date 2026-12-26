@@ -3373,8 +3373,12 @@
       const backArrow = `<button class="prof-back" data-act="profback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>`;
       const coverInside = editing ? editCoverBadgesHtml(coverShown) :
         backArrow + (me ? `<button class="ic prof-menu" data-act="settings" aria-label="Settings and activity">${MENU_IC}</button>` : '');
-      const coverEditing = editing ?
+      let coverEditing = editing ?
         ` id="coverPreview" data-act="photomenu" data-kind="cover" role="button" tabindex="0" aria-label="${coverShown ? 'Change your cover photo' : 'Add a cover photo'}"` : '';
+      // not editing: tapping the cover photo shows it big, like the profile picture
+      if (!editing && coverShown) {
+        coverEditing = ` data-act="viewcover" data-id="${esc(id)}" role="button" tabindex="0" aria-label="See the cover photo"`;
+      }
       const avatarHtml = editing ? editAvatarHtml(u) :
         `${storyAv(id, 96)}${me ? '<button type="button" class="st-add" data-act="storysheet" aria-label="Add to your story">+</button>' : ''}`;
       let actionsHtml = me ? '<button class="btn" data-act="edit">Edit profile</button><button class="btn" data-act="sharepro">Share profile</button>' : actionFor(id);
@@ -4237,24 +4241,30 @@
     const stSource = id => [...document.querySelectorAll(`[data-act="story"][data-id="${CSS.escape(id)}"]`)].find(e => e
       .getBoundingClientRect().width && !e.closest('.story'));
 
-    function openStory(id, from) {
+    // options.pictureOnly: just their profile picture, even when they have a story (holding the picture)
+    // options.cover: their cover photo instead (tapping the cover on a profile)
+    function openStory(id, from, options = {}) {
       const withStories = id => storiesOf(id).length;
       // after this person, carry on through friends with stories you haven't finished
       const next = [...S.friends, ...(id !== 'me' && S.stories.length ? ['me'] : [])].filter(x => x !== id &&
         withStories(x) && storiesOf(x).some(s => !S.storySeen[s.id]));
       const list = storiesOf(id),
         first = Math.max(0, list.findIndex(s => !S.storySeen[s.id]));
+      const pictureOnly = Boolean(options.pictureOnly || options.cover);
       story = {
-        ids: [id, ...(withStories(id) ? next : [])],
+        ids: pictureOnly ? [id] : [id, ...(withStories(id) ? next : [])],
         ui: 0,
-        i: first
+        i: pictureOnly ? 0 : first,
+        pictureOnly,
+        cover: Boolean(options.cover),
+        from: from || null   // what it grew out of, so it goes back into the same thing
       };
       stEl.hidden = false;
       stEl.classList.remove('st-out', 'st-in');
       stShow();
       const source = from || stSource(id);
-      const pictureOnly = stEl.classList.contains('st-picture-only');
-      const glided = pictureOnly ? pictureGlide(source, false) : stGlide(source);
+      const showsPictureOnly = stEl.classList.contains('st-picture-only');
+      const glided = showsPictureOnly ? pictureGlide(source, false) : stGlide(source);
       if (!glided) {
         void stEl.offsetWidth;
         stEl.classList.add('st-in');
@@ -4269,7 +4279,9 @@
       const id = story.ids[story.ui],
         u = U(id),
         list = storiesOf(id),
-        s = list[story.i];
+        s = story.pictureOnly ? null : list[story.i];
+      // your own story: a delete button at the top
+      $('#stDelete').hidden = !s || id !== 'me';
       $('#stWho').innerHTML =
         `${avatar(u, 34)}<span><b>@${esc(u.handle)}</b>${s ? `<small>${ago(s.ts).replace(' ago', '')}</small>` : ''}</span>`;
       $('#stBars').innerHTML = list.map((x, k) => `<i><b style="width:${k < story.i ? 100 : 0}%"></b></i>`).join('');
@@ -4278,6 +4290,12 @@
       // no story: just their profile picture, in a circle, over everything (like Instagram)
       stEl.classList.toggle('st-picture-only', !s);
       document.documentElement.classList.toggle('picture-open', !s);
+      if (!s && story.cover) {
+        // the cover photo: the whole picture, with rounded corners, not cut into a circle
+        stMedia.innerHTML = `<div class="st-pp st-cover-pp"><img src="${esc(u.cover)}" alt="Cover photo"></div>`;
+        followPinchAndDrag(stMedia.querySelector('.st-pp'));
+        return;
+      }
       if (!s) {
         const src = picOf(u);
         stMedia.innerHTML = `<div class="st-pp">${src ? `<img src="${esc(src)}" alt="">` : SIL}</div>`;
@@ -4519,7 +4537,8 @@
       if (!story) return;
       stopSong();
       const who = story.ids[story.ui],
-        first = story.ids[0];
+        first = story.ids[0],
+        cameFrom = story.from && story.from.isConnected ? story.from : null;
       cancelAnimationFrame(story.raf);
       clearTimeout(story.upT);
       $('#stUp').hidden = true;
@@ -4544,7 +4563,7 @@
         frame.style.borderRadius = '';
         stEl.style.backgroundColor = '';
         document.documentElement.classList.remove('picture-open'); // the map's blur fades away too
-        const going = pictureGlide(stSource(who) || stSource(first), true);
+        const going = pictureGlide(cameFrom || stSource(who) || stSource(first), true);
         if (going) {
           going.finished.then(done, done);
           return;
@@ -4700,6 +4719,89 @@
       stHold = null;
     });
     $('#stClose').onclick = () => closeStory();
+
+    // deleting your own story: it pauses, asks first, then the next one shows (or it closes)
+    $('#stDelete').onclick = () => {
+      if (!story) return;
+      const s = storiesOf('me')[story.i];
+      if (!s) return;
+      stPause(true);
+      const choices = `
+        <p class="leave-question"><b>Delete this story?</b><small>It comes off your story for everyone.</small></p>
+        <button type="button" data-story-delete="yes" class="photo-menu-remove">Delete</button>
+        <button type="button" data-story-delete="no">Cancel</button>`;
+      const { menu, close } = openSlideUpMenu(choices, 'Delete this story?');
+      menu.addEventListener('click', event => {
+        const choice = event.target.closest('[data-story-delete]');
+        if (!choice) return;
+        close();
+        if (choice.dataset.storyDelete !== 'yes') {
+          stPause(false);
+          return;
+        }
+        deleteMyStory(s.id);
+      });
+    };
+
+    function deleteMyStory(storyId) {
+      const where = S.stories.findIndex(s => s.id === storyId);
+      if (where < 0) return;
+      S.stories.splice(where, 1);
+      save();
+      toast('Story deleted');
+      const left = storiesOf('me');
+      if (!story || left.length === 0) {
+        closeStory();
+        return;
+      }
+      story.i = Math.min(story.i, left.length - 1);
+      stShow();
+    }
+
+    /* Holding someone's profile picture (when they have a story) shows the picture itself,
+       instead of their story. A quick tap still plays the story. */
+    const HOLD_FOR_PICTURE_MS = 450;
+    let pictureHold = null;   // { timer, button, x, y } while a finger is down on a picture
+    let skipNextStoryTap = false;
+    document.addEventListener('pointerdown', event => {
+      const button = event.target.closest('[data-act="story"]');
+      if (!button || !storiesOf(button.dataset.id).length) return;
+      clearTimeout(pictureHold && pictureHold.timer);
+      pictureHold = {
+        button,
+        x: event.clientX,
+        y: event.clientY,
+        timer: setTimeout(() => {
+          pictureHold = null;
+          skipNextStoryTap = true;   // letting go after the hold isn't a tap
+          if (navigator.vibrate) navigator.vibrate(10);
+          openStory(button.dataset.id, button, { pictureOnly: true });
+        }, HOLD_FOR_PICTURE_MS)
+      };
+    }, true);
+    const stopPictureHold = () => {
+      if (!pictureHold) return;
+      clearTimeout(pictureHold.timer);
+      pictureHold = null;
+    };
+    document.addEventListener('pointermove', event => {
+      if (!pictureHold) return;
+      const MOVE_CANCELS_HOLD = 10; // pixels: a scroll, not a hold
+      if (Math.hypot(event.clientX - pictureHold.x, event.clientY - pictureHold.y) > MOVE_CANCELS_HOLD) stopPictureHold();
+    }, true);
+    document.addEventListener('pointerup', stopPictureHold, true);
+    document.addEventListener('pointercancel', stopPictureHold, true);
+    document.addEventListener('click', event => {
+      if (!skipNextStoryTap) return;
+      skipNextStoryTap = false;
+      if (event.target.closest('[data-act="story"]')) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+    }, true);
+    document.addEventListener('contextmenu', event => {
+      if (event.target.closest('[data-act="story"]')) event.preventDefault(); // no "save image" menu while holding
+    }, true);
     $('#stIn').addEventListener('focus', () => stPause(true));
     $('#stIn').addEventListener('blur', () => stPause(false));
 
@@ -14269,6 +14371,9 @@
       case 'story':
         openStory(b.dataset.id, b);
         break;
+      case 'viewcover':
+        openStory(b.dataset.id, b, { cover: true });
+        break;
       case 'dmback':
         closeThreadToRow();
         break;
@@ -16067,7 +16172,7 @@
     // the city page closest to where you're looking on the map
     const middle = map.getCenter();
     const nearest = cityNews.cityPinNear(middle.lat, middle.lng);
-    if (!nearest) return toast("There's no city page near you yet.");
+    if (!nearest) return toast("There's no City Hub near you yet.");
     closeAllWindows('city');
     // only fly over if that city isn't already in view (moving the map you're looking at is jarring)
     const cityOnScreen = spotIsOnScreen([nearest.city.lat, nearest.city.lng]);

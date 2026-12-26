@@ -18595,3 +18595,40 @@ img.tile-shown {
 .dial-row.picked {
   transform: none
 }
+
+/* ---------- the cover photo shown big (tap the cover on a profile): the whole picture,
+   rounded corners, not cut into a circle ---------- */
+.story.st-picture-only .st-pp.st-cover-pp {
+  width: min(94vw, 900px);
+  aspect-ratio: auto;
+  border-radius: 18px
+}
+
+.st-pp.st-cover-pp img {
+  height: auto;
+  max-height: 80vh;
+  object-fit: contain
+}
+
+/* the cover can be tapped to see it */
+.cover.has-photo[data-act="viewcover"] {
+  cursor: zoom-in
+}
+
+/* deleting your own story: a see-through trash button next to the X */
+.st-delete {
+  background: none;
+  margin-left: auto
+}
+
+.st-delete[hidden] {
+  display: none
+}
+
+/* holding a profile picture shows it: no copy menu or text selection while holding */
+[data-act="story"],
+[data-act="story"] img {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none
+}

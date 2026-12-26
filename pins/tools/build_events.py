@@ -1,12 +1,12 @@
-# Builds events/virginia.json, the list of events the map shows (see explore-data.js).
+# Builds events/events.json, the list of events the map shows (see explore-data.js).
 #
 # Two kinds of events end up on the map:
 #   1. Events written by hand in events/researched.json: what's happening, when, the address,
-#      and where you checked it. They're saved into virginia.json by this tool.
+#      and where you checked it. They're saved into events.json by this tool.
 #   2. Live events, fetched by the app itself each time it opens, from the calendars listed in
 #      events/feeds.json. Some calendars leave out the place when an event is at their own grounds
 #      (like the zoo), so each of those calendars has a "home" place. This tool fills in the
-#      details of those home places too, and saves the calendar list into virginia.json.
+#      details of those home places too, and saves the calendar list into events.json.
 #
 # For every place, this tool fills in:
 #   - its exact spot on the map
@@ -28,7 +28,7 @@ import urllib.parse
 PROJECT_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESEARCHED_FILE = os.path.join(PROJECT_FOLDER, 'events', 'researched.json')
 FEEDS_FILE = os.path.join(PROJECT_FOLDER, 'events', 'feeds.json')
-OUTPUT_FILE = os.path.join(PROJECT_FOLDER, 'events', 'virginia.json')
+OUTPUT_FILE = os.path.join(PROJECT_FOLDER, 'events', 'events.json')
 SAVED_PAGES_FOLDER = os.path.expanduser('~/Documents/pins-data/wanderlog')
 WAIT_BETWEEN_DOWNLOADS = 1.5   # seconds, so we don't hammer the site
 DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']

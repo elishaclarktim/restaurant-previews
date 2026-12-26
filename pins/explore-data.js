@@ -2,15 +2,15 @@
    explore-places.js draws the floating windows; this file decides what's in them.
 
    Where the events come from:
-     1. events/virginia.json: events checked by hand (see tools/build_events.py), with each
+     1. events/events.json: events checked by hand (see tools/build_events.py), with each
         place's star rating, phone, website and hours already filled in.
      2. Live calendars: every time the app opens (and every half hour while it's open), it asks
         the calendars listed in events/feeds.json for their upcoming events. Those calendars run on
         a common WordPress events plugin with a free public feed, so no key or account is needed.
         New events show up on the map by themselves, the moment a calendar adds them.
-     3. Ticketmaster (concerts, sports, theater all over Virginia), only once a free Ticketmaster key
+     3. Ticketmaster (concerts, sports, theater all over Virginia and Florida), only once a free Ticketmaster key
         is pasted into map-key.js.
-     4. SeatGeek (concerts, sports, comedy, theater all over Virginia, out west too), with the free
+     4. SeatGeek (concerts, sports, comedy, theater all over Virginia and Florida), with the free
         SeatGeek Client ID in map-key.js.
 
    Events that are over are never shown: every event's end time is checked whenever the list is
@@ -20,7 +20,7 @@
    with everything else coming up at that place listed in its big window. */
 (() => {
   // ---------- settings ----------
-  const DATA_FILE = 'events/virginia.json';
+  const DATA_FILE = 'events/events.json';
   // last results, shown instantly the next time the app opens (v2: card-size photos; the v1 list
   // had full-size photo links, so it's thrown away)
   const SAVED_EVENTS_KEY = 'pins.exploreEvents.v2';
@@ -34,7 +34,12 @@
   const EVENTS_PER_CALENDAR = 100;      // the most a calendar can send at once
   const HOURS_IF_NO_END = 3;           // an event with no end time counts as over 3 hours after it starts
   const LONGEST_DESCRIPTION = 700;     // letters kept from an event's description
-  const VIRGINIA = { south: 36.5, north: 39.5, west: -83.7, east: -75.2 }; // only places inside this box are kept
+  // only places inside these states are kept (the states open on the map)
+  const OUR_STATES = [
+    { code: 'VA', south: 36.5, north: 39.5, west: -83.7, east: -75.2 },
+    { code: 'FL', south: 24.4, north: 31.05, west: -87.65, east: -79.95 },
+  ];
+  const MOST_SAVED_EVENTS = 1500;      // the soonest this many are remembered for next time (the phone's storage is small)
 
   // ---------- what the rest of the app sees ----------
   let allEvents = [];       // every event we know about, finished or not
@@ -123,8 +128,14 @@
     return shortDay(startDate) + ' – ' + shortDay(endDate);
   }
 
-  function insideVirginia(lat, lng) {
-    return lat >= VIRGINIA.south && lat <= VIRGINIA.north && lng >= VIRGINIA.west && lng <= VIRGINIA.east;
+  function insideOurStates(lat, lng) {
+    for (const state of OUR_STATES) {
+      const inside = lat >= state.south && lat <= state.north && lng >= state.west && lng <= state.east;
+      if (inside) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // a name for grouping: "The Paramount Theater" and "Paramount Theater" are the same place
@@ -274,7 +285,7 @@
     const venue = event.venue && !Array.isArray(event.venue) ? event.venue : {};
     let place;
     if (venue.address) {
-      const state = venue.stateprovince || venue.state || venue.province || 'VA';
+      const state = venue.stateprovince || venue.state || venue.province || calendar.state || 'VA';
       const address = [venue.address, venue.city, state + ' ' + (venue.zip || '')].filter(Boolean).join(', ').trim();
       let lat = Number(venue.geo_lat);
       let lng = Number(venue.geo_lng);
@@ -307,7 +318,7 @@
     } else {
       return null; // no idea where it is
     }
-    if (!insideVirginia(place.lat, place.lng)) {
+    if (!insideOurStates(place.lat, place.lng)) {
       return null;
     }
 
@@ -343,15 +354,19 @@
       return [];
     }
     const now = new Date().toISOString().slice(0, 19) + 'Z';
-    const url = 'https://app.ticketmaster.com/discovery/v2/events.json?stateCode=VA&countryCode=US' +
-      '&size=200&sort=date,asc&startDateTime=' + now + '&apikey=' + encodeURIComponent(key);
-    try {
-      const answer = await (await fetch(url)).json();
-      const events = (answer._embedded && answer._embedded.events) || [];
-      return events.map(fromTicketmaster).filter(Boolean);
-    } catch (unreachable) {
-      return [];
+    const found = [];
+    for (const state of OUR_STATES) {
+      const url = 'https://app.ticketmaster.com/discovery/v2/events.json?stateCode=' + state.code + '&countryCode=US' +
+        '&size=200&sort=date,asc&startDateTime=' + now + '&apikey=' + encodeURIComponent(key);
+      try {
+        const answer = await (await fetch(url)).json();
+        const events = (answer._embedded && answer._embedded.events) || [];
+        found.push(...events.map(fromTicketmaster).filter(Boolean));
+      } catch (unreachable) {
+        // this state didn't load: keep the others
+      }
     }
+    return found;
   }
 
   function fromTicketmaster(event) {
@@ -361,7 +376,7 @@
     }
     const lat = Number(venue.location.latitude);
     const lng = Number(venue.location.longitude);
-    if (!insideVirginia(lat, lng)) {
+    if (!insideOurStates(lat, lng)) {
       return null;
     }
     const startsAt = event.dates && event.dates.start;
@@ -413,7 +428,7 @@
 
   // ---------- 4. SeatGeek (with the Client ID in map-key.js) ----------
   const SEATGEEK_PER_PAGE = 500;
-  const SEATGEEK_MOST_PAGES = 4;   // up to 2,000 events in the next DAYS_AHEAD days
+  const SEATGEEK_MOST_PAGES = 4;   // up to 2,000 events per state in the next DAYS_AHEAD days
 
   async function loadSeatGeek() {
     const clientId = window.PINS_SEATGEEK_CLIENT_ID;
@@ -423,8 +438,16 @@
     const now = new Date().toISOString().slice(0, 19);
     const lastDay = new Date(Date.now() + DAYS_AHEAD * 24 * 3600 * 1000).toISOString().slice(0, 19);
     const found = [];
+    for (const state of OUR_STATES) {
+      await loadSeatGeekState(state.code, now, lastDay, clientId, found);
+    }
+    return found;
+  }
+
+  // one state's SeatGeek events, a page at a time, added to found
+  async function loadSeatGeekState(stateCode, now, lastDay, clientId, found) {
     for (let page = 1; page <= SEATGEEK_MOST_PAGES; page++) {
-      const url = 'https://api.seatgeek.com/2/events?venue.state=VA&sort=datetime_utc.asc' +
+      const url = 'https://api.seatgeek.com/2/events?venue.state=' + stateCode + '&sort=datetime_utc.asc' +
         '&datetime_utc.gte=' + now + '&datetime_utc.lte=' + lastDay +
         '&per_page=' + SEATGEEK_PER_PAGE + '&page=' + page + '&client_id=' + encodeURIComponent(clientId);
       let answer;
@@ -444,7 +467,6 @@
         break; // that was the last page
       }
     }
-    return found;
   }
 
   // "concert" or "minor_league_baseball" → "Concert", "Minor league baseball"
@@ -460,7 +482,7 @@
     }
     const lat = Number(venue.location.lat);
     const lng = Number(venue.location.lon);
-    if (!insideVirginia(lat, lng)) {
+    if (!insideOurStates(lat, lng)) {
       return null;
     }
     // SeatGeek's times are world time (UTC). A show with no set time yet counts as all day.
@@ -552,6 +574,8 @@
     // remember them (without the ones already over) so the next opening is instant
     const now = Date.now();
     const notOverYet = allEvents.filter(event => event.end > now);
+    notOverYet.sort((a, b) => a.start - b.start);
+    notOverYet.length = Math.min(notOverYet.length, MOST_SAVED_EVENTS);
     // (saved files can't hold "forever", so a place with no end date is saved as null)
     save(SAVED_EVENTS_KEY, notOverYet.map(event => Object.assign({}, event, {
         start: event.start === -Infinity ? null : event.start,
