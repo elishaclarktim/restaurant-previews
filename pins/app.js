@@ -4694,6 +4694,14 @@
           who: [f.id],
           ts: f.ts
         });
+      // friends who liked events, and "How was it?" after events you went to
+      const eventNotes = window.PinsEventSocial ? window.PinsEventSocial.notifications() : [];
+      for (const note of eventNotes) {
+        const fromSomeoneBlocked = note.who.some(personId => isBlocked(personId) || !U(personId));
+        if (!fromSomeoneBlocked) {
+          out.push(note);
+        }
+      }
       for (const id of S.incoming) out.push({
         kind: 'req',
         who: [id],
@@ -4834,7 +4842,28 @@
     setInterval(askToSendNotifications, 15000);
     const handleOf = id => `<b>@${esc(U(id).handle)}</b>`;
 
+    const RATE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg>';
+
+    // the event notifications: a friend liked an event, or "How was it?" with stars to rate it
+    function eventNotifRow(n) {
+      const fresh = n.ts > (notifBody.seen || 0) ? ' fresh' : '';
+      const openIt = `data-act="openevent" data-event-id="${esc(n.eventId)}"`;
+      if (n.kind === 'evlike') {
+        const who = n.who[0];
+        return `<div class="nt-row${fresh}"><button class="nt-av" data-act="open" data-id="${esc(who)}" aria-label="Open @${esc(U(who).handle)}">${ringAv(who, 44)}</button>` +
+          `<button class="nt-tx" ${openIt}>${handleOf(who)} liked an event: <span class="nt-q">${esc(n.title)}</span> <small>${ago(n.ts)}</small></button></div>`;
+      }
+      const rated = n.stars > 0;
+      const words = rated ? `You gave <b>${esc(n.title)}</b> ${n.stars} ${n.stars === 1 ? 'star' : 'stars'}. Thanks!` :
+        `How was <b>${esc(n.title)}</b>? Rate it`;
+      return `<div class="nt-row nt-rate${fresh}"><span class="nt-av nt-rate-icon">${RATE_ICON}</span>` +
+        `<div class="nt-tx"><span>${words} <small>${ago(n.ts)}</small></span>${window.PinsEventSocial.starsHtml(n.eventId, n.stars)}</div></div>`;
+    }
+
     function notifRow(n) {
+      if (n.kind === 'evlike' || n.kind === 'evrate') {
+        return eventNotifRow(n);
+      }
       const who = n.who[0],
         fresh = n.ts > (notifBody.seen || 0) ? ' fresh' : '';
       const avs = n.kind === 'like' && n.who.length > 1 ?
@@ -4882,7 +4911,7 @@
     }
 
     function renderAlerts() {
-      exHead.innerHTML = '<h2>Notifications</h2><p>Likes, comments and new followers</p>';
+      exHead.innerHTML = '<h2>Notifications</h2><p>Likes, comments, followers and events</p>';
       exBody.innerHTML = notifBody();
     }
 
@@ -7339,6 +7368,7 @@
     };
     const emptyP = t => `<p class="ex-none">${t}</p>`;
     const SET_IC = {
+      heart: '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>',
       archive: IC.archive,
       activity: '<svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
       comments: IC.cmt,
@@ -7489,6 +7519,7 @@
       ${row('mentions', 'Mentions', 'Comments that tag you')}${row('replies', 'Messages and story replies', 'Replies you’ve sent to stories')}
       <h3 class="ex-h">Privacy</h3>
       <div class="set-row static"><i>${SET_IC.lock}</i><span><b>Private account</b><small>Always on. Only friends see your pins, posts, stories and location.</small></span></div>
+      <button class="set-row set-switch-row" role="switch" aria-checked="${Boolean(S.me.showLikedEvents)}" data-act="likedeventsvisible"><i>${SET_IC.heart}</i><span><b>Friends can see events I like</b><small>${S.me.showLikedEvents ? 'On. Your friends see the events you like in their notifications.' : 'Off. Only you see the events you like.'}</small></span><i class="es-switch" aria-hidden="true"></i></button>
       ${row('blocked', 'Blocked', `${S.blocked.length} ${S.blocked.length === 1 ? 'account' : 'accounts'}`)}
       <h3 class="ex-h">Account</h3>
       <button class="set-row" data-act="signout"><i>${SET_IC.signout}</i><span><b>Sign out</b><small>@${esc(S.me.handle)} stays saved on this device</small></span></button>
@@ -13593,6 +13624,22 @@
     } = b.dataset;
     if (!S.me && NEEDS_ACCOUNT.has(act)) return toast('Create an account first to do that.');
     switch (act) {
+      case 'openevent': {
+        const eventId = b.dataset.eventId;
+        closeExplore(true);
+        const opened = window.PinsOpenEvent && window.PinsOpenEvent(eventId);
+        if (!opened) toast('That event isn’t on the map right now.');
+        break;
+      }
+      case 'rateevent':
+        window.PinsEventSocial.rate(b.dataset.eventId, Number(b.dataset.stars));
+        if (exMode === 'alerts') renderAlerts();
+        break;
+      case 'likedeventsvisible':
+        S.me.showLikedEvents = !S.me.showLikedEvents;
+        save();
+        renderPanel();
+        break;
       case 'request':
         if (!S.outgoing.includes(id)) S.outgoing.push(id);
         refresh();
@@ -16254,6 +16301,58 @@
       }
     }
     return { count: goingIds.length, faces: faces };
+  };
+
+  /* ---------- people, for event-social.js (going, crowds, questions and liked events) ---------- */
+  window.PinsPeople = {
+    signedIn: () => Boolean(S.me),
+    friends: () => S.friends.filter(id => U(id) && !isBlocked(id)),
+    // everyone else (the sample people for now), leaving out anyone you blocked
+    everyone: () => S.users.filter(user => user.id !== 'me' && !isBlocked(user.id)).map(user => user.id),
+    person(id) {
+      const user = U(id);
+      if (!user) {
+        return null;
+      }
+      return { id, handle: user.handle };
+    },
+    avatarHtml: (id, size) => (U(id) ? avatar(U(id), size) : ''),
+    isBlocked: id => isBlocked(id),
+    toast: words => toast(words),
+    // your choice in Settings: friends can see the events you like (off unless you turn it on)
+    myLikedEventsVisible: () => Boolean(S.me && S.me.showLikedEvents),
+    // a friend's choice (sample friends: about half of them allow it, the same ones every time)
+    letsFriendsSeeLikedEvents: id => hsh(String(id), 77) % 2 === 0,
+    // a hello from an event's crowd: one message in their chat with you
+    sendHello: (id, text) => sendDM(text, id),
+    report: (what, id, done) => openReportMenu({ what, who: '@' + U(id).handle, onReported: done }),
+    // the ⋯ next to someone: block them or report them
+    blockOrReport(id, what, done) {
+      const user = U(id);
+      if (!user) {
+        return;
+      }
+      const choices = `
+        <p class="leave-question"><b>@${esc(user.handle)}</b></p>
+        <button type="button" class="photo-menu-remove" data-person-choice="block">Block @${esc(user.handle)}</button>
+        <button type="button" class="photo-menu-remove" data-person-choice="report">Report @${esc(user.handle)}</button>
+        <button type="button" data-person-choice="cancel">Cancel</button>`;
+      const { menu, close } = openSlideUpMenu(choices, 'Block or report');
+      menu.addEventListener('click', event => {
+        const choice = event.target.closest('[data-person-choice]');
+        if (!choice) {
+          return;
+        }
+        close();
+        if (choice.dataset.personChoice === 'block') {
+          blockUser(id);
+          done();
+        }
+        if (choice.dataset.personChoice === 'report') {
+          openReportMenu({ what, who: '@' + user.handle, onReported: done });
+        }
+      });
+    }
   };
 
   /* ---------- opening the app: the spinning globe, then the flight down to you ----------

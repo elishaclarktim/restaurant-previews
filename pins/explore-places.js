@@ -1056,6 +1056,11 @@
     html += '<div class="xw-verified"><span class="xw-check">✓</span>' + safe(event.verified) + '</div>';
     html += '</section>';
 
+    // who's going, polls and questions (event-social.js)
+    if (window.PinsEventSocial) {
+      html += window.PinsEventSocial.detailsHtml(event);
+    }
+
     // everything else coming up at this place
     const others = upcomingAt(group).filter(other => other.id !== event.id).slice(0, MOST_LISTED_HERE);
     if (others.length > 0) {
@@ -1420,6 +1425,10 @@
     const picture = event.image || mapPictureOf(place);
     let html = '<article class="ef-slide" data-index="' + index + '">';
     html += '<div class="ef-card">';
+    // the small heart in the corner, to like the event (event-social.js)
+    if (window.PinsEventSocial) {
+      html += window.PinsEventSocial.heartHtml(event);
+    }
     if (picture) {
       html += '<div class="ew-cover ef-cover"><img alt="" loading="lazy" src="' + safeAttribute(picture) + '"></div>';
     }
@@ -1429,6 +1438,10 @@
     html += '<span class="ew-when">' + safe(event.when) + '</span></div>';
     html += '<h2 class="ew-title">' + safe(event.title) + '</h2>';
     html += '<div class="ef-where"><b>' + safe(place.venue) + '</b> · ' + safe(distanceText(item)) + '</div>';
+    // how many are interested, and "Are you going?" (event-social.js)
+    if (window.PinsEventSocial) {
+      html += window.PinsEventSocial.cardHtml(event);
+    }
     if (event.cost) {
       html += '<div class="ew-cost">' + safe(event.cost) + '</div>';
     }
@@ -2601,6 +2614,18 @@
     }
     start();
   }
+
+  // opening an event from somewhere else (like a notification): the feed at its place
+  window.PinsOpenEvent = function openEventById(eventId) {
+    for (const group of groups || []) {
+      const event = group.events.find(candidate => String(candidate.id) === String(eventId));
+      if (event) {
+        openFeedAtEvent({ group, event, meters: 0, countFromMe: false, cityName: '' });
+        return true;
+      }
+    }
+    return false;
+  };
 
   waitForMap();
 })();
