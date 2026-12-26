@@ -16682,3 +16682,142 @@ html.explore-page-open .weather-corner {
   stroke-linecap: round;
   stroke-linejoin: round
 }
+
+/* ---------- Messages: no boxes, just thin lines ----------
+   The faces at the top and the list of chats sit straight on the colors, with a thin line
+   under the faces and between each chat. */
+#explore[data-mode="dm"] .ex-list,
+#explore[data-mode="dm"] .dm-friends,
+#explore[data-mode="dm"] .ex-none {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none
+}
+
+#explore[data-mode="dm"] .dm-friends {
+  padding: 4px 2px 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, .14);
+  overscroll-behavior-x: contain;
+  touch-action: pan-x
+}
+
+#explore[data-mode="dm"] .dm-row {
+  border-radius: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .1)
+}
+
+#explore[data-mode="dm"] .dm-row:last-child {
+  border-bottom: 0
+}
+
+#explore[data-mode="dm"] .dm-row:hover {
+  background: rgba(255, 255, 255, .04)
+}
+
+#explore[data-mode="dm"] .ex-none {
+  padding: 22px 8px
+}
+
+/* the page itself is a little darker over the colors, so the words stay easy to read */
+#explore[data-mode="dm"] {
+  background: rgba(4, 6, 10, .3)
+}
+
+/* ---------- the colors behind Messages (app.js startShiftingHues) ----------
+   Three big soft glows over the blurred map. app.js gives each a new color every 5 seconds;
+   the colors glide 5 seconds from one to the next, so they never stop slowly changing.
+   The glows also drift around slowly. Just under the page (#explore is z-index 1120). */
+.dm-hue {
+  position: fixed;
+  inset: 0;
+  z-index: 1119;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .5s ease
+}
+
+html.dm-page-open .dm-hue {
+  opacity: .5
+}
+
+.dm-hue i {
+  position: absolute;
+  width: 75vmax;
+  height: 75vmax;
+  border-radius: 50%;
+  filter: blur(80px);
+  transition: background-color 5s linear;
+  animation: dm-hue-drift 22s ease-in-out infinite alternate
+}
+
+.dm-hue i:nth-child(1) {
+  left: -30vmax;
+  top: -25vmax
+}
+
+.dm-hue i:nth-child(2) {
+  right: -30vmax;
+  top: 15vh;
+  animation-duration: 27s;
+  animation-delay: -9s
+}
+
+.dm-hue i:nth-child(3) {
+  left: -10vmax;
+  bottom: -35vmax;
+  animation-duration: 31s;
+  animation-delay: -17s
+}
+
+@keyframes dm-hue-drift {
+  from {
+    transform: translate(0, 0) scale(1)
+  }
+
+  to {
+    transform: translate(12vmax, 8vmax) scale(1.15)
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .dm-hue i {
+    animation: none
+  }
+}
+
+/* ---------- Notifications: the same as Messages, no boxes, thin lines between them,
+   over the same slowly changing colors ---------- */
+#explore[data-mode="alerts"] {
+  background: rgba(4, 6, 10, .3)
+}
+
+#explore[data-mode="alerts"] .nt-list,
+#explore[data-mode="alerts"] .ex-none {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none
+}
+
+#explore[data-mode="alerts"] .nt-row {
+  border-radius: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .1)
+}
+
+#explore[data-mode="alerts"] .nt-row:last-child {
+  border-bottom: 0
+}
+
+#explore[data-mode="alerts"] .nt-row:hover {
+  background: rgba(255, 255, 255, .04)
+}
+
+/* each glow fades out softly toward its edge, even where blur isn't drawn */
+.dm-hue i {
+  -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent);
+  mask-image: radial-gradient(closest-side, #000 20%, transparent);
+  filter: blur(40px)
+}

@@ -3535,7 +3535,7 @@
 
     // Search: an Explore grid until you type, then people, places and posts that match
     function searchHead() {
-      return `<label class="ex-search">${SEARCH_IC}<input id="exQ" type="search" placeholder="Search places, people, posts" autocomplete="off" enterkeyhint="search" aria-label="Search"></label>`;
+      return `<label class="ex-search">${SEARCH_IC}<input id="exQ" type="search" placeholder="Search places, people, pins" autocomplete="off" enterkeyhint="search" aria-label="Search"></label>`;
     }
 
     function searchBody(q) {
@@ -3836,7 +3836,7 @@
     function dmListBody() {
       const ids = Object.keys(S.dms).filter(id => U(id) && !isBlocked(id) && S.dms[id].length).sort((a, b) => dmLast(b)
         .ts - dmLast(a).ts);
-      return `${S.friends.length ? `<div class="dm-friends">${S.friends.map(id => `<button data-act="${storiesOf(id).length ? 'story' : 'dm'}" data-id="${esc(id)}">${ringAv(id, 58)}${showsLive(id) ? '<i class="dm-live"></i>' : ''}<span>${esc(first(id))}</span></button>`).join('')}</div>` : ''}
+      return `${S.friends.length ? `<div class="dm-friends">${S.friends.map(id => `<button data-act="dm" data-id="${esc(id)}">${ringAv(id, 58)}${showsLive(id) ? '<i class="dm-live"></i>' : ''}<span>${esc(first(id))}</span></button>`).join('')}</div>` : ''}
     <h3 class="ex-h">Messages</h3>
     ${ids.length ? `<div class="ex-list">${ids.map(id => { const u = U(id), l = dmLast(id), un = dmUnread(id);
       return `<button class="ex-row dm-row${un ? ' unread' : ''}" data-act="dm" data-id="${esc(id)}">${ringAv(id, 52)}
@@ -4989,6 +4989,73 @@
       }).onfinish = () => over.remove();
     }
 
+    // leaving a chat by swiping right (or the back arrow): the chat keeps sliding off to the right
+    // from wherever the finger let go, and all your messages slide in gently from the left under it
+    const CHAT_SLIDE_MS = 300;
+    function slideChatAway() {
+      if (calm() || exEl.hidden || !dmPeer || !Element.prototype.animate) {
+        exEl.style.transform = '';
+        openExplore('dm');
+        return;
+      }
+      // a copy of the chat, right where it is now (exSnapshot measures it with the drag included)
+      const chatCopy = exSnapshot(1121);
+      const alreadyMoved = exEl.getBoundingClientRect().left;
+      const stillToGo = innerWidth - alreadyMoved;
+      exEl.style.transform = '';
+      exEl.style.opacity = '';
+      openExplore('dm');
+      const chatSlide = chatCopy.animate([
+        { transform: 'none', opacity: 1 },
+        { transform: `translateX(${stillToGo}px)`, opacity: 0.9 }
+      ], { duration: CHAT_SLIDE_MS, easing: EX_EASE, fill: 'forwards' });
+      chatSlide.onfinish = () => chatCopy.remove();
+      exEl.animate([
+        { transform: 'translateX(-40px)', opacity: 0 },
+        { transform: 'none', opacity: 1 }
+      ], { duration: CHAT_SLIDE_MS + 40, easing: EX_EASE });
+    }
+
+    /* ---------- the colors behind Messages and Notifications ----------
+       Soft glows of color drift behind the messages and slowly change hue all the time, a new
+       random color every few seconds, gliding from one to the next. Never pink. */
+    const HUE_CHANGE_EVERY_MS = 5000; // matches the 5s color glide in style.css (.dm-hue i)
+    const NOT_PINK_FROM = 15; // hues between 285 and 15 (through 360) are pink, magenta or rose: skipped
+    const NOT_PINK_TO = 285;
+    let hueLayer = null;
+    let hueTimer = null;
+
+    function randomHueThatIsNotPink() {
+      return NOT_PINK_FROM + Math.random() * (NOT_PINK_TO - NOT_PINK_FROM);
+    }
+
+    function paintNewHues() {
+      for (const glow of hueLayer.children) {
+        const hue = Math.round(randomHueThatIsNotPink());
+        glow.style.backgroundColor = `hsl(${hue} 85% 55%)`;
+      }
+    }
+
+    function startShiftingHues() {
+      if (!hueLayer) {
+        hueLayer = document.createElement('div');
+        hueLayer.className = 'dm-hue';
+        hueLayer.setAttribute('aria-hidden', 'true');
+        hueLayer.innerHTML = '<i></i><i></i><i></i>';
+        document.body.append(hueLayer);
+        paintNewHues(); // start with colors right away, so it never opens grey
+      }
+      document.documentElement.classList.add('dm-page-open');
+      if (hueTimer) return;
+      hueTimer = setInterval(paintNewHues, HUE_CHANGE_EVERY_MS);
+    }
+
+    function stopShiftingHues() {
+      document.documentElement.classList.remove('dm-page-open');
+      clearInterval(hueTimer);
+      hueTimer = null;
+    }
+
     function openExplore(mode = 'search', peer = null) {
       closePop();
       closeSheet();
@@ -5018,6 +5085,9 @@
       if (mode !== 'dm') exBody.scrollTop = 0;
       // the page's look for each kind (style.css "Search, Notifications and Messages as pages")
       exEl.dataset.mode = mode;
+      const showsTheColors = mode === 'dm' || mode === 'alerts'; // Messages and Notifications
+      if (showsTheColors) startShiftingHues();
+      else stopShiftingHues();
       if (!exEl.hidden && was && !exEl.classList.contains('ex-out')) return mode === 'search' && $('#exQ').focus();
       // a page like the events and city pages: the side bar steps away and the map blurs behind it
       document.documentElement.classList.add('explore-page-open');
@@ -5039,6 +5109,7 @@
       if (exEl.hidden) return;
       // the side bar glides back while the page goes away
       document.documentElement.classList.remove('explore-page-open');
+      stopShiftingHues();
       for (const sel of Object.values(EX_BTN)) $(sel).classList.remove('on');
       exMode = null;
       dmPeer = null;
@@ -8645,10 +8716,29 @@
   }
   // swipe any way except straight up or down (that's scrolling): the element follows your finger;
   // far enough and it goes, otherwise it springs back
+  const SWIPE_STARTS_AFTER = 20; // pixels the finger moves before a swipe starts (was 14: too touchy)
+
+  // true when the finger started on a row that scrolls sideways (like the faces at the top of
+  // Messages), so swiping there scrolls the row instead of moving the whole page
+  function insideSidewaysScroller(target, stopAt) {
+    let node = target;
+    while (node && node !== stopAt && node.nodeType === 1) {
+      const sideways = getComputedStyle(node).overflowX;
+      const canScroll = sideways === 'auto' || sideways === 'scroll';
+      if (canScroll && node.scrollWidth > node.clientWidth + 1) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
   function sideSwipe(el, move, go, back, when) {
     let st = null;
     el.addEventListener('pointerdown', e => {
       if ((when && !when()) || e.target.closest('input, textarea, .pins-map')) {
+        st = null;
+        return;
+      }
+      if (insideSidewaysScroller(e.target, el)) {
         st = null;
         return;
       }
@@ -8665,7 +8755,7 @@
       const dx = e.clientX - st.x,
         dy = e.clientY - st.y;
       if (!st.on) {
-        if (Math.hypot(dx, dy) < 14) return;
+        if (Math.hypot(dx, dy) < SWIPE_STARTS_AFTER) return;
         if (Math.abs(dx) < Math.abs(dy) * 0.6) {
           st = null;
           return;
@@ -10619,7 +10709,10 @@
       handledAt = performance.now();
       if (go && b) b.click();
     };
-    dock.addEventListener('click', e => { // the browser's own tap, right after we already handled it
+    // the browser's own tap, right after we already handled it. It's caught on the whole page, not
+    // just the side bar: the page the button opened is now under the finger, and the tap would
+    // otherwise land on whatever is there (like a message row, opening a random chat)
+    document.addEventListener('click', e => {
       if (e.isTrusted && performance.now() - handledAt < 600) {
         e.stopImmediatePropagation();
         e.preventDefault();
@@ -15320,13 +15413,30 @@
     const swipedRight = dx > 0 && Math.abs(dx) > Math.abs(dy);
     const inAChat = exMode === 'dm' && dmPeer;
     if (inAChat && swipedRight) {
+      slideChatAway();
+      return;
+    }
+    if (inAChat) {
       springBack(exEl);
-      closeThreadToRow();
       return;
     }
     tuckInto(exEl, $(EX_BTN[exMode] || '#btnSearch'), dx, dy, () => closeExplore());
   }
-  sideSwipe(exEl, followFinger(exEl), swipedExploreAway, () => springBack(exEl)); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
+  // while a finger drags: in a chat the page just slides right with it (no shrinking, no fading
+  // window); anywhere else the page follows the finger and shrinks, like the other windows
+  const followFingerOnExplore = followFinger(exEl);
+  function dragExplore(dx, dy) {
+    const inAChat = exMode === 'dm' && dmPeer;
+    if (!inAChat) {
+      followFingerOnExplore(dx, dy);
+      return;
+    }
+    const sideways = Math.max(0, dx);
+    exEl.style.transformOrigin = '';
+    exEl.style.transform = `translateX(${sideways}px)`;
+    exEl.style.opacity = '';
+  }
+  sideSwipe(exEl, dragExplore, swipedExploreAway, () => springBack(exEl)); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
     () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), null, dx, dy, () => hideSheet()),
     () => springBack($('#sheet')),
@@ -15408,7 +15518,7 @@
   $('#exClose').onclick = () => {
     const inAChat = exMode === 'dm' && dmPeer;
     if (inAChat) {
-      closeThreadToRow();
+      slideChatAway();
       return;
     }
     tuckExplore();
