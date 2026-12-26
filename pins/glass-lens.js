@@ -74,6 +74,7 @@
 
   function redrawSoon() {
     if (!map || drawWaiting) return;
+    if (document.hidden || somethingCoversTheMap()) return; // nothing to draw: the side bar is away
     drawWaiting = true;
     requestAnimationFrame(() => {
       drawWaiting = false;

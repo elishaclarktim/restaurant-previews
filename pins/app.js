@@ -3021,10 +3021,24 @@
       if (isVid(src))
       return `<video class="ph" src="${esc(src)}" muted loop playsinline preload="metadata" data-plays-when-seen aria-label="Video"></video>`;
       if (!isPic(src)) return '';
+      return smallPhotoHtml(src, 'ph');
+    }
+
+    // a post's picture shown big (the post viewer, post cards): full quality, loaded only when you
+    // scroll near it (the phone's own lazy loading), and its video plays only while it's on screen
+    function fullPhoto(src) {
+      if (src.startsWith('grad:')) return `<div class="ph" style="background:${gradOf(src)}"></div>`;
+      if (isVid(src))
+      return `<video class="ph" src="${esc(src)}" muted loop playsinline preload="metadata" data-plays-when-seen aria-label="Video"></video>`;
+      return isPic(src) ? `<img class="ph" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '';
+    }
+
+    // a picture shown small (a tile, a thumbnail): its small copy, made when it comes near the screen
+    function smallPhotoHtml(src, className) {
       const copy = tileCopies.get(src);
-      if (copy) return `<img class="ph" src="${esc(copy)}" alt="" decoding="async">`;
+      if (copy) return `<img class="${className}" src="${esc(copy)}" alt="" decoding="async">`;
       // no small copy yet: it's made once the tile comes near the screen (see watchTiles)
-      return `<img class="ph tile-waiting" data-full-photo="${esc(src)}" alt="" decoding="async">`;
+      return `<img class="${className} tile-waiting" data-full-photo="${esc(src)}" alt="" decoding="async">`;
     }
 
     // makes the small copy of one photo: it's unpacked once, drawn small, and let go
@@ -3159,13 +3173,13 @@
       if (src && src.startsWith('grad:')) return `<div class="mini" style="background:${gradOf(src)}"></div>`;
       if (src && isVid(src))
       return `<video class="mini" src="${esc(src)}" muted autoplay loop playsinline preload="metadata"></video>`;
-      if (src && isPic(src)) return `<img class="mini" src="${esc(src)}" alt="" loading="lazy" decoding="async">`;
+      if (src && isPic(src)) return smallPhotoHtml(src, 'mini');
       return '<div class="mini none" aria-hidden="true">📍</div>';
     }
 
     function postCard(p, who) {
       const u = U(p.userId);
-      return `<article class="post">${p.photos.length ? `<div class="photos">${p.photos.map(photo).join('')}</div>` : ''}
+      return `<article class="post">${p.photos.length ? `<div class="photos">${p.photos.map(fullPhoto).join('')}</div>` : ''}
     <div class="post-tx"><header>${who ? `<button class="who" data-act="open" data-id="${esc(p.userId)}">${avatar(u, 26)}<b>${esc(nameOf(u))}</b></button>` : ''}
     <button class="link" data-act="fly" data-lat="${p.lat}" data-lng="${p.lng}">📍 ${esc(p.place)}</button><time>${ago(p.ts)}</time></header>
     ${p.caption ? `<p>${esc(p.caption)}</p>` : ''}</div></article>`;
@@ -4022,6 +4036,7 @@
         exBody.innerHTML = dmThreadBody(dmPeer);
         exBody.scrollTop = exBody.scrollHeight;
         S.dmRead[dmPeer] = Date.now();
+        markChatReadOnServer(dmPeer);
         save();
         dmBadge();
       } else {
@@ -4064,6 +4079,12 @@
       });
       save();
       renderDM();
+      // a real person (on the server): it's sent there right away, and they answer for themselves
+      const realPerson = Boolean(serverIdOf(id));
+      if (realPerson) {
+        sendWaitingMessages();
+        return;
+      }
       // demo friends write back after a moment
       clearTimeout(sendDM.t1);
       clearTimeout(sendDM.t2);
@@ -4816,6 +4837,7 @@
 
     function notifications() {
       if (!S.me) return [];
+      if (cloudOn()) return notificationsFromServer();
       ensureFans();
       const out = [],
         now = Date.now();
@@ -4855,6 +4877,40 @@
         who: [id],
         ts: S.reqTs && S.reqTs[id] || now - (1 + hsh(id, 64) % 40) * HOUR
       });
+      return out.sort((a, b) => b.ts - a.ts);
+    }
+    // signed in to the server: only what really happened (likes, comments, follows and requests)
+    function notificationsFromServer() {
+      const out = [];
+      const cloud = S.cloud;
+      const now = Date.now();
+      for (const p of postsOf('me')) {
+        if (!p.cloudId) continue;
+        const likes = (cloud.likesOnMine || [])
+          .filter(like => like.post === p.cloudId && !isBlocked(localIdFor(like.by)) && U(localIdFor(like.by)))
+          .sort((a, b) => b.ts - a.ts);
+        if (likes.length) out.push({ kind: 'like', p, who: likes.map(like => localIdFor(like.by)), ts: likes[0].ts });
+        for (const c of S.comments[p.id] || []) {
+          if (c.userId !== 'me' && c.cloudId && !isBlocked(c.userId) && U(c.userId)) {
+            out.push({ kind: 'cmt', p, who: [c.userId], text: c.text, ts: c.ts });
+          }
+        }
+      }
+      for (const serverId of cloud.followers || []) {
+        const personId = localIdFor(serverId);
+        const askingYou = S.incoming.includes(personId);
+        if (!U(personId) || isBlocked(personId) || askingYou) continue;
+        out.push({ kind: 'follow', who: [personId], ts: (cloud.followedAt || {})[serverId] || now });
+      }
+      for (const personId of S.incoming) {
+        if (!serverIdOf(personId) || !U(personId)) continue;
+        const serverId = serverIdOf(personId);
+        out.push({ kind: 'req', who: [personId], ts: (cloud.followedAt || {})[serverId] || now });
+      }
+      const eventNotes = window.PinsEventSocial ? window.PinsEventSocial.notifications() : [];
+      for (const note of eventNotes) {
+        if (!note.who.some(personId => isBlocked(personId) || !U(personId))) out.push(note);
+      }
       return out.sort((a, b) => b.ts - a.ts);
     }
     const unseenCount = () => notifications().filter(n => n.ts > S.notifSeen).length;
@@ -5091,6 +5147,15 @@
       document.body.append(g);
       const gb = g.querySelector('.ex-body');
       if (gb) gb.scrollTop = top;
+      // a backup: the copy goes away even if its animation never says it finished (like when the
+      // app goes to the background mid-slide), so copies (and their photos) never pile up
+      const LONGEST_COPY_LIFE_MS = 1500;
+      setTimeout(() => {
+        if (g.isConnected) {
+          letGoOfTiles(g);
+          g.remove();
+        }
+      }, LONGEST_COPY_LIFE_MS);
       return g;
     }
 
@@ -5920,7 +5985,7 @@
     <header>${head}</header>
     ${postMusicHtml(p)}
     <div class="vp-media">${n
-      ? `<div class="vp-photos">${p.photos.map(photo).join('')}</div>${n > 1 ? photoDots(n) : ''}`
+      ? `<div class="vp-photos">${p.photos.map(fullPhoto).join('')}</div>${n > 1 ? photoDots(n) : ''}`
       : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(p.place)}</div>`}${photoMuteButtonHtml(p)}</div>
     <time class="vp-when">${hide ? (when === 'this week' ? 'This week' : 'Earlier') : ago(p.ts)}</time>
     ${socialBar(p)}
@@ -6369,6 +6434,7 @@
         viewer.hidden = true;
         viewer.classList.remove('closing', 'opening', 'dragging-away');
         viewer.style.removeProperty('--away');
+        letGoOfTiles(viewerBody); // its photos and videos let go of their memory first
         viewerBody.innerHTML = '';
         delete viewer.dataset.tintedFor;
         viewerWindow.style.transform = '';
@@ -8021,6 +8087,13 @@
       await sendChangesToCloud();
       const everything = await window.PinsCloud.loadEverything();
       if (everything) bringDownFromCloud(everything);
+      await sendWaitingMessages();
+      const messages = await window.PinsCloud.loadMessages();
+      if (messages && bringDownMessages(messages)) messagesChanged();
+      window.PinsCloud.listenForMessages(row => {
+        const arrived = bringDownMessages({ me: S.cloud.accountId, messages: [row] });
+        if (arrived) messagesChanged(row);
+      });
     } catch (problem) {
       console.warn('Pins cloud:', problem.message || problem); // offline or a hiccup: it tries again next time
     }
@@ -8029,6 +8102,91 @@
       cloudAgain = false;
       sendToCloudSoon();
     }
+  }
+
+  /* ---------- direct messages on the server (cloud.js; tools/server-messages.sql) ----------
+     Messages with real people are kept on the server, so they're on every phone you sign in on,
+     and they arrive the moment they're sent. (Until the server's messages setup has been run,
+     they stay on this phone, as before.) Sample people still answer by themselves. */
+  let sendingMessages = false;
+
+  // messages you wrote that the server doesn't have yet (sent offline, or a moment ago)
+  async function sendWaitingMessages() {
+    if (!cloudOn() || sendingMessages || window.PinsCloud.messagesReady() === false) return;
+    sendingMessages = true;
+    try {
+      for (const [personId, thread] of Object.entries(S.dms)) {
+        const theirServerId = serverIdOf(personId);
+        if (!theirServerId || isBlocked(personId)) continue;
+        for (const message of thread) {
+          if (message.from !== 'me' || message.cloudId || message.couldNotSend) continue;
+          try {
+            const sent = await window.PinsCloud.sendMessage(theirServerId, message.text);
+            if (!sent) break; // the server isn't set up for messages yet
+            message.cloudId = sent.id;
+            keepCloudProgress();
+          } catch (problem) {
+            // refused (like when they've blocked you): it isn't tried again
+            message.couldNotSend = true;
+            keepCloudProgress();
+          }
+        }
+      }
+    } finally {
+      sendingMessages = false;
+    }
+  }
+
+  // puts the server's messages into the chats here; true when something new came in
+  function bringDownMessages(answer) {
+    if (!answer || !answer.messages) return false;
+    const mine = answer.me;
+    let somethingNew = false;
+    for (const row of answer.messages) {
+      const fromMe = row.from_id === mine;
+      const personId = localIdFor(fromMe ? row.to_id : row.from_id);
+      if (isBlocked(personId)) continue;
+      const thread = S.dms[personId] = S.dms[personId] || [];
+      if (thread.some(message => message.cloudId === row.id)) continue;
+      const sentAt = Date.parse(row.created_at) || Date.now();
+      // one you sent from this phone, now with its server id
+      const sameOneFromHere = fromMe && thread.find(message =>
+        message.from === 'me' && !message.cloudId && message.text === row.body && Math.abs(message.ts - sentAt) < 5 * 60 * 1000);
+      if (sameOneFromHere) {
+        sameOneFromHere.cloudId = row.id;
+        continue;
+      }
+      thread.push({ from: fromMe ? 'me' : personId, text: row.body, ts: sentAt, cloudId: row.id });
+      somethingNew = true;
+      // read on another phone: it counts as read here too
+      if (!fromMe && row.read_at) {
+        S.dmRead[personId] = Math.max(S.dmRead[personId] || 0, Date.parse(row.read_at) || 0);
+      }
+    }
+    for (const thread of Object.values(S.dms)) {
+      thread.sort((first, second) => first.ts - second.ts);
+    }
+    return somethingNew;
+  }
+
+  // new messages came in: saved, the red dot updated, and the chat or the list drawn again
+  function messagesChanged(newOne) {
+    keepCloudProgress();
+    dmBadge();
+    if (exMode === 'dm' && !exEl.hidden) {
+      renderDM(true);
+      return;
+    }
+    if (newOne && newOne.from_id !== S.cloud.accountId) {
+      const sender = U(localIdFor(newOne.from_id));
+      toast(`${sender ? '@' + sender.handle : 'New message'}: ${newOne.body}`);
+    }
+  }
+
+  function markChatReadOnServer(personId) {
+    const theirServerId = serverIdOf(personId);
+    if (!theirServerId || !cloudOn()) return;
+    window.PinsCloud.markMessagesRead(theirServerId).catch(() => {});
   }
 
   /* ---------- sending your changes up ---------- */
@@ -8266,6 +8424,15 @@
 
     // likes: yours, as the server has them
     cloud.likes = everything.likes.filter(like => like.user_id === mine).map(like => like.post_id);
+    // for Notifications: other people's likes on your posts, and when each person followed you
+    const myPostsOnServer = new Set(everything.posts.filter(row => row.user_id === mine).map(row => row.id));
+    cloud.likesOnMine = everything.likes
+      .filter(like => like.user_id !== mine && myPostsOnServer.has(like.post_id))
+      .map(like => ({ post: like.post_id, by: like.user_id, ts: Date.parse(like.created_at) || 0 }));
+    cloud.followedAt = {};
+    for (const row of everything.follows) {
+      if (row.followee_id === mine) cloud.followedAt[row.follower_id] = Date.parse(row.created_at) || 0;
+    }
     for (const post of S.posts) {
       if (!post.cloudId) continue;
       const likedThere = cloud.likes.includes(post.cloudId);
@@ -8577,6 +8744,7 @@
 
   function blockUser(id) {
     if (!U(id) || id === 'me' || isBlocked(id)) return;
+    if (serverIdOf(id) && cloudOn()) window.PinsCloud.block(serverIdOf(id)).catch(() => {});
     S.blocked.push(id);
     S.friends = S.friends.filter(x => x !== id);
     S.incoming = S.incoming.filter(x => x !== id);
@@ -8649,13 +8817,17 @@
       el.dataset.o = 1;
       rlObs.observe(el);
     });
-    // keep the page light: drop reels far above you
+    // keep the page light: drop reels far above you (each one holds a big photo or a video in
+    // the phone's memory, and too many made the phone close the app), letting go of their memory
+    const MOST_REELS_KEPT = 14;
+    const REELS_DROPPED_AT_ONCE = 6;
     const all = rlFeed.querySelectorAll('.reel');
-    if (all.length > 36) {
+    if (all.length > MOST_REELS_KEPT) {
       let cut = 0;
-      for (const el of [...all].slice(0, 12)) {
+      for (const el of [...all].slice(0, REELS_DROPPED_AT_ONCE)) {
         cut += el.offsetHeight;
         rlObs.unobserve(el);
+        letGoOfTiles(el);
         el.remove();
       }
       rlFeed.scrollTop -= cut;
@@ -8685,7 +8857,7 @@
     const src = p.photos.find(isVid) || p.photos[0],
       u = U(p.userId),
       hide = anon(p);
-    return `<button class="rw-tile" data-act="rwopen" data-pid="${esc(p.id)}" data-k="${k}" aria-label="Watch reel at ${esc(p.place)} full screen">${isVid(src) ? `<video src="${esc(src)}" muted loop playsinline preload="metadata"></video>` : `<img class="kb" src="${esc(src)}" alt="" loading="lazy">`}<span class="rw-cap"><b>${hide ? 'Private user' : '@' + esc(u.handle)}</b>${p.caption ? `<span>${esc(p.caption)}</span>` : ''}<small>📍 ${esc(p.place)} · ${when(p)}</small></span></button>`;
+    return `<button class="rw-tile" data-act="rwopen" data-pid="${esc(p.id)}" data-k="${k}" aria-label="Watch reel at ${esc(p.place)} full screen">${isVid(src) ? `<video src="${esc(src)}" muted loop playsinline preload="metadata"></video>` : smallPhotoHtml(src, 'kb')}<span class="rw-cap"><b>${hide ? 'Private user' : '@' + esc(u.handle)}</b>${p.caption ? `<span>${esc(p.caption)}</span>` : ''}<small>📍 ${esc(p.place)} · ${when(p)}</small></span></button>`;
   }
 
   function rwMore() {
@@ -8741,6 +8913,7 @@
     rwGrid.querySelectorAll('video').forEach(v => v.pause());
     const after = [...rwGrid.querySelectorAll('.rw-tile')].map(t => t.dataset.pid).slice([...rwGrid.querySelectorAll(
       '.rw-tile')].findIndex(t => t.dataset.pid === pid) + 1).map(postById).filter(Boolean);
+    letGoOfTiles(rlFeed); // the videos and photos let go of their memory first
     rlFeed.innerHTML = '';
     rlPool = [p, ...after, ...rwPool];
     rlN = 0;
@@ -8819,6 +8992,7 @@
     if (t) rwGrid.scrollTop = t.offsetTop - rwGrid.offsetTop;
     const done = () => {
       rlEl.hidden = true;
+      letGoOfTiles(rlFeed); // the videos and photos let go of their memory first
       rlFeed.innerHTML = '';
       rlEl.style.transform = '';
       rlEl.style.transformOrigin = '';
@@ -8877,6 +9051,7 @@
     rlFeed.querySelectorAll('video').forEach(v => v.pause());
     rwGrid.querySelectorAll('video').forEach(v => v.pause());
     rlEl.hidden = true;
+    letGoOfTiles(rlFeed); // the videos and photos let go of their memory first
     rlFeed.innerHTML = '';
     rlEl.style.transform = '';
     if (rwEl.hidden) return;
@@ -9023,6 +9198,7 @@
     rlFeed.querySelectorAll('video').forEach(v => v.pause());
     rwGrid.querySelectorAll('video').forEach(v => v.pause());
     rlEl.hidden = true;
+    letGoOfTiles(rlFeed); // the videos and photos let go of their memory first
     rlFeed.innerHTML = '';
     rlEl.style.transform = '';
     rlEl.style.transformOrigin = '';
@@ -14179,6 +14355,7 @@
         blockUser(id);
         break;
       case 'unblock':
+        if (serverIdOf(id) && cloudOn()) window.PinsCloud.unblock(serverIdOf(id)).catch(() => {});
         S.blocked = S.blocked.filter(x => x !== id);
         save();
         refresh();

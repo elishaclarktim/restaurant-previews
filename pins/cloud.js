@@ -260,7 +260,7 @@
     const [profiles, posts, follows] = await Promise.all([
       server.from('profiles').select('*').limit(1000),
       server.from('posts').select('*').order('created_at', { ascending: false }).limit(NEWEST_POSTS_TO_LOAD),
-      server.from('follows').select('follower_id, followee_id').or(`follower_id.eq.${me},followee_id.eq.${me}`)
+      server.from('follows').select('*').or(`follower_id.eq.${me},followee_id.eq.${me}`)
     ]);
     const firstError = profiles.error || posts.error || follows.error;
     if (firstError) throw new Error(plainError(firstError));
@@ -278,8 +278,92 @@
     return { me, profiles: profiles.data, posts: posts.data, follows: follows.data, comments, likes };
   }
 
+  /* ---------- direct messages and blocking (tools/server-messages.sql makes their tables) ----------
+     Until that setup has been run on the server, these answer "not set up yet" (messagesReady
+     false) and messages stay on the phone only, as before. */
+  const NEWEST_MESSAGES_TO_LOAD = 1000;
+  let messagesReady = null; // null: not known yet; true or false once the server has answered
+
+  // the server's answer when a table doesn't exist yet
+  function tableMissing(error) {
+    return Boolean(error) && (error.code === 'PGRST205' || error.code === '42P01' || /could not find the table|does not exist/i.test(error.message || ''));
+  }
+
+  // your newest messages, sent and received (the server only gives you your own)
+  async function loadMessages() {
+    const me = await myAccountId();
+    if (!me) return null;
+    const { data, error } = await server.from('messages').select('*')
+      .order('created_at', { ascending: false }).limit(NEWEST_MESSAGES_TO_LOAD);
+    if (tableMissing(error)) {
+      messagesReady = false;
+      return null;
+    }
+    if (error) throw new Error(plainError(error));
+    messagesReady = true;
+    return { me, messages: data.reverse() };
+  }
+
+  async function sendMessage(toAccountId, body) {
+    const { data, error } = await server.from('messages').insert({ to_id: toAccountId, body }).select().single();
+    if (tableMissing(error)) {
+      messagesReady = false;
+      return null;
+    }
+    if (error) throw new Error(plainError(error));
+    return data;
+  }
+
+  // everything someone sent you, up to now, counts as read
+  async function markMessagesRead(fromAccountId) {
+    const me = await myAccountId();
+    if (!me || messagesReady === false) return;
+    await server.from('messages').update({ read_at: new Date().toISOString() })
+      .eq('to_id', me).eq('from_id', fromAccountId).is('read_at', null);
+  }
+
+  // new messages to you arrive the moment they're sent
+  let messageChannel = null;
+  async function listenForMessages(whenOneArrives) {
+    const me = await myAccountId();
+    if (!me || messageChannel || messagesReady === false) return;
+    messageChannel = server.channel('messages-to-' + me)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'to_id=eq.' + me },
+        change => whenOneArrives(change.new))
+      .subscribe();
+  }
+
+  function stopListeningForMessages() {
+    if (messageChannel) {
+      server.removeChannel(messageChannel);
+      messageChannel = null;
+    }
+  }
+
+  async function block(accountId) {
+    const me = await myAccountId();
+    if (!me) return;
+    const { error } = await server.from('blocks').upsert({ blocker_id: me, blocked_id: accountId }, { ignoreDuplicates: true });
+    if (error && !tableMissing(error)) throw new Error(plainError(error));
+  }
+
+  async function unblock(accountId) {
+    const me = await myAccountId();
+    if (!me) return;
+    const { error } = await server.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', accountId);
+    if (error && !tableMissing(error)) throw new Error(plainError(error));
+  }
+
   window.PinsCloud = {
     ready: true,
+    messagesReady: () => messagesReady,
+    loadMessages,
+    sendMessage,
+    markMessagesRead,
+    listenForMessages,
+    stopListeningForMessages,
+    block,
+    unblock,
     myAccountId,
     signUp,
     signIn,

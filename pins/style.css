@@ -17831,11 +17831,11 @@ html.event-feed-open .dm-hue {
 }
 
 /* a tile's photo fades in once its small copy is ready (app.js "small copies of photos") */
-img.ph.tile-waiting {
+img.tile-waiting {
   opacity: 0
 }
 
-img.ph.tile-shown {
+img.tile-shown {
   animation: tile-fade-in .3s ease
 }
 

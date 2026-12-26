@@ -23,6 +23,45 @@
   const PITCH_NEEDED = 58;     // degrees of tilt: looking across the buildings, not down on them
   const THREE_URL = 'https://unpkg.com/three@0.160.0/build/three.module.min.js';
   const LAYER_ID = 'pins-sky-life';
+
+  /* ---------- how often the sky moves ----------
+     The birds, clouds, planes and smoke need the 3D map to draw again for every step they take.
+     Asking for that every frame (60 times a second) kept the whole map drawing nonstop, which
+     heats the phone and uses so much of it that the phone may close the app. So the sky moves
+     SKY_FRAMES_PER_SECOND times a second (plenty for slow birds and drifting clouds), and stops
+     completely while the app is in the background or a page covers the map. */
+  const SKY_FRAMES_PER_SECOND = 24;
+  const PAGES_OVER_THE_MAP = ['explore-page-open', 'city-page-open', 'event-feed-open', 'profile-open', 'picture-open'];
+  let nextSkyFrameTimer = null;
+  let skyEngine = null;
+  let skyWaitingToGoOn = false;
+
+  function somethingCoversTheMap() {
+    const pageClasses = document.documentElement.classList;
+    return PAGES_OVER_THE_MAP.some(name => pageClasses.contains(name));
+  }
+
+  function askForNextSkyFrame(engine) {
+    skyEngine = engine;
+    if (nextSkyFrameTimer) return;
+    if (document.hidden || somethingCoversTheMap()) {
+      skyWaitingToGoOn = true; // it goes on again when the map can be seen (below)
+      return;
+    }
+    nextSkyFrameTimer = setTimeout(() => {
+      nextSkyFrameTimer = null;
+      engine.triggerRepaint();
+    }, 1000 / SKY_FRAMES_PER_SECOND);
+  }
+
+  // the map can be seen again: the sky goes on moving
+  function skyMayGoOn() {
+    if (!skyWaitingToGoOn || !skyEngine || document.hidden || somethingCoversTheMap()) return;
+    skyWaitingToGoOn = false;
+    askForNextSkyFrame(skyEngine);
+  }
+  document.addEventListener('visibilitychange', skyMayGoOn);
+  new MutationObserver(skyMayGoOn).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   const FADE_SECONDS = 1.2;    // the sky fades in and out instead of popping
 
   // ---------- birds ----------
@@ -336,7 +375,7 @@
         camera.projectionMatrix = mapCamera.multiply(anchorInMeters);
         renderer.resetState();
         renderer.render(sky.scene, camera);
-        engine.triggerRepaint(); // keep drawing, so things keep moving
+        askForNextSkyFrame(engine); // keep drawing, so things keep moving (but not too often)
       }
     };
 
