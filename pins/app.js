@@ -12407,6 +12407,25 @@
     }
   }
 
+  /* ---------- warped glass (Chrome only) ----------
+     Chrome can bend what's behind the glass buttons through an SVG filter: a gentle ripple, like
+     looking through thick poured glass (style.css "Dark glass on the home screen"). Safari and
+     iPhones can't, so they skip this and keep the blurred dark glass. */
+  const canWarpGlass = /Chrome\//.test(navigator.userAgent) && !/Edg\/|CriOS|iPhone|iPad/.test(navigator.userAgent);
+  if (canWarpGlass) {
+    const warpFilter = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    warpFilter.setAttribute('width', '0');
+    warpFilter.setAttribute('height', '0');
+    warpFilter.setAttribute('aria-hidden', 'true');
+    warpFilter.style.position = 'absolute';
+    warpFilter.innerHTML = `<filter id="pinsGlassWarp" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="7" result="ripples"/>
+        <feDisplacementMap in="SourceGraphic" in2="ripples" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>`;
+    document.body.appendChild(warpFilter);
+    document.documentElement.classList.add('warp-glass');
+  }
+
   /* ---------- a song only plays while you can see what it belongs to ----------
      A post's song plays while the post window is open, a story's while the story is open, and a
      picked song while the song picker, Pin in or Edit post shows it. When none of those is on

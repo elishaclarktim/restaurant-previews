@@ -16154,3 +16154,65 @@ html.pin-in-open .region-switcher {
 .ae-buttons .btn {
   flex: 1
 }
+
+/* ======================================================================
+   Dark glass on the home screen: the side bar, the two round buttons (my location, Pin in) and
+   the "Virginia" pill look like thick dark glass. What's behind is darkened, blurred a little and
+   made more colorful (so you still see it, softened, as through glass), the rim is lit like the
+   edge of a glass pane where light gathers, and a soft shine sits on the top.
+   On browsers that can bend what's behind (Chrome), html.warp-glass also warps it (app.js adds the
+   class and the #pinsGlassWarp filter). iPhones can't bend it, so they get the rest of the look.
+   ====================================================================== */
+.dock,
+.locate-btn,
+.pin-it,
+.region-button {
+  background-color: rgba(12, 14, 18, .46);
+  background-image:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 55%),
+    radial-gradient(140% 100% at 50% 110%, rgba(0, 0, 0, .35), rgba(0, 0, 0, 0) 60%);
+  -webkit-backdrop-filter: blur(7px) saturate(210%) brightness(.78) contrast(1.12);
+  backdrop-filter: blur(7px) saturate(210%) brightness(.78) contrast(1.12);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .5),          /* the top edge catches the light */
+    inset 0 -1px 0 rgba(255, 255, 255, .12),        /* and a little along the bottom */
+    inset 0 0 14px rgba(255, 255, 255, .1),         /* the thick rim, where the glass bends light */
+    inset 0 -8px 16px rgba(0, 0, 0, .28),           /* deeper inside toward the bottom */
+    0 10px 28px rgba(0, 0, 0, .42)                  /* lifted off the map */
+}
+
+.region-button {
+  position: relative
+}
+
+/* the shine: a soft streak across the top, like light on curved glass */
+.dock::after,
+.locate-btn::after,
+.pin-it::after,
+.region-button::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 1px;
+  height: 42%;
+  border-radius: 999px;
+  background: linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, 0));
+  pointer-events: none
+}
+
+/* the tall side bar: the shine runs down its top part only */
+.dock::after {
+  left: 12%;
+  right: 12%;
+  height: 18%
+}
+
+/* where the browser can bend what's behind (Chrome): warped like rippled glass */
+html.warp-glass .dock,
+html.warp-glass .locate-btn,
+html.warp-glass .pin-it,
+html.warp-glass .region-button {
+  backdrop-filter: url(#pinsGlassWarp) blur(4px) saturate(210%) brightness(.78) contrast(1.12)
+}
