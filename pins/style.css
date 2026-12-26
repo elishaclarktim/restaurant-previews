@@ -15710,3 +15710,38 @@ html.pin-in-open .region-switcher {
 .viewer.dragging-away {
   background-image: none
 }
+
+/* ---------- opening a post from a profile ----------
+   - the colors glide slower while the photo grows in, so you see the profile's color turn into the post's
+   - the post window rises in gently with the photo, instead of just appearing
+   - .no-color-glide: the starting colors are set at once, without gliding */
+.viewer.opening {
+  transition: background-color .3s ease, --post-glow-1 .8s ease, --post-glow-2 .8s ease, --post-glow-3 .8s ease,
+    --post-wash-1 .8s ease, --post-wash-2 .8s ease, --post-wash-3 .8s ease
+}
+
+.viewer.no-color-glide {
+  transition: none !important
+}
+
+.viewer.opening .vw-win {
+  animation: post-window-rise .34s var(--ease)
+}
+
+@keyframes post-window-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(.985)
+  }
+
+  to {
+    opacity: 1;
+    transform: none
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .viewer.opening .vw-win {
+    animation: none
+  }
+}

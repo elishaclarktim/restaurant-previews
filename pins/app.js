@@ -5658,7 +5658,10 @@
       });
       viewer.dataset.at = '';
       syncPostMusic(pid); // the song starts right away
-      tintViewerFor(pid);
+      // the background starts in the profile's color, then glides into the post's own tie-dye
+      // while the photo grows (phones that can't glide colors just switch)
+      startViewerInPersonColor(p);
+      tintViewerFor(pid); // (the starting colors are already drawn, so this glides from them)
       const addTheOtherPosts = () => {
         const stillOpenOnThisPost = viewing && viewing.pid === pid && el && el.isConnected;
         if (!tappedIsInTheList || !stillOpenOnThisPost) {
@@ -5736,8 +5739,9 @@
       passive: true
     });
 
-    /* scrolling through posts, the window's colors glide to each post's own tie-dye
-       (posts made before colors could be picked use the person's color) */
+    /* scrolling through posts, the window's colors glide to each post's own tie-dye.
+       Posts made before colors could be picked take their colors from their photo
+       (or the person's color, if the photo can't be read). */
     function tintViewerFor(pid) {
       if (viewer.dataset.tintedFor === pid) return;
       viewer.dataset.tintedFor = pid;
@@ -5747,11 +5751,95 @@
         setDyeColors(viewer, 'post', post.dye);
         return;
       }
+      // the photo as it's shown in the post (saved photos are only turned into pictures when shown)
+      const shownPhoto = document.querySelector(`#vp-${CSS.escape(pid)} .vp-media img.ph`);
+      if (!shownPhoto) {
+        paintViewerInPersonColor(post);
+        return;
+      }
+      huesFromPhoto(shownPhoto).then(hues => {
+        const stillOnThisPost = viewer.dataset.tintedFor === pid;
+        if (!stillOnThisPost) return;
+        if (hues) setDyeColors(viewer, 'post', hues);
+        else paintViewerInPersonColor(post);
+      });
+    }
+
+    function paintViewerInPersonColor(post) {
       const personColor = (U(post.userId) || {}).color || '#ff3347';
       for (let number = 1; number <= 3; number++) {
         viewer.style.setProperty(`--post-glow-${number}`, colorWithAlpha(personColor, DYE_GLOW_ALPHA * 0.6));
         viewer.style.setProperty(`--post-wash-${number}`, colorWithAlpha(personColor, DYE_WASH_ALPHA * 1.6));
       }
+    }
+
+    // the colors jump (no glide) to the person's color, as the starting point for opening a post
+    function startViewerInPersonColor(post) {
+      viewer.classList.add('no-color-glide');
+      paintViewerInPersonColor(post);
+      void viewer.offsetWidth;
+      viewer.classList.remove('no-color-glide');
+    }
+
+    /* the three main colors of a photo: it's shrunk to a few pixels, and each pixel's hue is counted
+       (bright, colorful pixels count most). Remembered, so each photo is only read once. */
+    const photoHuesSeen = new Map();
+    const HUE_GROUP = 30; // degrees: hues this close count as the same color
+    function huesFromPhoto(picture) {
+      const src = picture.currentSrc || picture.src;
+      if (photoHuesSeen.has(src)) return Promise.resolve(photoHuesSeen.get(src));
+      const readIt = () => {
+        let hues = null;
+        try {
+          hues = mainHuesOf(picture);
+        } catch (unreadable) {
+          hues = null; // a photo from another site that won't let its pixels be read
+        }
+        photoHuesSeen.set(src, hues);
+        return hues;
+      };
+      if (picture.complete && picture.naturalWidth > 0) return Promise.resolve(readIt());
+      return new Promise(resolve => {
+        picture.addEventListener('load', () => resolve(readIt()), { once: true });
+        picture.addEventListener('error', () => resolve(null), { once: true });
+      });
+    }
+
+    function mainHuesOf(picture) {
+      const SIZE = 24;
+      const canvas = document.createElement('canvas');
+      canvas.width = SIZE;
+      canvas.height = SIZE;
+      const pen = canvas.getContext('2d');
+      pen.drawImage(picture, 0, 0, SIZE, SIZE);
+      const pixels = pen.getImageData(0, 0, SIZE, SIZE).data;
+      const groupCount = 360 / HUE_GROUP;
+      const weightOfGroup = new Array(groupCount).fill(0);
+      for (let at = 0; at < pixels.length; at += 4) {
+        const red = pixels[at] / 255;
+        const green = pixels[at + 1] / 255;
+        const blue = pixels[at + 2] / 255;
+        const brightest = Math.max(red, green, blue);
+        const darkest = Math.min(red, green, blue);
+        const colorfulness = brightest - darkest;
+        if (colorfulness < 0.12) continue; // grays, whites and blacks don't count
+        let hue;
+        if (brightest === red) hue = 60 * (((green - blue) / colorfulness) % 6);
+        else if (brightest === green) hue = 60 * ((blue - red) / colorfulness + 2);
+        else hue = 60 * ((red - green) / colorfulness + 4);
+        if (hue < 0) hue += 360;
+        const group = Math.floor(hue / HUE_GROUP) % groupCount;
+        weightOfGroup[group] += colorfulness * brightest;
+      }
+      const ranked = weightOfGroup
+        .map((weight, group) => ({ weight, hue: group * HUE_GROUP + HUE_GROUP / 2 }))
+        .filter(entry => entry.weight > 0)
+        .sort((a, b) => b.weight - a.weight);
+      if (ranked.length === 0) return null; // a black and white photo
+      const main = ranked[0].hue;
+      const second = ranked[1] ? ranked[1].hue : (main + HUE_NEIGHBOR) % 360;
+      const third = ranked[2] ? ranked[2].hue : (main + 360 - HUE_NEIGHBOR) % 360;
+      return [main, second, third];
     }
 
     // "#ff3347" and an alpha → "rgba(255, 51, 71, alpha)"
