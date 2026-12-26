@@ -1927,9 +1927,10 @@
       );
     }
     backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: GROW_MS });
-    // keyboard focus moves into the page (its first button: the close or shrink button)
-    const firstButton = page.querySelector('.cp-back, .cp-close, .cp-tools button, button');
-    if (firstButton) firstButton.focus({ preventScroll: true });
+    // keyboard focus moves into the page itself (not onto its back arrow, which made phones
+    // draw a box around the arrow)
+    page.setAttribute('tabindex', '-1');
+    page.focus({ preventScroll: true });
     return true;
   }
 

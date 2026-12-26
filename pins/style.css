@@ -17829,3 +17829,51 @@ html.event-feed-open .dm-hue {
     animation-duration: 2.4s !important
   }
 }
+
+/* a tile's photo fades in once its small copy is ready (app.js "small copies of photos") */
+img.ph.tile-waiting {
+  opacity: 0
+}
+
+img.ph.tile-shown {
+  animation: tile-fade-in .3s ease
+}
+
+@keyframes tile-fade-in {
+  from {
+    opacity: 0
+  }
+}
+
+/* ---------- no box around buttons when a page opens ----------
+   Opening the city page (and others) puts the keyboard focus on its first button, its back
+   arrow, so phones drew a focus box around it. The box only shows for a keyboard now. */
+.cp-back:focus:not(:focus-visible),
+#exClose:focus:not(:focus-visible),
+.ef-exit:focus:not(:focus-visible),
+.prof-back:focus:not(:focus-visible),
+.city-page button:focus:not(:focus-visible),
+.cp-back:focus,
+#exClose:focus,
+.ef-exit:focus,
+.prof-back:focus {
+  outline: none
+}
+
+.cp-back:focus-visible,
+#exClose:focus-visible,
+.ef-exit:focus-visible,
+.prof-back:focus-visible {
+  outline: none
+}
+
+.cp-back,
+#exClose,
+.ef-exit,
+.prof-back {
+  -webkit-tap-highlight-color: transparent
+}
+
+.city-page:focus {
+  outline: none
+}

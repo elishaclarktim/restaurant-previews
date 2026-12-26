@@ -3001,12 +3001,159 @@
       return `linear-gradient(135deg,${g[0]},${g[1]})`;
     };
 
+    /* ---------- small copies of photos for the tiles in grids ----------
+       A saved photo can be 2048 pixels across, and a phone has to unpack every picture it shows
+       to its full size in memory (about 12 MB each), even when it's shown as a small tile. A grid
+       of 40 of them used so much memory that the phone closed the app (searching, then
+       refreshing, made a second set before the first was gone). So each tile gets a small copy
+       (TILE_COPY_SIDE pixels), made one at a time, only when the tile comes near the screen,
+       and kept for next time. Videos in grids only play while they're on screen. */
+    const TILE_COPY_SIDE = 480;
+    const TILE_COPY_QUALITY = 0.86;
+    const MOST_GRID_VIDEOS_PLAYING = 3;
+    const tileCopies = new Map();      // the full photo's address → its small copy's address
+    const tileCopiesWaiting = [];      // pictures waiting for their small copy, in order
+    let tileCopiesBeingMade = 0;
+    const TILE_COPIES_AT_ONCE = 2; // two at a time: quick, and still light on memory
+
     function photo(src) {
       if (src.startsWith('grad:')) return `<div class="ph" style="background:${gradOf(src)}"></div>`;
       if (isVid(src))
-      return `<video class="ph" src="${esc(src)}" muted autoplay loop playsinline preload="metadata" aria-label="Video"></video>`;
-      return isPic(src) ? `<img class="ph" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '';
+      return `<video class="ph" src="${esc(src)}" muted loop playsinline preload="metadata" data-plays-when-seen aria-label="Video"></video>`;
+      if (!isPic(src)) return '';
+      const copy = tileCopies.get(src);
+      if (copy) return `<img class="ph" src="${esc(copy)}" alt="" decoding="async">`;
+      // no small copy yet: it's made once the tile comes near the screen (see watchTiles)
+      return `<img class="ph tile-waiting" data-full-photo="${esc(src)}" alt="" decoding="async">`;
     }
+
+    // makes the small copy of one photo: it's unpacked once, drawn small, and let go
+    const TILE_COPY_WAIT_MS = 5000; // a photo that takes longer than this is shown as it is
+    function makeTileCopy(src) {
+      return new Promise(resolve => {
+        setTimeout(() => resolve(src), TILE_COPY_WAIT_MS);
+        const full = new Image();
+        if (/^https?:/.test(src)) full.crossOrigin = 'anonymous';
+        full.onload = () => {
+          try {
+            const scale = Math.min(1, TILE_COPY_SIDE / Math.max(full.naturalWidth, full.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(full.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(full.naturalHeight * scale));
+            canvas.getContext('2d').drawImage(full, 0, 0, canvas.width, canvas.height);
+            full.src = ''; // let go of the big one right away
+            canvas.toBlob(blob => {
+              canvas.width = 0;
+              canvas.height = 0;
+              resolve(blob ? URL.createObjectURL(blob) : src);
+            }, 'image/jpeg', TILE_COPY_QUALITY);
+          } catch (cantDraw) {
+            resolve(src); // a picture from a site that doesn't allow copying: shown as it is
+          }
+        };
+        full.onerror = () => resolve(src);
+        full.src = src;
+      });
+    }
+
+    // the small copies are made one at a time, so only one big photo is ever unpacked at once
+    async function makeWaitingTileCopies() {
+      if (tileCopiesBeingMade >= TILE_COPIES_AT_ONCE) return;
+      tileCopiesBeingMade++;
+      while (tileCopiesWaiting.length) {
+        const tile = tileCopiesWaiting.shift();
+        const src = tile.dataset.fullPhoto;
+        if (!tile.isConnected || !src) continue;
+        let copy = tileCopies.get(src);
+        if (!copy) {
+          copy = await makeTileCopy(src);
+          tileCopies.set(src, copy);
+        }
+        // every tile on screen showing this photo gets the copy
+        for (const sameTile of document.querySelectorAll('img.tile-waiting')) {
+          if (sameTile.dataset.fullPhoto === src) {
+            sameTile.addEventListener('load', () => sameTile.classList.add('tile-shown'), { once: true });
+            sameTile.src = copy;
+            sameTile.classList.remove('tile-waiting');
+            delete sameTile.dataset.fullPhoto;
+          }
+        }
+      }
+      tileCopiesBeingMade--;
+    }
+
+    // watches for tiles coming near the screen: photos get their copy, videos play (a few at most)
+    const tileWatcher = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const element = entry.target;
+        if (element.tagName === 'IMG') {
+          if (entry.isIntersecting) {
+            tileWatcher.unobserve(element);
+            tileCopiesWaiting.push(element);
+            makeWaitingTileCopies();
+            makeWaitingTileCopies(); // (a second one alongside, see TILE_COPIES_AT_ONCE)
+          }
+          continue;
+        }
+        // a video
+        if (entry.isIntersecting) {
+          const playing = document.querySelectorAll('video[data-plays-when-seen].tile-playing').length;
+          if (playing < MOST_GRID_VIDEOS_PLAYING) {
+            element.classList.add('tile-playing');
+            element.play().catch(() => {});
+          }
+        } else {
+          element.classList.remove('tile-playing');
+          element.pause();
+        }
+      }
+    }, { rootMargin: '300px 0px' }) : null;
+
+    function watchTiles(root) {
+      const waitingPhotos = root.querySelectorAll('img.tile-waiting');
+      const videos = root.querySelectorAll('video[data-plays-when-seen]:not([data-watched])');
+      if (!tileWatcher) {
+        // a very old phone: just show the full photos
+        waitingPhotos.forEach(tile => {
+          tile.src = tile.dataset.fullPhoto;
+          tile.classList.remove('tile-waiting');
+        });
+        return;
+      }
+      waitingPhotos.forEach(tile => {
+        if (!tile.dataset.watched) {
+          tile.dataset.watched = '1';
+          tileWatcher.observe(tile);
+        }
+      });
+      videos.forEach(video => {
+        video.dataset.watched = '1';
+        tileWatcher.observe(video);
+      });
+    }
+
+    // before a grid is drawn again: its videos and photos let go of their memory first
+    function letGoOfTiles(root) {
+      for (const video of root.querySelectorAll('video')) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+      for (const picture of root.querySelectorAll('img')) {
+        picture.removeAttribute('src');
+      }
+    }
+
+    // any grid added anywhere gets watched (search, profiles, places, trending...)
+    new MutationObserver(changes => {
+      for (const change of changes) {
+        for (const added of change.addedNodes) {
+          if (added.nodeType === 1 && (added.querySelector('img.tile-waiting, video[data-plays-when-seen]') || added.matches('img.tile-waiting, video[data-plays-when-seen]'))) {
+            watchTiles(added.parentElement || added);
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
 
     function mini(src) {
       if (src && src.startsWith('grad:')) return `<div class="mini" style="background:${gradOf(src)}"></div>`;
@@ -5180,6 +5327,7 @@
     }
     exHead.addEventListener('input', e => {
       if (e.target.id === 'exQ') {
+        letGoOfTiles(exBody);
         exBody.innerHTML = searchBody(e.target.value);
         exBody.scrollTop = 0;
         searchWorldPlaces(e.target.value);
@@ -15553,6 +15701,7 @@
     } else if (mode === 'search') {
       const searchBox = $('#exQ');
       const words = searchBox ? searchBox.value : '';
+      letGoOfTiles(exBody);
       exBody.innerHTML = searchBody(words);
       if (words) searchWorldPlaces(words); // the places around the world, looked up again
     } else if (mode === 'trending') {
