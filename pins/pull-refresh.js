@@ -15,7 +15,8 @@
      lens    Search         a magnifying glass draws around the head, then looks around
      disco   Events         the pin's head turns into a mirror ball as you pull, then it spins,
                             throwing colored light beams around and sparkles that twinkle
-     signal  Profiles       signal waves appear over the pin, then it sends out pings
+     spotlight Profiles     a soft beam of light comes down onto the pin, with a glow on the floor;
+                            then the beam breathes brighter and dimmer while stars pop in around it
    (The city page keeps its own pin drop, in city-page.js.)
 
    Use: PinsPullRefresh.attach({ scroller, mover, boxIn, style, canStart, refresh })
@@ -126,24 +127,36 @@
       // (in the upside-down drawing: these end up beside the ball and just above it)
       const SPARKLE_SPOTS = [[-4, 31], [36, 33], [-2, 5], [38, 7]];
       SPARKLE_SPOTS.forEach(([x, y], index) => {
-        // a four-pointed star
-        const star = 'M' + x + ' ' + (y - 4) + ' Q' + x + ' ' + y + ' ' + (x + 4) + ' ' + y + ' Q' + x + ' ' + y + ' ' + x + ' ' + (y + 4) +
-          ' Q' + x + ' ' + y + ' ' + (x - 4) + ' ' + y + ' Q' + x + ' ' + y + ' ' + x + ' ' + (y - 4) + 'Z';
+        const star = starPath(x, y, 4);
         behind += '<path class="pr-disco-sparkle" d="' + star + '" fill="#fff" style="animation-delay:' + (index * 0.18).toFixed(2) + 's"/>';
       });
       return behind;
     }
-    if (style === 'signal') {
-      let waves = '<g class="pr-pings">';
-      for (let ping = 0; ping < 3; ping++) {
-        waves += '<circle class="pr-ping" cx="16" cy="15" r="9" fill="none" stroke="#fff" stroke-width="1.6"/>';
-      }
-      waves += '</g><g class="pr-waves">';
-      const WAVE_RADII = [14, 19.5, 25];
-      for (const radius of WAVE_RADII) {
-        waves += '<path class="pr-wave" d="' + arcPath(radius) + '" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>';
-      }
-      return waves + '</g>';
+    if (style === 'spotlight') {
+      spotlightNumber++;
+      const beamName = 'prBeam' + spotlightNumber;
+      const floorName = 'prFloor' + spotlightNumber;
+      // the beam: narrow up high (it starts out of sight above), wide where it reaches the pin
+      const BEAM_TOP = -70;
+      const FLOOR_Y = 47; // the bottom of the pin's stick: the floor it stands on
+      const beam = 'M11 ' + BEAM_TOP + ' L21 ' + BEAM_TOP + ' L35 ' + FLOOR_Y + ' L-3 ' + FLOOR_Y + ' Z';
+      let light = '<defs>' +
+        '<linearGradient id="' + beamName + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#fff6d8" stop-opacity="0"/>' +
+        '<stop offset=".55" stop-color="#fff6d8" stop-opacity=".22"/>' +
+        '<stop offset="1" stop-color="#fff6d8" stop-opacity=".42"/></linearGradient>' +
+        '<radialGradient id="' + floorName + '">' +
+        '<stop offset="0" stop-color="#fff6d8" stop-opacity=".75"/>' +
+        '<stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></radialGradient>' +
+        '</defs>';
+      light += '<path class="pr-beam" d="' + beam + '" fill="url(#' + beamName + ')"/>';
+      light += '<ellipse class="pr-floor" cx="16" cy="' + FLOOR_Y + '" rx="20" ry="4.5" fill="url(#' + floorName + ')"/>';
+      // stars that pop in around the pin while it refreshes, one after another
+      const STAR_SPOTS = [[-5, 5, 5], [37, 1, 5.5], [-3, 30, 4.2], [36, 27, 4.8], [28, -11, 4]];
+      STAR_SPOTS.forEach(([x, y, size], index) => {
+        light += '<path class="pr-star" d="' + starPath(x, y, size) + '" fill="#fff6d8" style="animation-delay:' + (index * 0.22).toFixed(2) + 's"/>';
+      });
+      return light;
     }
     return '';
   }
@@ -186,16 +199,15 @@
     return 'M' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' A' + radius + ' ' + radius + ' 0 0 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2);
   }
 
-  // the top part of a circle around the head (from up-left to up-right), for the signal waves
-  function arcPath(radius) {
-    const startAngle = -Math.PI * 0.78;
-    const endAngle = -Math.PI * 0.22;
-    const x1 = HEAD_X + Math.cos(startAngle) * radius;
-    const y1 = HEAD_Y + Math.sin(startAngle) * radius;
-    const x2 = HEAD_X + Math.cos(endAngle) * radius;
-    const y2 = HEAD_Y + Math.sin(endAngle) * radius;
-    return 'M' + x1.toFixed(2) + ' ' + y1.toFixed(2) + ' A' + radius + ' ' + radius + ' 0 0 1 ' + x2.toFixed(2) + ' ' + y2.toFixed(2);
+  // a four-pointed star at (x, y), size from its middle to each point
+  function starPath(x, y, size) {
+    return 'M' + x + ' ' + (y - size) +
+      ' Q' + x + ' ' + y + ' ' + (x + size) + ' ' + y +
+      ' Q' + x + ' ' + y + ' ' + x + ' ' + (y + size) +
+      ' Q' + x + ' ' + y + ' ' + (x - size) + ' ' + y +
+      ' Q' + x + ' ' + y + ' ' + x + ' ' + (y - size) + 'Z';
   }
+  let spotlightNumber = 0; // each drawing's light needs its own name
 
   // shows how far the pull is (share: 0 nothing, to 1 the full pull) in each page's own way
   function showProgress(drawing, style, share) {
@@ -225,10 +237,10 @@
       drawing.querySelectorAll('.pr-disco-sparkle').forEach((sparkle, index, all) => {
         sparkle.style.opacity = partOf(share, 0.6 + index * 0.1, 0.7 + index * 0.1).toFixed(3);
       });
-    } else if (style === 'signal') {
-      drawing.querySelectorAll('.pr-wave').forEach((wave, index) => {
-        wave.style.opacity = partOf(share, index / 3, (index + 1) / 3).toFixed(3);
-      });
+    } else if (style === 'spotlight') {
+      // the beam comes on first, then its glow on the floor
+      drawing.querySelector('.pr-beam').style.opacity = partOf(share, 0, 0.7).toFixed(3);
+      drawing.querySelector('.pr-floor').style.opacity = partOf(share, 0.35, 1).toFixed(3);
     }
   }
 

@@ -15171,7 +15171,7 @@
   }
 
   popBody.addEventListener('touchstart', event => {
-    // (profiles now use the signal pull from pull-refresh.js, set up further down)
+    // (profiles now use the spotlight pull from pull-refresh.js, set up further down)
     const PROFILES_USE_THE_SIGNAL_PULL = true;
     const canPull = !PROFILES_USE_THE_SIGNAL_PULL && pop && pop.big && !pop.editing && !refreshingProfile && popBody.scrollTop <= 0 && event.touches.length === 1;
     if (!canPull) {
@@ -15974,12 +15974,12 @@
 
   const MOST_PULL_ROOM = 104;     // pull-refresh.js MOST_DOWN
   const PIN_DRAWING_HEIGHT = 74;  // pull-refresh.js PIN_BOX_HEIGHT
-  /* profiles: pulling down sends out a signal (pull-refresh.js "signal"), and the profile's
+  /* profiles: pulling down puts the pin in a spotlight (pull-refresh.js "spotlight"), and the profile's
      posts, comments and friends come fresh from the server */
   window.PinsPullRefresh.attach({
     scroller: popBody,
     boxIn: popEl,
-    style: 'signal',
+    style: 'spotlight',
     canStart: () => Boolean(pop && pop.big && !pop.editing),
     // the profile starts at the very top of the screen: the pin shows below the notch and the back arrow
     roomAbove: () => {
