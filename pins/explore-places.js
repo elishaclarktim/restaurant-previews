@@ -1430,7 +1430,10 @@
       html += window.PinsEventSocial.heartHtml(event);
     }
     if (picture) {
-      html += '<div class="ew-cover ef-cover"><img alt="" loading="lazy" src="' + safeAttribute(picture) + '"></div>';
+      // the photo loads only when its slide comes near the screen (see watchFeedPictures)
+      const fromAbove = event.image ? mapPictureOf(place) : '';
+      html += '<div class="ew-cover ef-cover"><img alt="" decoding="async" data-picture="' + safeAttribute(picture) + '"' +
+        (fromAbove ? ' data-from-above="' + safeAttribute(fromAbove) + '"' : '') + '></div>';
     }
     html += '<div class="ew-body ef-body' + (picture ? '' : ' no-picture') + '">';
     const look = lookFor(event);
@@ -1478,8 +1481,69 @@
       const card = slide.querySelector('.ef-card');
       giveKindColors(card, lookFor(feed.items[start + offset].event));
       feed.list.appendChild(slide);
+      watchFeedPictures(slide);
     });
     feed.drawn = end;
+  }
+
+  /* ---------- the feed's photos: only the ones near the screen are kept ----------
+     Every slide has a big photo, and a phone unpacks each one to full size in memory. Swiping
+     through all the events kept every photo, until the phone closed the app. Now a slide's photo
+     loads when it comes within a screen of view, and lets go when it's farther away than that,
+     so only about three are ever held at once. */
+  const PICTURES_KEPT_WITHIN = '100% 0px'; // one screen above and below the one you're on
+  let feedPictureWatcher = null;
+
+  function watchFeedPictures(slide) {
+    const picture = slide.querySelector('img[data-picture]');
+    if (!picture) {
+      return;
+    }
+    if (!('IntersectionObserver' in window)) {
+      picture.src = picture.dataset.picture; // a very old phone: just load it
+      return;
+    }
+    if (!feedPictureWatcher || feedPictureWatcher.root !== feed.list) {
+      if (feedPictureWatcher) {
+        feedPictureWatcher.disconnect();
+      }
+      feedPictureWatcher = new IntersectionObserver(seenOrNot, { root: feed.list, rootMargin: PICTURES_KEPT_WITHIN });
+    }
+    feedPictureWatcher.observe(picture);
+  }
+
+  function seenOrNot(changes) {
+    for (const change of changes) {
+      const picture = change.target;
+      if (change.isIntersecting) {
+        if (!picture.getAttribute('src')) {
+          picture.src = picture.dataset.picture;
+        }
+      } else if (picture.getAttribute('src')) {
+        picture.removeAttribute('src'); // far away: its memory is let go
+      }
+    }
+  }
+
+  // a photo that doesn't load: the place from above instead
+  document.addEventListener('error', event => {
+    const picture = event.target;
+    if (!picture || picture.tagName !== 'IMG' || !picture.dataset || !picture.dataset.fromAbove) {
+      return;
+    }
+    if (picture.dataset.picture !== picture.dataset.fromAbove) {
+      picture.dataset.picture = picture.dataset.fromAbove;
+      picture.src = picture.dataset.fromAbove;
+    }
+  }, true);
+
+  // before the feed's slides are thrown away: their photos let go of their memory first
+  function letGoOfFeedPictures(list) {
+    if (feedPictureWatcher && feedPictureWatcher.root === list) {
+      feedPictureWatcher.disconnect();
+      feedPictureWatcher = null;
+    }
+    list.querySelectorAll('img').forEach(picture => picture.removeAttribute('src'));
   }
 
   // the city pins fly up into the sky (and drop back down), each a moment after the last
@@ -1692,6 +1756,7 @@
     feed.items = typeKey === 'all' ? feed.cityItems : feed.cityItems.filter(item => lookFor(item.event).key === typeKey);
     feed.drawn = 0;
     feed.showing = null;
+    letGoOfFeedPictures(feed.list);
     feed.list.innerHTML = '';
     feed.list.scrollTop = 0;
     drawMoreSlides(FEED_FIRST_SLIDES);
@@ -1714,6 +1779,7 @@
     feed.items = feed.type === 'all' ? feed.cityItems : ofType;
     feed.drawn = 0;
     feed.showing = null;
+    letGoOfFeedPictures(feed.list);
     feed.list.innerHTML = '';
     feed.list.scrollTop = 0;
     if (feed.items.length === 0) {
@@ -2219,7 +2285,10 @@
     document.documentElement.classList.remove('event-feed-open');
     closing.overlay.classList.remove('open');
     closing.overlay.classList.add('closing');
-    setTimeout(() => closing.overlay.remove(), FEED_CLOSE_MS);
+    setTimeout(() => {
+      letGoOfFeedPictures(closing.list);
+      closing.overlay.remove();
+    }, FEED_CLOSE_MS);
     // back to where you were looking before
     if (goBack && closing.cameraBefore) {
       pinsMap.gl.easeTo({ ...closing.cameraBefore, duration: 1100, essential: true }); // straight back, no zoom out

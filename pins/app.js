@@ -15972,6 +15972,8 @@
     refresh: refreshExplorePage
   });
 
+  const MOST_PULL_ROOM = 104;     // pull-refresh.js MOST_DOWN
+  const PIN_DRAWING_HEIGHT = 74;  // pull-refresh.js PIN_BOX_HEIGHT
   /* profiles: pulling down sends out a signal (pull-refresh.js "signal"), and the profile's
      posts, comments and friends come fresh from the server */
   window.PinsPullRefresh.attach({
@@ -15979,6 +15981,15 @@
     boxIn: popEl,
     style: 'signal',
     canStart: () => Boolean(pop && pop.big && !pop.editing),
+    // the profile starts at the very top of the screen: the pin shows below the notch and the back arrow
+    roomAbove: () => {
+      const backArrow = popEl.querySelector('.prof-back');
+      if (!backArrow) return 0;
+      const SPACE_UNDER_ARROW = 4;
+      const PIN_ROOM_ALREADY = MOST_PULL_ROOM - PIN_DRAWING_HEIGHT; // the pull already leaves this much above the pin
+      const covered = backArrow.getBoundingClientRect().bottom - popBody.getBoundingClientRect().top + SPACE_UNDER_ARROW;
+      return covered - PIN_ROOM_ALREADY;
+    },
     refresh: async () => {
       await freshFromTheServer();
       showFreshProfile();

@@ -25,6 +25,9 @@
      style     one of the names above, or a function that gives one
      canStart  (if given) a function: true when a pull may start right now
      refresh   a function that does the refreshing and gives back a promise
+     roomAbove (if given) a function: how many pixels at the page's top are covered (by the
+               phone's notch and buttons). The page comes down that much farther, so the pin
+               shows below them instead of hiding under them (profiles start at the very top).
    ====================================================================== */
 (function pullRefresh() {
   'use strict';
@@ -252,6 +255,9 @@
     let drawing = null;
     let busy = false;        // refreshing, or gliding back
     let frameAsked = false;
+    let mostDown = MOST_DOWN;          // this pull's farthest (more on a page with roomAbove)
+    let holdAt = HOLD_AT;
+    let fingerForFull = FINGER_FOR_FULL;
 
     function styleNow() {
       return typeof options.style === 'function' ? options.style() : options.style;
@@ -315,7 +321,7 @@
       // the page settles a little higher and waits there, the pin fully up
       box.classList.add('pr-gliding', 'refreshing');
       mover.classList.add('pr-gliding');
-      down = HOLD_AT;
+      down = holdAt;
       share = 1;
       place();
       if (navigator.vibrate) {
@@ -361,6 +367,12 @@
           return;
         }
         start.pulling = true;
+        // a page whose top is covered: it comes down farther (the finger moves the page just as fast)
+        const covered = options.roomAbove ? Math.max(0, options.roomAbove() || 0) : 0;
+        mostDown = MOST_DOWN + covered;
+        holdAt = HOLD_AT + covered;
+        const EXTRA_FINGER_PER_PIXEL = 1.2; // a little more finger for the extra room, not double
+        fingerForFull = FINGER_FOR_FULL + covered * EXTRA_FINGER_PER_PIXEL;
         makeDrawing();
         measureTop();
         box.classList.add('showing');
@@ -368,9 +380,9 @@
       event.preventDefault(); // the page doesn't scroll or bounce while it's being pulled
       const wasFull = share >= 1;
       // smooth all the way, slowing gently near the end (a quarter of a sine wave)
-      const fingerShare = Math.min(1, Math.max(0, dy / FINGER_FOR_FULL));
+      const fingerShare = Math.min(1, Math.max(0, dy / fingerForFull));
       share = fingerShare;
-      down = MOST_DOWN * Math.sin(fingerShare * Math.PI / 2);
+      down = mostDown * Math.sin(fingerShare * Math.PI / 2);
       placeSoon();
       if (share >= 1 && !wasFull && navigator.vibrate) {
         navigator.vibrate(6); // a tick when it's full
