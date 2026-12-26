@@ -23,7 +23,8 @@
   const CITY_IMPORTANCE = [
     'Norfolk', 'Richmond', 'Virginia Beach', 'Arlington', 'Chesapeake', 'Newport News', 'Alexandria',
     'Hampton', 'Roanoke', 'Lynchburg', 'Portsmouth', 'Suffolk',
-    'Miami', 'Orlando', 'Tampa', 'Jacksonville', 'Tallahassee', 'Fort Lauderdale', 'St. Petersburg', 'Florida Keys'
+    'Miami', 'Orlando', 'Tampa', 'Jacksonville', 'Tallahassee', 'Fort Lauderdale', 'St. Petersburg', 'Florida Keys',
+    'Pensacola', 'Gainesville', 'Fort Myers', 'Panama City', 'Naples', 'Destin'
   ];
   const CITY_ROOM = 26; // pixels of space each city pin keeps around its head, so close cities thin out
 

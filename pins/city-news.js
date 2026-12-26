@@ -339,6 +339,100 @@
         { name: "Tallahassee Democrat", url: "https://www.tallahassee.com/" },
         { name: "WTXL ABC 27", url: "https://www.wtxl.com/news" }
       ]
+    },
+    {
+      name: "Panama City",
+      state: "FL",
+      lat: 30.1588,
+      lng: -85.6602,
+      feeds: [
+        { name: "WJHG", url: "https://www.wjhg.com/arc/outboundfeeds/rss/?outputType=xml" },
+        { name: "WMBB", url: "https://www.mypanhandle.com/news/local-news/bay-county/feed/" }
+      ],
+      localSites: [
+        { name: "WJHG", url: "https://www.wjhg.com/" },
+        { name: "WMBB", url: "https://www.mypanhandle.com/" },
+        { name: "Panama City News Herald", url: "https://www.newsherald.com/" },
+        { name: "Visit Panama City Beach", url: "https://www.visitpanamacitybeach.com/" }
+      ]
+    },
+    {
+      name: "Gainesville",
+      state: "FL",
+      lat: 29.6516,
+      lng: -82.3248,
+      feeds: [
+        { name: "WCJB", url: "https://www.wcjb.com/arc/outboundfeeds/rss/?outputType=xml" }
+      ],
+      localSites: [
+        { name: "WCJB TV20", url: "https://www.wcjb.com/" },
+        { name: "The Gainesville Sun", url: "https://www.gainesville.com/" },
+        { name: "WUFT", url: "https://www.wuft.org/" },
+        { name: "Mainstreet Daily News", url: "https://www.mainstreetdailynews.com/" }
+      ]
+    },
+    {
+      name: "Pensacola",
+      state: "FL",
+      lat: 30.4213,
+      lng: -87.2169,
+      feeds: [
+        { name: "WEAR", url: "https://weartv.com/news/local.rss" },
+        { name: "NorthEscambia.com", url: "https://www.northescambia.com/feed" },
+        { name: "WKRG", url: "https://www.wkrg.com/feed/", onlyStoriesAbout: "Pensacola" }
+      ],
+      localSites: [
+        { name: "WEAR ABC 3", url: "https://weartv.com/" },
+        { name: "Pensacola News Journal", url: "https://www.pnj.com/" },
+        { name: "WKRG", url: "https://www.wkrg.com/" },
+        { name: "Visit Pensacola", url: "https://www.visitpensacola.com/" }
+      ]
+    },
+    {
+      name: "Fort Myers",
+      state: "FL",
+      lat: 26.6406,
+      lng: -81.8723,
+      feeds: [
+        { name: "Gulf Coast News", url: "https://www.gulfcoastnewsnow.com/topstories-rss" }
+      ],
+      localSites: [
+        { name: "Gulf Coast News", url: "https://www.gulfcoastnewsnow.com/" },
+        { name: "WINK News", url: "https://www.winknews.com/" },
+        { name: "Fox 4", url: "https://www.fox4now.com/" },
+        { name: "The News-Press", url: "https://www.news-press.com/" }
+      ]
+    },
+    {
+      name: "Naples",
+      state: "FL",
+      lat: 26.142,
+      lng: -81.7948,
+      feeds: [
+        { name: "Gulf Coast News", url: "https://www.gulfcoastnewsnow.com/topstories-rss", onlyStoriesAbout: "Naples" }
+      ],
+      localSites: [
+        { name: "Gulf Coast News", url: "https://www.gulfcoastnewsnow.com/" },
+        { name: "Naples Daily News", url: "https://www.naplesnews.com/" },
+        { name: "WINK News", url: "https://www.winknews.com/" },
+        { name: "Fox 4", url: "https://www.fox4now.com/" }
+      ]
+    },
+    {
+      name: "Destin",
+      state: "FL",
+      lat: 30.3935,
+      lng: -86.4958,
+      feeds: [
+        { name: "WMBB", url: "https://www.mypanhandle.com/news/local-news/okaloosa-county/feed/" },
+        { name: "WEAR", url: "https://weartv.com/news/local.rss", onlyStoriesAbout: "Destin" }
+      ],
+      localSites: [
+        { name: "WMBB", url: "https://www.mypanhandle.com/" },
+        { name: "WEAR ABC 3", url: "https://weartv.com/" },
+        { name: "Northwest Florida Daily News", url: "https://www.nwfdailynews.com/" },
+        { name: "Destin Log", url: "https://www.thedestinlog.com/" }
+      ]
     }
   ];
 
@@ -2012,6 +2106,12 @@
     'St. Petersburg': 'Tampa Bay',
     Jacksonville: 'First Coast',
     Tallahassee: 'Big Bend',
+    'Panama City': 'Emerald Coast',
+    Destin: 'Emerald Coast',
+    Pensacola: 'Emerald Coast',
+    Gainesville: 'North Central Florida',
+    'Fort Myers': 'Southwest Florida',
+    Naples: 'Southwest Florida',
     'Florida Keys': 'Monroe County'
   };
   // not news: obituaries, job ads, betting, and "watch the 6 p.m. news" listings

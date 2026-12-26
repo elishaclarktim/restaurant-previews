@@ -168,6 +168,48 @@
       zipRanges: [[32301, 32399]],
       neighborhoods: ["Midtown", "Downtown", "CollegeTown", "Frenchtown", "Lafayette Park", "Killearn", "Southwood", "Myers Park"],
       sampleMemberCount: 1932
+    },
+    "Panama City": {
+      fullName: "Panama City",
+      stateName: "Florida",
+      zipRanges: [[32401, 32417]],
+      neighborhoods: ["Downtown", "St. Andrews", "Panama City Beach", "Lynn Haven", "Cove", "Callaway", "Pier Park", "Thomas Drive"],
+      sampleMemberCount: 1544
+    },
+    "Gainesville": {
+      fullName: "Gainesville",
+      stateName: "Florida",
+      zipRanges: [[32601, 32614], [32627, 32627], [32635, 32635], [32641, 32641], [32653, 32653]],
+      neighborhoods: ["Downtown", "Midtown", "Duckpond", "Butler Plaza", "Haile Plantation", "Springhill", "Duck Pond", "Westside"],
+      sampleMemberCount: 2387
+    },
+    "Pensacola": {
+      fullName: "Pensacola",
+      stateName: "Florida",
+      zipRanges: [[32501, 32534], [32559, 32559], [32561, 32561]],
+      neighborhoods: ["Downtown", "East Hill", "North Hill", "Seville", "Pensacola Beach", "Cordova Park", "Perdido Key", "Warrington"],
+      sampleMemberCount: 1897
+    },
+    "Fort Myers": {
+      fullName: "Fort Myers",
+      stateName: "Florida",
+      zipRanges: [[33901, 33919], [33965, 33967], [33994, 33994]],
+      neighborhoods: ["River District", "McGregor", "Fort Myers Beach", "Gateway", "Whiskey Creek", "Dunbar", "Cypress Lake", "Iona"],
+      sampleMemberCount: 1763
+    },
+    "Naples": {
+      fullName: "Naples",
+      stateName: "Florida",
+      zipRanges: [[34101, 34120]],
+      neighborhoods: ["Old Naples", "Fifth Avenue South", "Third Street South", "Vanderbilt Beach", "Park Shore", "Pelican Bay", "East Naples", "North Naples"],
+      sampleMemberCount: 1318
+    },
+    "Destin": {
+      fullName: "Destin",
+      stateName: "Florida",
+      zipRanges: [[32540, 32541], [32550, 32550]],
+      neighborhoods: ["Destin Harbor", "Crab Island", "Holiday Isle", "Miramar Beach", "Henderson Beach", "Kelly Plantation", "Sandestin", "Okaloosa Island"],
+      sampleMemberCount: 1121
     }
   };
 
@@ -797,6 +839,150 @@
         likes: 34,
         replies: [{ name: "Mia Thompson", neighborhood: "CollegeTown", minutesAgo: 610, text: "Lake Ella at night is the best." }]
       }
+    ],
+    "Panama City": [
+      {
+        id: "pcy-1", name: "Kendra Lowe", neighborhood: "St. Andrews", kind: "question", minutesAgo: 21,
+        text: "Where do locals get fresh shrimp around here? Not the tourist spots on the strip.",
+        likes: 39,
+        replies: [{ name: "Wade Collins", neighborhood: "Cove", minutesAgo: 13, text: "The docks in St. Andrews in the morning. Ask what came in." }]
+      },
+      {
+        id: "pcy-2", name: "Brianna Fox", neighborhood: "Panama City Beach", kind: "tip", minutesAgo: 110,
+        text: "Shell Island shuttle from the state park is worth it. Clearest water you will see all year.",
+        likes: 62,
+        replies: []
+      },
+      {
+        id: "pcy-3", name: "Marcus Hale", neighborhood: "Thomas Drive", kind: "headsUp", minutesAgo: 260,
+        text: "Double red flags on the beach today. Water is closed, please keep everyone out.",
+        likes: 91,
+        replies: [{ name: "Kendra Lowe", neighborhood: "St. Andrews", minutesAgo: 240, text: "Saw the lifeguards pulling people in this morning. Not worth it." }]
+      },
+      {
+        id: "pcy-4", name: "Tasha Green", neighborhood: "Pier Park", kind: "event", minutesAgo: 600,
+        text: "Beach Ball Drop at Pier Park on New Year’s Eve. Early drop at 8 for the kids.",
+        likes: 47,
+        replies: []
+      }
+    ],
+    "Gainesville": [
+      {
+        id: "gnv-1", name: "Caleb Ortiz", neighborhood: "Midtown", kind: "question", minutesAgo: 18,
+        text: "Best spot to watch the game if you didn’t get tickets? Somewhere with a good crowd.",
+        likes: 48,
+        replies: [{ name: "Jordan Webb", neighborhood: "Downtown", minutesAgo: 10, text: "Midtown on game day, any of them. Get there early." }]
+      },
+      {
+        id: "gnv-2", name: "Hannah Price", neighborhood: "Duckpond", kind: "tip", minutesAgo: 95,
+        text: "Paynes Prairie overlook at sunrise. Saw wild horses and bison this morning. Ten minutes from downtown.",
+        likes: 71,
+        replies: []
+      },
+      {
+        id: "gnv-3", name: "Devin Moore", neighborhood: "Butler Plaza", kind: "headsUp", minutesAgo: 240,
+        text: "Archer Road is backed up by the hospital again. Take SW 20th if you can.",
+        likes: 38,
+        replies: []
+      },
+      {
+        id: "gnv-4", name: "Lily Chen", neighborhood: "Haile Plantation", kind: "event", minutesAgo: 520,
+        text: "Downtown Countdown at Bo Diddley Plaza for New Year’s. Fireworks at Depot Park first.",
+        likes: 42,
+        replies: [{ name: "Hannah Price", neighborhood: "Duckpond", minutesAgo: 500, text: "Depot Park fireworks then downtown is the move." }]
+      }
+    ],
+    "Pensacola": [
+      {
+        id: "pns-1", name: "Erin Walsh", neighborhood: "East Hill", kind: "question", minutesAgo: 25,
+        text: "Any good brunch in East Hill that takes reservations? Parents in town this weekend.",
+        likes: 35,
+        replies: [{ name: "Ty Daniels", neighborhood: "North Hill", minutesAgo: 16, text: "Call ahead anywhere on 12th Ave, they all fill up by 10." }]
+      },
+      {
+        id: "pns-2", name: "Ty Daniels", neighborhood: "North Hill", kind: "tip", minutesAgo: 120,
+        text: "Blue Angels practice season is coming. Bring a chair to the museum flight line early.",
+        likes: 83,
+        replies: []
+      },
+      {
+        id: "pns-3", name: "Monique Hart", neighborhood: "Pensacola Beach", kind: "headsUp", minutesAgo: 300,
+        text: "Bob Sikes Bridge traffic is crawling this evening. Leave the beach early or wait it out.",
+        likes: 44,
+        replies: []
+      },
+      {
+        id: "pns-4", name: "Sam Rivera", neighborhood: "Downtown", kind: "event", minutesAgo: 650,
+        text: "Palafox Market Saturday morning. Local honey guy is back!",
+        likes: 39,
+        replies: [{ name: "Erin Walsh", neighborhood: "East Hill", minutesAgo: 610, text: "Best part of the weekend." }]
+      }
+    ],
+    "Fort Myers": [
+      {
+        id: "fmy-1", name: "Rachel Burke", neighborhood: "McGregor", kind: "question", minutesAgo: 20,
+        text: "Who has the best grouper sandwich in town? Settle this for my in-laws.",
+        likes: 46,
+        replies: [{ name: "Andre Lopez", neighborhood: "Iona", minutesAgo: 12, text: "Anywhere on the water at the beach. Ask for it blackened." }]
+      },
+      {
+        id: "fmy-2", name: "Andre Lopez", neighborhood: "Iona", kind: "tip", minutesAgo: 115,
+        text: "Lakes Park is perfect for a morning walk, and the kids love the train ride.",
+        likes: 52,
+        replies: []
+      },
+      {
+        id: "fmy-3", name: "Megan Shaw", neighborhood: "Gateway", kind: "headsUp", minutesAgo: 280,
+        text: "I-75 is backed up at Colonial again. Take Six Mile Cypress.",
+        likes: 41,
+        replies: []
+      },
+      {
+        id: "fmy-4", name: "Chris Bell", neighborhood: "River District", kind: "event", minutesAgo: 600,
+        text: "Edison Festival of Light parade is in February. Grab your spot on the route early.",
+        likes: 37,
+        replies: [{ name: "Rachel Burke", neighborhood: "McGregor", minutesAgo: 560, text: "The night parade is the best one in Florida." }]
+      }
+    ],
+    "Naples": [
+      {
+        id: "nap-1", name: "Olivia Grant", neighborhood: "Old Naples", kind: "question", minutesAgo: 22,
+        text: "Quietest beach access in Old Naples for sunset? The pier gets packed.",
+        likes: 41,
+        replies: [{ name: "Henry Walsh", neighborhood: "Park Shore", minutesAgo: 14, text: "Any of the numbered avenue accesses south of the pier." }]
+      },
+      {
+        id: "nap-2", name: "Henry Walsh", neighborhood: "Park Shore", kind: "tip", minutesAgo: 105,
+        text: "Naples Botanical Garden on a weekday morning, almost nobody there.",
+        likes: 49,
+        replies: []
+      },
+      {
+        id: "nap-3", name: "Dana Cruz", neighborhood: "East Naples", kind: "headsUp", minutesAgo: 270,
+        text: "US 41 is slow by Fifth Ave tonight, the restaurants are packed.",
+        likes: 30,
+        replies: []
+      }
+    ],
+    "Destin": [
+      {
+        id: "dst-1", name: "Ashlyn Reese", neighborhood: "Destin Harbor", kind: "question", minutesAgo: 19,
+        text: "Is Crab Island worth it in winter or just a summer thing?",
+        likes: 34,
+        replies: [{ name: "Tom Becker", neighborhood: "Okaloosa Island", minutesAgo: 12, text: "Summer thing. Winter is for the harbor boardwalk and fishing." }]
+      },
+      {
+        id: "dst-2", name: "Tom Becker", neighborhood: "Okaloosa Island", kind: "tip", minutesAgo: 120,
+        text: "Henderson Beach State Park has the quietest sand in town. Parking is easy before 10.",
+        likes: 46,
+        replies: []
+      },
+      {
+        id: "dst-3", name: "Gina Shaw", neighborhood: "Miramar Beach", kind: "headsUp", minutesAgo: 290,
+        text: "Highway 98 is backed up at the Destin bridge again. Give yourself extra time.",
+        likes: 33,
+        replies: []
+      }
     ]
   };
 
@@ -954,6 +1140,37 @@
       { id: "tlh-pin-tallahassee-old-capitol", media: 'photo', src: "img/places/tallahassee-old-capitol.jpg", name: "Grace Allen", neighborhood: "Myers Park", place: "Historic Old Capitol", caption: "Those striped awnings", minutesAgo: 2500, likes: 164 },
       { id: "tlh-pin-tallahassee-lake-ella", media: 'photo', src: "img/places/tallahassee-lake-ella.jpg", name: "Jake Morales", neighborhood: "Midtown", place: "Lake Ella", caption: "Geese, coffee and a lap around the lake", minutesAgo: 5400, likes: 112 },
       { id: "tlh-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Mia Thompson", neighborhood: "CollegeTown", place: "Lake Ella", caption: "Golden hour at Lake Ella", minutesAgo: 220, likes: 189 }
+    ],
+    "Panama City": [
+      { id: "pcy-pin-panama-city-st-andrews-park", media: 'photo', src: "img/places/panama-city-st-andrews-park.jpg", name: "Brianna Fox", neighborhood: "Panama City Beach", place: "St. Andrews State Park", caption: "Jetty water is so clear you can see the fish", minutesAgo: 900, likes: 274 },
+      { id: "pcy-pin-panama-city-shell-island", media: 'photo', src: "img/places/panama-city-shell-island.jpg", name: "Wade Collins", neighborhood: "Cove", place: "Shell Island", caption: "Took the boat over, had the whole beach to ourselves", minutesAgo: 2400, likes: 231 },
+      { id: "pcy-pin-panama-city-downtown", media: 'photo', src: "img/places/panama-city-downtown.jpg", name: "Tasha Green", neighborhood: "Downtown", place: "St. Andrews Bay", caption: "Sunset over the bay from downtown", minutesAgo: 5300, likes: 120 },
+      { id: "pcy-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Kendra Lowe", neighborhood: "Panama City Beach", place: "Panama City Beach", caption: "Emerald water today 🌊", minutesAgo: 200, likes: 302 }
+    ],
+    "Gainesville": [
+      { id: "gnv-pin-gainesville-ben-hill-griffin", media: 'photo', src: "img/places/gainesville-ben-hill-griffin.jpg", name: "Jordan Webb", neighborhood: "Downtown", place: "Ben Hill Griffin Stadium", caption: "The Swamp on game day is something else", minutesAgo: 800, likes: 356 },
+      { id: "gnv-pin-gainesville-paynes-prairie", media: 'photo', src: "img/places/gainesville-paynes-prairie.jpg", name: "Hannah Price", neighborhood: "Duckpond", place: "Paynes Prairie", caption: "Wild horses on the prairie, no zoom needed", minutesAgo: 2200, likes: 248 },
+      { id: "gnv-pin-gainesville-depot-park", media: 'photo', src: "img/places/gainesville-depot-park.jpg", name: "Lily Chen", neighborhood: "Haile Plantation", place: "Depot Park", caption: "Lazy Sunday at Depot Park", minutesAgo: 3600, likes: 167 },
+      { id: "gnv-pin-gainesville-devils-millhopper", media: 'photo', src: "img/places/gainesville-devils-millhopper.jpg", name: "Caleb Ortiz", neighborhood: "Midtown", place: "Devil’s Millhopper", caption: "232 steps down into a sinkhole rainforest", minutesAgo: 5100, likes: 133 },
+      { id: "gnv-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Devin Moore", neighborhood: "Butler Plaza", place: "Lake Alice", caption: "Lake Alice at golden hour, gators included 🐊", minutesAgo: 240, likes: 214 }
+    ],
+    "Pensacola": [
+      { id: "pns-pin-pensacola-beach", media: 'photo', src: "img/places/pensacola-beach.jpg", name: "Monique Hart", neighborhood: "Pensacola Beach", place: "Pensacola Beach", caption: "Sugar white sand all the way down", minutesAgo: 700, likes: 368 },
+      { id: "pns-pin-pensacola-naval-aviation-museum", media: 'photo', src: "img/places/pensacola-naval-aviation-museum.jpg", name: "Ty Daniels", neighborhood: "North Hill", place: "National Naval Aviation Museum", caption: "Hangar after hangar of planes", minutesAgo: 2000, likes: 254 },
+      { id: "pns-pin-pensacola-lighthouse", media: 'photo', src: "img/places/pensacola-lighthouse.jpg", name: "Sam Rivera", neighborhood: "Downtown", place: "Pensacola Lighthouse", caption: "Up close with the giant lens at the top", minutesAgo: 3500, likes: 201 },
+      { id: "pns-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Monique Hart", neighborhood: "Pensacola Beach", place: "Pensacola Beach Gulf Pier", caption: "Dolphins off the pier this morning 🐬", minutesAgo: 180, likes: 336 }
+    ],
+    "Fort Myers": [
+      { id: "fmy-pin-fort-myers-edison-ford", media: 'photo', src: "img/places/fort-myers-edison-ford.jpg", name: "Rachel Burke", neighborhood: "McGregor", place: "Edison and Ford Winter Estates", caption: "That giant banyan tree in the garden", minutesAgo: 800, likes: 289 },
+      { id: "fmy-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Chris Bell", neighborhood: "River District", place: "Caloosahatchee River", caption: "Sunset over the river 🌅", minutesAgo: 230, likes: 247 }
+    ],
+    "Naples": [
+      { id: "nap-pin-naples-fifth-avenue", media: 'photo', src: "img/places/naples-fifth-avenue.jpg", name: "Dana Cruz", neighborhood: "East Naples", place: "Fifth Avenue South", caption: "St. Patrick’s Day parade on Fifth ☘️", minutesAgo: 2400, likes: 187 },
+      { id: "nap-pin-naples-botanical-garden", media: 'photo', src: "img/places/naples-botanical-garden.jpg", name: "Henry Walsh", neighborhood: "Park Shore", place: "Naples Botanical Garden", caption: "The water lilies are unreal", minutesAgo: 3900, likes: 156 },
+      { id: "nap-pin-video", media: 'video', src: "img/videos/sunset.webm", name: "Olivia Grant", neighborhood: "Old Naples", place: "Naples Beach", caption: "Green flash watch 🌅", minutesAgo: 210, likes: 266 }
+    ],
+    "Destin": [
+      { id: "dst-pin-video", media: 'video', src: "img/videos/waves1.webm", name: "Ashlyn Reese", neighborhood: "Destin Harbor", place: "Destin", caption: "That water color though 🌊", minutesAgo: 200, likes: 284 }
     ]
   };
 
@@ -1026,7 +1243,20 @@
     "img/places/virginia-beach-boardwalk.jpg": { credit: "Greyfiveys", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Virginia_Beach_Boardwalk_-_October_9,_2022.jpg" },
     "img/places/virginia-beach-cape-henry.jpg": { credit: "PumpkinSky", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Cape_Henry_Lighthouses_(1881_left,_1792_right).jpg" },
     "img/places/virginia-beach-first-landing.jpg": { credit: "vastateparksstaff", license: "CC BY 2.0", link: "https://commons.wikimedia.org/wiki/File:Grounds_of_First_Landing_State_Park_85.jpg" },
-    "img/places/virginia-beach-neptune.jpg": { credit: "Laura A. Macaluso, Ph.D.", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:King_Neptune,_Virginia_Beach.jpg" }
+    "img/places/virginia-beach-neptune.jpg": { credit: "Laura A. Macaluso, Ph.D.", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:King_Neptune,_Virginia_Beach.jpg" },
+    "img/places/fort-myers-edison-ford.jpg": { credit: "No machine-readable author provided. Cornellrockey04 assumed (based on copyright", license: "CC BY-SA 2.5", link: "https://commons.wikimedia.org/wiki/File:Moonlight_Garden,_Edison_and_Ford_Winter_Estates,_Fort_Myers,_Florida.JPG" },
+    "img/places/gainesville-ben-hill-griffin.jpg": { credit: "Suiseiseki", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Ben_Hill_Griffin_Stadium_panorama.jpg" },
+    "img/places/gainesville-depot-park.jpg": { credit: "Michael Barera", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Gainesville_June_2017_02_(Depot_Park).jpg" },
+    "img/places/gainesville-devils-millhopper.jpg": { credit: "Ken Watford", license: "Public domain", link: "https://commons.wikimedia.org/wiki/File:Devil%27s_Millhopper_-_2.jpg" },
+    "img/places/gainesville-paynes-prairie.jpg": { credit: "Ebyabe", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Micanopy_Paynes_Prairie_obs_twr_view01.jpg" },
+    "img/places/naples-botanical-garden.jpg": { credit: "scott.zona", license: "CC BY 2.0", link: "https://commons.wikimedia.org/wiki/File:Naples_Botanic_Garden_03.jpg" },
+    "img/places/naples-fifth-avenue.jpg": { credit: "PtKirk1295", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Naples,_Florida_St_Patrick%27s_Day_Parade.jpg" },
+    "img/places/panama-city-downtown.jpg": { credit: "Stephen Hansley", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Sunset_over_the_port_of_Panama_City.jpg" },
+    "img/places/panama-city-shell-island.jpg": { credit: "Nonrev.me", license: "CC BY 4.0", link: "https://commons.wikimedia.org/wiki/File:Island_Time_Sailing_Catamaran_on_Shell_Island.jpg" },
+    "img/places/panama-city-st-andrews-park.jpg": { credit: "Ebyabe", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:PC_St_Andrews_SP_entr01.jpg" },
+    "img/places/pensacola-beach.jpg": { credit: "APK", license: "CC BY-SA 4.0", link: "https://commons.wikimedia.org/wiki/File:Pensacola_Beach_in_Florida.jpg" },
+    "img/places/pensacola-lighthouse.jpg": { credit: "tonya cook", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Pensacola_lighthouse_lens.JPG" },
+    "img/places/pensacola-naval-aviation-museum.jpg": { credit: "Ebyabe", license: "CC BY-SA 3.0", link: "https://commons.wikimedia.org/wiki/File:Pensacola_FL_Naval_Aviation_msm01.jpg" }
   };
 
   /* ---------- the top 10 this week ----------
@@ -1218,6 +1448,51 @@
       { id: "tlh-r4", name: "Arepana", kind: "Latin american", sampleVotes: 268 },
       { id: "tlh-r5", name: "Habana's Boardwalk", kind: "Cuban", sampleVotes: 215 },
       { id: "tlh-r6", name: "Kairos", kind: "Greek", sampleVotes: 156 }
+    ],
+    "Panama City": [
+      { id: "pcy-r2", name: "Los Rancheros Mexican Restaurant", kind: "Mexican", sampleVotes: 353 },
+      { id: "pcy-r3", name: "Pana Roma Pizza and Pasta", kind: "Pizza", sampleVotes: 314 },
+      { id: "pcy-r4", name: "Fin's Japanese Restaurant", kind: "Japanese", sampleVotes: 256 },
+      { id: "pcy-r5", name: "Los Antojitos Mexican Restaurant", kind: "Mexican", sampleVotes: 209 },
+      { id: "pcy-r6", name: "Cahall's Deli", kind: "Sandwich", sampleVotes: 160 }
+    ],
+    "Gainesville": [
+      { id: "gnv-r1", name: "Reggae Shack Cafe", kind: "Jamaican", sampleVotes: 410 },
+      { id: "gnv-r2", name: "Piesanos", kind: "Pizza", sampleVotes: 359 },
+      { id: "gnv-r3", name: "Las Carretas Mexican Restaurant", kind: "Mexican", sampleVotes: 298 },
+      { id: "gnv-r4", name: "Pleasant Street Pizza", kind: "Pizza", sampleVotes: 249 },
+      { id: "gnv-r5", name: "Mini Momo", kind: "Asian", sampleVotes: 224 },
+      { id: "gnv-r6", name: "Momoyaki", kind: "Korean", sampleVotes: 178 }
+    ],
+    "Pensacola": [
+      { id: "pns-r1", name: "Dog House Deli", kind: "Hot dog", sampleVotes: 388 },
+      { id: "pns-r2", name: "Sabai on Jefferson", kind: "Thai", sampleVotes: 354 },
+      { id: "pns-r3", name: "Cactus Cantina Mexican Grill", kind: "Mexican", sampleVotes: 315 },
+      { id: "pns-r4", name: "Happy China Restaurant", kind: "Chinese", sampleVotes: 263 },
+      { id: "pns-r5", name: "BAPU'S FOOD STOP", kind: "Mediterranean", sampleVotes: 227 },
+      { id: "pns-r6", name: "Hub Stacey's", kind: "American", sampleVotes: 177 }
+    ],
+    "Fort Myers": [
+      { id: "fmy-r1", name: "Pinchers", kind: "Seafood", sampleVotes: 392 },
+      { id: "fmy-r2", name: "Capone's Coal Fired Pizza", kind: "Pizza", sampleVotes: 349 },
+      { id: "fmy-r3", name: "Firehouse Sports Grill", kind: "American", sampleVotes: 313 },
+      { id: "fmy-r4", name: "Bennett's Fresh Roast", kind: "Coffee shop", sampleVotes: 262 },
+      { id: "fmy-r5", name: "10 Twenty Five", kind: "Burger", sampleVotes: 226 },
+      { id: "fmy-r6", name: "Reuben's Smokehouse", kind: "Barbecue", sampleVotes: 178 }
+    ],
+    "Naples": [
+      { id: "nap-r1", name: "Lavender Cafe & Bistro", kind: "Mediterranean", sampleVotes: 405 },
+      { id: "nap-r2", name: "Le Colonial", kind: "Vietnamese", sampleVotes: 343 },
+      { id: "nap-r3", name: "Keewaydin's on Fifth", kind: "Caribbean", sampleVotes: 299 },
+      { id: "nap-r4", name: "Grouper & Chips", kind: "Seafood", sampleVotes: 273 },
+      { id: "nap-r5", name: "Fish Restaurant", kind: "Seafood", sampleVotes: 203 },
+      { id: "nap-r6", name: "Bistro La Baguette", kind: "French", sampleVotes: 176 }
+    ],
+    "Destin": [
+      { id: "dst-r1", name: "Bric à Brac", kind: "Seafood", sampleVotes: 390 },
+      { id: "dst-r2", name: "El Jalisco", kind: "Mexican", sampleVotes: 340 },
+      { id: "dst-r3", name: "Ciao Italian Bistro & Pizza", kind: "Italian", sampleVotes: 296 },
+      { id: "dst-r4", name: "Fish On Seafood House", kind: "Seafood", sampleVotes: 270 }
     ]
   };
 
@@ -2132,7 +2407,13 @@
     "Lynchburg": ["142, 68, 173", "241, 196, 15", "26, 188, 156"],
     "Fort Lauderdale": ["0, 212, 255", "255, 64, 129", "255, 214, 0"],
     "St. Petersburg": ["255, 112, 67", "0, 191, 165", "124, 77, 255"],
-    "Tallahassee": ["120, 47, 64", "206, 184, 136", "0, 128, 128"]
+    "Tallahassee": ["120, 47, 64", "206, 184, 136", "0, 128, 128"],
+    "Panama City": ["0, 190, 210", "255, 140, 60", "255, 220, 90"],
+    "Gainesville": ["0, 85, 200", "250, 70, 22", "120, 200, 80"],
+    "Pensacola": ["0, 150, 255", "255, 205, 0", "255, 90, 120"],
+    "Fort Myers": ["0, 175, 150", "255, 130, 90", "250, 210, 70"],
+    "Naples": ["0, 160, 220", "255, 170, 120", "160, 220, 170"],
+    "Destin": ["0, 200, 180", "255, 110, 150", "255, 215, 80"]
   };
 
   // the header's style: the city's three tie-dye colors
