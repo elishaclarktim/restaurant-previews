@@ -716,7 +716,7 @@
     function usePlacePhotos(st) {
       for (const p of st.posts) {
         const list = PLACE_PHOTOS[p.place.trim().toLowerCase()];
-        if (p.userId === 'me' || !list || !list.length || p.photos.some(x => x.startsWith('data:image/'))) continue;
+        if (p.userId === 'me' || p.cloudId || !list || !list.length || p.photos.some(x => x.startsWith('data:image/'))) continue;
         let h = 0;
         for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) | 0;
         const n = Math.min(Math.max(p.photos.length, 1), list.length),
@@ -944,7 +944,7 @@
       for (const p of [...st.posts].sort((a, b) => b.ts - a.ts)) {
         const k = p.place.trim().toLowerCase(),
           list = PLACE_VIDEOS[k];
-        if (!list || p.userId === 'me' || p.photos.some(x => x.startsWith('data:'))) continue;
+        if (!list || p.userId === 'me' || p.cloudId || p.photos.some(x => x.startsWith('data:'))) continue;
         const i = seen[k] = (seen[k] || 0) + 1;
         if (i % 2 === 1 && !p.photos.some(x => x.startsWith('img/videos/'))) {
           const v = list[(i >> 1) % list.length];
@@ -1248,6 +1248,7 @@
       const saved = textWithPhotosStoredAway(S);
       try {
         localStorage.setItem(KEY, saved.text);
+        if (window.PinsCloudSync) window.PinsCloudSync.soon(); // and to the server (see "the cloud")
         return true;
       } catch (e) {
         toast('Storage is full. Try fewer or smaller photos.');
@@ -2927,7 +2928,8 @@
       draft = null,
       draftPhotos = [],
       placeTyped = false;
-    const hasPhoto = u => !!(u && typeof u.photo === 'string' && u.photo.startsWith('data:image/'));
+    const isCloudPhoto = src => Boolean(window.PinsCloud && window.PinsCloud.isPhotoLink(src));
+    const hasPhoto = u => !!(u && typeof u.photo === 'string' && (u.photo.startsWith('data:image/') || isCloudPhoto(u.photo)));
     // demo people have AI-generated profile photos (made-up people, thispersondoesnotexist.com); a few, and anyone new, get the plain default silhouette
     const NO_PIC = new Set(['tasha', 'vb7', 'vb19', 'vb30', 'vb44', 'vb58', 'w5', 'w17']);
     const DEMO_PERSON = /^(maya|jordan|tasha|luis|priya|dre|kenji|sofia|vb\d+|w\d+)$/;
@@ -2990,7 +2992,7 @@
         `<span class="av sil-av" style="width:${s}px;height:${s}px">${SIL}</span>`;
     };
     const isVid = src => /^img\/videos\/[a-z0-9-]+\.webm$/.test(src);
-    const isPic = src => src.startsWith('data:image/') || /^img\/places\/[a-z0-9-]+\.jpg$/.test(src) || isVid(src);
+    const isPic = src => src.startsWith('data:image/') || /^img\/places\/[a-z0-9-]+\.jpg$/.test(src) || isVid(src) || isCloudPhoto(src);
     const PLAY_ICON =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>';
     const vidBadge = p => p.photos.some(isVid) ? `<span class="vid-ic">${PLAY_ICON}</span>` : '';
@@ -5079,7 +5081,7 @@
     };
     const fmt = n => n >= 10000 ? Math.round(n / 1000) + 'K' : n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') +
       'K' : String(n);
-    const likeCount = p => (p.userId === 'me' ? hsh(p.id) % 9 : 4 + hsh(p.id) % 240) + (S.likes[p.id] ? 1 : 0);
+    const likeCount = p => (p.cloudId ? (p.cloudLikes || 0) : p.userId === 'me' ? hsh(p.id) % 9 : 4 + hsh(p.id) % 240) + (S.likes[p.id] ? 1 : 0);
     const shareCount = p => (p.userId === 'me' ? 0 : hsh(p.id, 7) % 30) + S.shares.filter(x => x.pid === p.id).length;
     const CMT_TX = ['this is so fire 🔥', 'omg I need to go here', 'wait when was this??', 'take me with you',
       'the view 😍', 'lowkey my favorite spot', 'ok this goes crazy', 'saving this', 'we need to go back',
@@ -5087,6 +5089,7 @@
     ];
 
     function demoComments(p) {
+      if (p.cloudId) return []; // real posts only have real comments
       const n = p.userId === 'me' ? hsh(p.id, 3) % 3 : hsh(p.id, 5) % 6,
         out = [];
       const pool = S.users.filter(u => u.id !== p.userId && !isBlocked(u.id)),
@@ -7491,8 +7494,444 @@
     }
   };
 
+  /* ======================================================================
+     The cloud (cloud.js talks to the server; this decides what to send and what to bring down).
+
+     After anything is saved on this phone, Pins compares it with what the server already has and
+     sends up what's new: your profile, your posts (with their photos), deleted posts, comments,
+     likes and friend changes. Then it brings down everyone else's: real people show up next to the
+     sample people, with ids that start with "c_".
+
+     S.cloud remembers what the server already has, so each thing is only sent once:
+       accountId   your account's id on the server
+       profileSent your profile as it was last sent
+       postIds     your posts on the server (their server ids)
+       commentIds  your comments on the server (their server ids)
+       likes       server ids of the posts you've liked
+       following   server ids of the people you follow
+       followers   server ids of the people who follow you (from the last time it looked)
+     ====================================================================== */
+  const CLOUD_ID_START = 'c_';
+  const CLOUD_CHECK_EVERY_MS = 60 * 1000; // bring down new posts once a minute
+  const CLOUD_SEND_DELAY_MS = 1500;       // wait for a moment of calm after a change before sending it
+  let cloudBusy = false;
+  let cloudAgain = false;
+  let cloudSendTimer = null;
+  let cloudApplying = false;              // bringing things down: those saves don't need sending back up
+
+  const cloudOn = () => Boolean(window.PinsCloud && window.PinsCloud.ready && S.me && S.cloud && S.cloud.accountId);
+  const localIdFor = serverId => CLOUD_ID_START + serverId;
+  const serverIdOf = localId => String(localId).startsWith(CLOUD_ID_START) ? String(localId).slice(CLOUD_ID_START.length) : null;
+
+  function freshCloudMemory(accountId) {
+    return { accountId, profileSent: '', postIds: [], commentIds: [], likes: [], following: [], followers: [] };
+  }
+
+  // a change was saved: send it soon
+  function sendToCloudSoon() {
+    if (cloudApplying || !cloudOn()) return;
+    clearTimeout(cloudSendTimer);
+    cloudSendTimer = setTimeout(syncWithCloud, CLOUD_SEND_DELAY_MS);
+  }
+  window.PinsCloudSync = { soon: sendToCloudSoon };
+
+  // send your changes up, then bring everyone's down (one at a time: a second call waits its turn)
+  async function syncWithCloud() {
+    if (!cloudOn()) return;
+    if (cloudBusy) {
+      cloudAgain = true;
+      return;
+    }
+    cloudBusy = true;
+    try {
+      await sendChangesToCloud();
+      const everything = await window.PinsCloud.loadEverything();
+      if (everything) bringDownFromCloud(everything);
+    } catch (problem) {
+      console.warn('Pins cloud:', problem.message || problem); // offline or a hiccup: it tries again next time
+    }
+    cloudBusy = false;
+    if (cloudAgain) {
+      cloudAgain = false;
+      sendToCloudSoon();
+    }
+  }
+
+  /* ---------- sending your changes up ---------- */
+
+  function profileForCloud() {
+    const me = S.me;
+    return {
+      handle: me.handle,
+      name: me.name,
+      bio: me.bio,
+      color: me.color,
+      photo: me.photo || null,
+      cover: me.cover || null,
+      links: me.links || {},
+      home: me.home || null,
+      extra: { coverColors: me.coverColors || null, gender: me.gender || null }
+    };
+  }
+
+  // a photo that's still being read back from this phone's storage isn't ready to send yet
+  const photoStillLoading = photo => String(photo).startsWith(PHOTO_LABEL);
+
+  // saves what has been sent so far (without sending it again)
+  function keepCloudProgress() {
+    cloudApplying = true;
+    save();
+    cloudApplying = false;
+  }
+
+  // each part is sent on its own: a problem with one doesn't hold up the others
+  async function sendChangesToCloud() {
+    const steps = [
+      ['profile', sendProfileToCloud],
+      ['posts', sendPostsToCloud],
+      ['comments', sendCommentsToCloud],
+      ['likes', sendLikesToCloud],
+      ['friends', sendFriendsToCloud]
+    ];
+    for (const [name, step] of steps) {
+      try {
+        await step(S.cloud, window.PinsCloud);
+      } catch (problem) {
+        console.warn(`Pins cloud (${name}):`, problem.message || problem);
+      }
+    }
+  }
+
+  async function sendProfileToCloud(cloud, Cloud) {
+    const profile = profileForCloud();
+    const profileNow = JSON.stringify(profile);
+    const photosReady = !photoStillLoading(profile.photo || '') && !photoStillLoading(profile.cover || '');
+    if (profileNow === cloud.profileSent || !photosReady) return;
+    const links = await Cloud.saveProfile(profile);
+    // keep the server's links instead of the big photos, so they aren't sent again
+    if (links.photo) S.me.photo = links.photo;
+    if (links.cover) S.me.cover = links.cover;
+    cloud.profileSent = JSON.stringify(profileForCloud());
+    keepCloudProgress();
+  }
+
+  // your posts: new ones up (photos first), deleted ones off the server
+  async function sendPostsToCloud(cloud, Cloud) {
+    const myPosts = S.posts.filter(post => post.userId === 'me');
+    for (const post of myPosts) {
+      if (post.cloudId || post.photos.some(photoStillLoading)) continue;
+      const sent = await Cloud.addPost(post);
+      post.cloudId = sent.id;
+      post.photos = sent.photos;
+      cloud.postIds.push(sent.id);
+      keepCloudProgress();
+    }
+    const myPostIdsNow = new Set(myPosts.map(post => post.cloudId).filter(Boolean));
+    for (const serverId of cloud.postIds.slice()) {
+      if (myPostIdsNow.has(serverId)) continue;
+      await Cloud.deletePost(serverId);
+      cloud.postIds = cloud.postIds.filter(id => id !== serverId);
+      keepCloudProgress();
+    }
+  }
+
+  // comments: yours up; deleted ones (yours, or anyone's on your posts) off the server
+  async function sendCommentsToCloud(cloud, Cloud) {
+    const myCommentIdsNow = new Set();
+    for (const post of S.posts) {
+      if (!post.cloudId) continue;
+      for (const comment of S.comments[post.id] || []) {
+        if (comment.userId !== 'me') continue;
+        if (!comment.cloudId) {
+          comment.cloudId = await Cloud.addComment(post.cloudId, comment.text);
+          cloud.commentIds.push(comment.cloudId);
+          keepCloudProgress();
+        }
+        myCommentIdsNow.add(comment.cloudId);
+      }
+    }
+    for (const serverId of cloud.commentIds.slice()) {
+      if (myCommentIdsNow.has(serverId)) continue;
+      await Cloud.deleteComment(serverId);
+      cloud.commentIds = cloud.commentIds.filter(id => id !== serverId);
+      keepCloudProgress();
+    }
+    cloud.deletedSent = cloud.deletedSent || [];
+    for (const localId of Object.keys(S.deletedComments || {})) {
+      const serverId = serverIdOf(localId);
+      if (!serverId || cloud.deletedSent.includes(serverId)) continue;
+      await Cloud.deleteComment(serverId);
+      cloud.deletedSent.push(serverId);
+      keepCloudProgress();
+    }
+  }
+
+  async function sendLikesToCloud(cloud, Cloud) {
+    const likedNow = S.posts.filter(post => post.cloudId && S.likes[post.id]).map(post => post.cloudId);
+    for (const serverId of likedNow) {
+      if (cloud.likes.includes(serverId)) continue;
+      await Cloud.like(serverId);
+      cloud.likes.push(serverId);
+    }
+    for (const serverId of cloud.likes.slice()) {
+      const stillOnScreen = S.posts.some(post => post.cloudId === serverId);
+      if (likedNow.includes(serverId) || !stillOnScreen) continue;
+      await Cloud.unlike(serverId);
+      cloud.likes = cloud.likes.filter(id => id !== serverId);
+    }
+    keepCloudProgress();
+  }
+
+  // friends: you follow your friends and the people you've asked; unfriending and declining
+  // take away both follows
+  async function sendFriendsToCloud(cloud, Cloud) {
+    const wantToFollow = S.friends.concat(S.outgoing).map(serverIdOf).filter(Boolean);
+    for (const serverId of wantToFollow) {
+      if (cloud.following.includes(serverId)) continue;
+      await Cloud.follow(serverId);
+      cloud.following.push(serverId);
+    }
+    for (const serverId of cloud.following.slice()) {
+      if (wantToFollow.includes(serverId)) continue;
+      await Cloud.unfollow(serverId, true);
+      cloud.following = cloud.following.filter(id => id !== serverId);
+      cloud.followers = cloud.followers.filter(id => id !== serverId);
+    }
+    const stillAsking = S.incoming.concat(S.friends).map(serverIdOf).filter(Boolean);
+    for (const serverId of cloud.followers.slice()) {
+      if (stillAsking.includes(serverId)) continue;
+      await Cloud.unfollow(serverId, true); // their request was declined
+      cloud.followers = cloud.followers.filter(id => id !== serverId);
+    }
+    keepCloudProgress();
+  }
+
+  /* ---------- bringing everyone's down ---------- */
+
+  function userFromCloud(row) {
+    const extra = row.extra || {};
+    return {
+      id: localIdFor(row.id),
+      cloud: true,
+      name: row.name || row.handle,
+      handle: row.handle,
+      bio: row.bio || '',
+      color: row.color || '#ff3347',
+      photo: row.photo_url || undefined,
+      cover: row.cover_url || undefined,
+      coverColors: extra.coverColors || undefined,
+      links: row.links || {},
+      live: false
+    };
+  }
+
+  function postFromCloud(row, userId, likeRows, myAccountId) {
+    const likesFromOthers = likeRows.filter(like => like.post_id === row.id && like.user_id !== myAccountId).length;
+    return {
+      id: userId === 'me' ? localIdFor(row.id) : localIdFor(row.id),
+      cloudId: row.id,
+      userId,
+      place: row.place,
+      lat: row.lat,
+      lng: row.lng,
+      caption: row.caption || '',
+      photos: row.photos || [],
+      music: row.music || undefined,
+      dye: row.dye || undefined,
+      cloudLikes: likesFromOthers,
+      ts: Date.parse(row.created_at)
+    };
+  }
+
+  function bringDownFromCloud(everything) {
+    const cloud = S.cloud;
+    const mine = everything.me;
+    const before = JSON.stringify([S.users.length, S.posts.length, S.friends, S.incoming, S.outgoing, S.comments, S.likes]);
+
+    // people
+    for (const row of everything.profiles) {
+      if (row.id === mine) continue;
+      const person = userFromCloud(row);
+      const index = S.users.findIndex(user => user.id === person.id);
+      if (index >= 0) S.users[index] = { ...S.users[index], ...person };
+      else S.users.push(person);
+    }
+
+    // friends and requests: following each other = friends; only you = asked; only them = asking you
+    const iFollow = new Set(everything.follows.filter(f => f.follower_id === mine).map(f => f.followee_id));
+    const followMe = new Set(everything.follows.filter(f => f.followee_id === mine).map(f => f.follower_id));
+    cloud.following = [...iFollow];
+    cloud.followers = [...followMe];
+    const notCloud = id => !String(id).startsWith(CLOUD_ID_START);
+    S.friends = S.friends.filter(notCloud);
+    S.outgoing = S.outgoing.filter(notCloud);
+    S.incoming = S.incoming.filter(notCloud);
+    for (const serverId of new Set([...iFollow, ...followMe])) {
+      const localId = localIdFor(serverId);
+      if (iFollow.has(serverId) && followMe.has(serverId)) S.friends.push(localId);
+      else if (iFollow.has(serverId)) S.outgoing.push(localId);
+      else S.incoming.push(localId);
+    }
+
+    // posts: everyone else's replace what was there; yours from another phone get added
+    const postsOnServer = new Set(everything.posts.map(row => row.id));
+    S.posts = S.posts.filter(post => !(post.cloudId && post.userId !== 'me' && !postsOnServer.has(post.cloudId)));
+    for (const row of everything.posts) {
+      const isMine = row.user_id === mine;
+      const userId = isMine ? 'me' : localIdFor(row.user_id);
+      const fresh = postFromCloud(row, userId, everything.likes, mine);
+      const index = S.posts.findIndex(post => post.cloudId === row.id);
+      if (index >= 0) {
+        const kept = S.posts[index];
+        S.posts[index] = { ...kept, ...fresh, id: kept.id }; // same local id, so open windows keep working
+      } else {
+        S.posts.push(fresh);
+        if (isMine && !cloud.postIds.includes(row.id)) cloud.postIds.push(row.id);
+      }
+    }
+
+    // likes: yours, as the server has them
+    cloud.likes = everything.likes.filter(like => like.user_id === mine).map(like => like.post_id);
+    for (const post of S.posts) {
+      if (!post.cloudId) continue;
+      const likedThere = cloud.likes.includes(post.cloudId);
+      if (likedThere && !S.likes[post.id]) S.likes[post.id] = Date.now();
+      if (!likedThere && S.likes[post.id]) delete S.likes[post.id];
+    }
+
+    // comments: everyone's on the posts you can see (yours from another phone too)
+    const localIdOfPost = {};
+    for (const post of S.posts) if (post.cloudId) localIdOfPost[post.cloudId] = post.id;
+    const commentsByPost = {};
+    for (const row of everything.comments) {
+      const postId = localIdOfPost[row.post_id];
+      if (!postId) continue;
+      (commentsByPost[postId] = commentsByPost[postId] || []).push(row);
+    }
+    for (const postId of Object.values(localIdOfPost)) {
+      const rows = commentsByPost[postId] || [];
+      const onServer = new Set(rows.map(row => row.id));
+      // keep your own comments that haven't been sent yet; drop ones deleted on the server
+      const kept = (S.comments[postId] || []).filter(comment => !comment.cloudId || onServer.has(comment.cloudId));
+      for (const row of rows) {
+        if (kept.some(comment => comment.cloudId === row.id)) continue;
+        const isMine = row.user_id === mine;
+        kept.push({
+          id: localIdFor(row.id),
+          cloudId: row.id,
+          userId: isMine ? 'me' : localIdFor(row.user_id),
+          text: row.body,
+          ts: Date.parse(row.created_at)
+        });
+        if (isMine && !cloud.commentIds.includes(row.id)) cloud.commentIds.push(row.id);
+      }
+      if (kept.length) S.comments[postId] = kept;
+      else delete S.comments[postId];
+    }
+
+    const after = JSON.stringify([S.users.length, S.posts.length, S.friends, S.incoming, S.outgoing, S.comments, S.likes]);
+    cloudApplying = true;
+    if (before !== after) refresh();
+    else save();
+    cloudApplying = false;
+  }
+
+  // an account from before Pins had a server: ask once per visit to save it online
+  setTimeout(() => {
+    const onlyOnThisPhone = S.me && !S.cloud && window.PinsCloud && window.PinsCloud.ready;
+    const nothingElseOpen = !view;
+    if (onlyOnThisPhone && nothingElseOpen) openSheet('connect');
+  }, 2500);
+
+  // when you open Pins, and once a minute after that (and whenever you come back to it)
+  setTimeout(syncWithCloud, 1200);
+  setInterval(syncWithCloud, CLOUD_CHECK_EVERY_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncWithCloud();
+  });
+
+  /* ---------- making an account and signing in ---------- */
+
+  // a new account on the server (the email and password boxes on the welcome form)
+  async function createCloudAccount(form) {
+    if (!window.PinsCloud || !window.PinsCloud.ready) {
+      toast("Couldn't reach Pins. Check your internet and try again.");
+      return false;
+    }
+    const email = String(new FormData(form).get('email') || '').trim();
+    const password = String(new FormData(form).get('password') || '');
+    const button = form.querySelector('.btn.big');
+    const buttonWords = button ? button.innerHTML : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Making your account…';
+    }
+    try {
+      const accountId = await window.PinsCloud.signUp(email, password, profileForCloud());
+      S.cloud = freshCloudMemory(accountId);
+      keepCloudProgress(); // remembered right away: this phone is connected to that account
+      return true;
+    } catch (problem) {
+      toast(problem.message);
+      if (button) {
+        button.disabled = false;
+        button.innerHTML = buttonWords;
+      }
+      return false;
+    }
+  }
+
+  // signing in with your email and password: your account comes down from the server
+  async function signInToCloud(form) {
+    const email = String(new FormData(form).get('email') || '').trim();
+    const password = String(new FormData(form).get('password') || '');
+    const button = form.querySelector('.btn.big');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Signing in…';
+    }
+    try {
+      await window.PinsCloud.signIn(email, password);
+      const everything = await window.PinsCloud.loadEverything();
+      const myRow = everything.profiles.find(row => row.id === everything.me);
+      if (!myRow) throw new Error("That account doesn't have a profile yet.");
+      // a fresh start on this phone, with your account in it
+      const fresh = seed();
+      addDemo2(fresh);
+      const extra = myRow.extra || {};
+      fresh.me = {
+        id: 'me',
+        live: false,
+        name: myRow.name,
+        handle: myRow.handle,
+        bio: myRow.bio || '',
+        color: myRow.color || '#ff3347',
+        photo: myRow.photo_url || undefined,
+        cover: myRow.cover_url || undefined,
+        coverColors: extra.coverColors || undefined,
+        gender: extra.gender || undefined,
+        links: myRow.links || {},
+        home: myRow.home_lat != null ? [myRow.home_lat, myRow.home_lng] : undefined
+      };
+      fresh.friends = [];
+      fresh.incoming = [];
+      fresh.outgoing = [];
+      fresh.cloud = freshCloudMemory(everything.me);
+      localStorage.setItem(KEY, JSON.stringify(fresh));
+      flashNext(`Welcome back, @${myRow.handle}.`);
+      location.reload();
+    } catch (problem) {
+      toast(problem.message);
+      if (button) {
+        button.disabled = false;
+        button.textContent = 'Sign in';
+      }
+    }
+  }
+
   function signOut() {
     stopWatch();
+    if (window.PinsCloud && window.PinsCloud.ready) window.PinsCloud.signOut(); // off the server too
     const a = savedAccounts(),
       h = S.me.handle.toLowerCase();
     a[h] = S;
@@ -8380,6 +8819,8 @@
         <small class="muted" id="avHint">${hasPhoto(u) ? 'Drag the photo to reposition it.' : 'Pick a photo from your camera roll, files or computer.'}</small>
       </div>
     </div>
+    ${isNew ? `<label>Email<input name="email" type="email" required maxlength="120" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com"></label>
+    <label>Password<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"></label>` : ''}
     <label>Name<input name="name" required maxlength="40" value="${esc(nameOf(u))}" autocomplete="name"></label>
     <label>Username<input name="handle" required maxlength="24" pattern="@?[A-Za-z0-9._]+" value="${esc(u.handle)}" autocapitalize="off" spellcheck="false" placeholder="letters, numbers, . and _"></label>
     <label>Bio<textarea name="bio" maxlength="120" rows="2">${esc(u.bio)}</textarea></label>
@@ -8770,21 +9211,33 @@
   });
 
   const VIEWS = {
-    onboard: () => profileForm(true) + (Object.keys(savedAccounts()).length ?
-      '<p class="signin-alt">Already have an account? <button type="button" class="link" data-act="signin">Sign in</button></p>' :
-      ''),
+    // (accounts live on the server now, so "Sign in" is always offered)
+    onboard: () => profileForm(true) +
+      '<p class="signin-alt">Already have an account? <button type="button" class="link" data-act="signin">Sign in</button></p>',
     signin() {
       const list = Object.values(savedAccounts()).filter(st => st && st.me);
       return `<h2 class="hero">Welcome back</h2>
-    <p>Pick your account, or type your handle.</p>
+    <p>Sign in with your email and password.</p>
     <div class="ex-list signin-list">${list.map(st => `<button class="ex-row" data-act="signinas" data-h="${esc(st.me.handle)}">${avatar(st.me, 44)}<span><b>@${esc(st.me.handle)}</b><small>${esc(st.me.name)}</small></span></button>`).join('')}</div>
-    <form id="signinForm" class="form">
-      <label>Handle<input name="handle" placeholder="@yourname" autocomplete="username" autocapitalize="off" required></label>
+    <form id="cloudSigninForm" class="form">
+      <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" spellcheck="false"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="btn primary big">Sign in</button>
     </form>
     <p class="signin-alt">New here? <button type="button" class="link" data-act="tosignup">Create an account</button></p>`;
     },
     edit: () => profileForm(false),
+
+    // an account made on this phone before Pins had a server: add an email and password to keep it
+    connect: () => `<h2 class="hero">Keep your account</h2>
+    <p>Pins now saves accounts online, so you can sign in on any phone and friends can find you.
+      Add an email and password, and your profile and pins go with you.</p>
+    <form id="cloudConnectForm" class="form">
+      <label>Email<input name="email" type="email" required maxlength="120" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com"></label>
+      <label>Password<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <button class="btn primary big">Save my account</button>
+    </form>
+    <p class="signin-alt">Already made one online? <button type="button" class="link" data-act="signin">Sign in</button></p>`,
 
     compose() {
       /* Pin in, in the same style as the events feed, the profile and the city page:
@@ -12205,6 +12658,7 @@
   /* ---------- friend requests ---------- */
   // Demo only: sample people accept your request after a few seconds.
   function demoAccept(id) {
+    if (String(id).startsWith('c_')) return; // a real person answers for themselves
     setTimeout(() => {
       if (!S.outgoing.includes(id)) return;
       S.outgoing = S.outgoing.filter(x => x !== id);
@@ -13247,7 +13701,14 @@
       } else if (pendingCover) {
         S.me.cover = pendingCover;
       }
-      if (isNew) return landNewAccount(form);
+      if (isNew) {
+        // the account is made on the server first; then your pin lands
+        createCloudAccount(form).then(made => {
+          if (made) landNewAccount(form);
+          else S.me = null;
+        });
+        return;
+      }
       if (form.dataset.inPlace) {
         finishEditingInPlace(f.getAll('delete_pin'));
         return;
@@ -13282,6 +13743,19 @@
     const f = new FormData(e.target);
     if (e.target.id === 'profileForm') {
       saveProfileForm(e.target);
+    }
+    if (e.target.id === 'cloudConnectForm') {
+      createCloudAccount(e.target).then(made => {
+        if (!made) return;
+        hideSheet();
+        toast('Your account is saved online. Your pins are going up now.');
+        syncWithCloud();
+      });
+      return;
+    }
+    if (e.target.id === 'cloudSigninForm') {
+      signInToCloud(e.target);
+      return;
     }
     if (e.target.id === 'signinForm') {
       const h = (f.get('handle') || '').trim();

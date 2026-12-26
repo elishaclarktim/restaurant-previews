@@ -1,7 +1,7 @@
 /* Pins offline support: the app's own files come from the network when online
    (so updates show up right away) and from the cache when offline. */
-const CACHE = 'pins-v239';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js',
+const CACHE = 'pins-v240';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'place-photos.js', 'place-videos.js', 'vendor/qrcode.min.js', 'vendor/supabase.js', 'cloud.js',
   'manifest.webmanifest', 'fonts/manrope-latin.woff2', 'icons/icon-192.png',
   'map3d.js', 'map-key.js', 'map-settings.js', 'map-overlays.js', 'city-news.js', 'city-page.js', 'weather.js', 'weather-effects.js', 'overlaps.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js'
@@ -26,6 +26,20 @@ self.addEventListener('fetch', e => {
   const MUSIC_HOSTS = ['itunes.apple.com', 'mzstatic.com', 'deezer.com', 'dzcdn.net'];
   const isMusic = MUSIC_HOSTS.some(host => url.hostname === host || url.hostname.endsWith('.' + host));
   if (isMusic) return;
+  // Pins' server (Supabase): photos are kept once seen (they never change, and the free plan counts
+  // every download); everything else (accounts, posts, comments) always comes straight from the server
+  if (url.hostname.endsWith('.supabase.co')) {
+    const isServerPhoto = url.pathname.startsWith('/storage/v1/object/public/');
+    if (!isServerPhoto) return;
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(req, copy));
+      }
+      return res;
+    })));
+    return;
+  }
   const photo = url.origin === location.origin && url.pathname.includes('/img/');
   // map tile files only (a zoom/x/y path ending in .pbf or .png). The map style and its
   // index are left out, so the map always follows OpenFreeMap's latest version.
