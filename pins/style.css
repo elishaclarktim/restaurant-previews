@@ -15776,3 +15776,124 @@ html.pin-in-open .region-switcher {
   font-size: 13px;
   color: var(--muted)
 }
+
+/* ---------- pull down to refresh a profile (app.js "pull down to refresh") ----------
+   The pin sits at the top of the screen, in the gap the pulled-down profile leaves. --rise lifts it
+   the farther you pull; .ready lights it up; .slam drops it back down with a squash. */
+.pull-pin {
+  --rise: 0px;
+  --ground: 0px;
+  position: absolute;
+  /* its bottom is the profile's top edge, wherever the pull has brought it */
+  top: calc(var(--sat, 0px) + var(--ground) - 90px);
+  left: 50%;
+  z-index: 0;
+  width: 40px;
+  height: 90px;
+  margin-left: -20px;
+  overflow: hidden; /* the part of the pin still under the edge doesn't show */
+  opacity: 0;
+  pointer-events: none
+}
+
+.pop:not(.big) .pull-pin {
+  display: none
+}
+
+.pull-pin-icon {
+  position: absolute;
+  left: 8px;
+  bottom: 2px;
+  width: 24px;
+  height: 40px;
+  transform: translateY(var(--rise));
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .4));
+  transition: filter .2s ease
+}
+
+/* the pin's shadow on the ground: smaller and fainter as the pin rises */
+.pull-pin-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 18px;
+  height: 5px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .45);
+  opacity: .8
+}
+
+.pull-pin.ready .pull-pin-icon {
+  filter: drop-shadow(0 0 10px rgba(255, 51, 71, .9)) drop-shadow(0 4px 6px rgba(0, 0, 0, .4))
+}
+
+/* the slam: a quick drop, a squash on landing, and a little bounce */
+.pull-pin.slam .pull-pin-icon {
+  animation: pull-pin-slam .42s cubic-bezier(.5, 0, .9, .6)
+}
+
+@keyframes pull-pin-slam {
+  0% {
+    transform: translateY(-40px)
+  }
+
+  55% {
+    transform: translateY(2px) scale(1.1, .82)
+  }
+
+  75% {
+    transform: translateY(-5px) scale(.96, 1.04)
+  }
+
+  100% {
+    transform: translateY(0)
+  }
+}
+
+.pull-pin.leaving {
+  opacity: 0 !important;
+  transition: opacity .3s ease
+}
+
+.pull-dust {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .8);
+  animation: pull-dust-fly .55s ease-out forwards
+}
+
+@keyframes pull-dust-fly {
+  from {
+    transform: translate(0, 0) scale(1);
+    opacity: 1
+  }
+
+  to {
+    transform: translate(var(--fly-x), var(--fly-y)) scale(.3);
+    opacity: 0
+  }
+}
+
+/* the profile springs back up after a pull */
+.pop-body.pull-returning {
+  transition: transform .36s cubic-bezier(.2, .9, .3, 1.1) !important
+}
+
+.pop.big .pop-body {
+  position: relative;
+  z-index: 1
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .pull-pin.slam .pull-pin-icon,
+  .pull-dust {
+    animation: none
+  }
+}

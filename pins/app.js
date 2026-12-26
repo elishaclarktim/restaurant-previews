@@ -13835,6 +13835,132 @@
       field.classList.toggle('taken', taken);
     }
   });
+  /* ---------- pull down to refresh a profile (like Instagram) ----------
+     At the top of a full profile, pulling down drags the profile down. In the gap above it, a pin
+     rises higher the farther you pull, and lights up once it's far enough. Let go then, and the pin
+     slams down with a puff of dust while the profile refreshes (new posts, comments and friends from
+     the server); then the profile springs back up. */
+  const PULL_RESISTANCE = 0.5;     // the profile moves half as far as your finger, so it feels heavy
+  const PULL_TO_REFRESH = 80;      // pixels (after resistance) that count as "far enough"
+  const PULL_FARTHEST = 140;       // it doesn't go down farther than this
+  const PULL_HOLD_AT = 64;         // where it waits while refreshing
+  const PIN_HIDDEN_BELOW = 44;     // pixels: the pin starts tucked under the profile's top edge
+  const SHORTEST_REFRESH_MS = 900; // the slam always gets time to play out
+  let pull = null;                 // { startY, startX, down, following }
+  let refreshingProfile = false;
+
+  const pullPin = document.createElement('div');
+  pullPin.className = 'pull-pin';
+  pullPin.setAttribute('aria-hidden', 'true');
+  pullPin.innerHTML = `<span class="pull-pin-shadow"></span>
+    <svg class="pull-pin-icon" viewBox="0 0 24 40"><line x1="12" y1="16" x2="12" y2="38" stroke="#e8e8ea" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="12" cy="11" r="9" fill="#ff3347"/><circle cx="9" cy="8" r="2.6" fill="#fff" opacity=".55"/></svg>`;
+  popEl.appendChild(pullPin);
+
+  function showPull(down) {
+    const ready = down >= PULL_TO_REFRESH;
+    popBody.style.transform = down > 0 ? `translateY(${down}px)` : '';
+    // the pin stands on the profile's top edge (which comes down with your finger) and rises
+    // out of it the farther you pull: tucked away at first, all the way up once it's far enough
+    const howFar = Math.min(1, down / PULL_TO_REFRESH);
+    pullPin.style.setProperty('--ground', `${down}px`);
+    pullPin.style.setProperty('--rise', `${(1 - howFar) * PIN_HIDDEN_BELOW}px`);
+    pullPin.style.opacity = String(Math.min(1, down / (PULL_TO_REFRESH * 0.6)));
+    pullPin.classList.toggle('ready', ready);
+  }
+
+  popBody.addEventListener('touchstart', event => {
+    const canPull = pop && pop.big && !pop.editing && !refreshingProfile && popBody.scrollTop <= 0 && event.touches.length === 1;
+    if (!canPull) {
+      pull = null;
+      return;
+    }
+    const touch = event.touches[0];
+    pull = { startY: touch.clientY, startX: touch.clientX, down: 0, following: false };
+  }, { passive: true });
+
+  popBody.addEventListener('touchmove', event => {
+    if (!pull) return;
+    const touch = event.touches[0];
+    const movedDown = touch.clientY - pull.startY;
+    const movedSideways = Math.abs(touch.clientX - pull.startX);
+    if (!pull.following) {
+      const clearlyDown = movedDown > 8 && movedDown > movedSideways * 1.5;
+      if (movedDown < 0 || movedSideways > 12) {
+        pull = null; // scrolling down the profile, or swiping it away sideways
+        return;
+      }
+      if (!clearlyDown) return;
+      pull.following = true;
+      popBody.style.transition = 'none';
+      pullPin.classList.remove('slam', 'leaving');
+    }
+    event.preventDefault(); // the profile follows your finger instead of the page bouncing
+    pull.down = Math.min(PULL_FARTHEST, movedDown * PULL_RESISTANCE);
+    showPull(pull.down);
+  }, { passive: false });
+
+  popBody.addEventListener('touchend', () => {
+    if (!pull || !pull.following) {
+      pull = null;
+      return;
+    }
+    const farEnough = pull.down >= PULL_TO_REFRESH;
+    pull = null;
+    popBody.style.transition = '';
+    if (farEnough) {
+      refreshProfile();
+    } else {
+      putProfileBack();
+    }
+  }, { passive: true });
+
+  // the profile glides back up, and the pin goes away
+  function putProfileBack() {
+    popBody.classList.add('pull-returning');
+    showPull(0);
+    pullPin.classList.add('leaving');
+    setTimeout(() => {
+      popBody.classList.remove('pull-returning');
+      pullPin.classList.remove('ready', 'slam', 'leaving');
+    }, 380);
+  }
+
+  // the slam, then fresh posts and comments from the server
+  async function refreshProfile() {
+    refreshingProfile = true;
+    popBody.classList.add('pull-returning');
+    popBody.style.transform = `translateY(${PULL_HOLD_AT}px)`;
+    pullPin.style.setProperty('--ground', `${PULL_HOLD_AT}px`);
+    pullPin.style.setProperty('--rise', '0px');
+    pullPin.classList.add('slam');
+    kickUpPullDust();
+    const getFresh = cloudOn() ? syncWithCloud() : Promise.resolve();
+    const letTheSlamPlay = new Promise(resolve => setTimeout(resolve, SHORTEST_REFRESH_MS));
+    await Promise.all([getFresh.catch(() => {}), letTheSlamPlay]);
+    if (pop) {
+      const scrolledTo = popBody.scrollTop;
+      renderPop();
+      popBody.scrollTop = scrolledTo;
+    }
+    putProfileBack();
+    refreshingProfile = false;
+  }
+
+  // a little puff of dust where the pin lands
+  function kickUpPullDust() {
+    const DUST_COUNT = 7;
+    for (let index = 0; index < DUST_COUNT; index++) {
+      const speck = document.createElement('span');
+      speck.className = 'pull-dust';
+      const angle = (index / (DUST_COUNT - 1)) * Math.PI; // spread across the half circle above the ground
+      speck.style.setProperty('--fly-x', `${Math.cos(angle) * 26}px`);
+      speck.style.setProperty('--fly-y', `${-Math.sin(angle) * 12 - 4}px`);
+      pullPin.appendChild(speck);
+      setTimeout(() => speck.remove(), 600);
+    }
+  }
+
   popBody.addEventListener('submit', event => {
     if (event.target.id !== 'profileForm') return;
     event.preventDefault();
