@@ -1516,13 +1516,90 @@
     for (const change of changes) {
       const picture = change.target;
       if (change.isIntersecting) {
+        picture.dataset.near = '1';
         if (!picture.getAttribute('src')) {
-          picture.src = picture.dataset.picture;
+          showCoverCopy(picture);
         }
-      } else if (picture.getAttribute('src')) {
-        picture.removeAttribute('src'); // far away: its memory is let go
+      } else {
+        delete picture.dataset.near;
+        if (picture.getAttribute('src')) {
+          picture.removeAttribute('src'); // far away: its memory is let go
+        }
       }
     }
+  }
+
+  /* Event photos come from the events' own sites, often 2000 pixels across (about 16 MB each in
+     the phone's memory). A card only needs about COVER_COPY_SIDE, so each photo is copied that
+     small, one at a time, and the copy is what's shown (and kept for next time). A site that
+     doesn't allow copying its photo: the photo is shown as it is. */
+  const COVER_COPY_SIDE = 1000;
+  const COVER_COPY_QUALITY = 0.86;
+  const coverCopies = new Map();   // the photo's address → its small copy (or itself, if it can't be copied)
+  const coversWaiting = [];
+  let coverBeingMade = false;
+
+  function showCoverCopy(picture) {
+    const original = picture.dataset.picture;
+    const copy = coverCopies.get(original);
+    if (copy) {
+      picture.src = copy;
+      return;
+    }
+    if (!coversWaiting.includes(picture)) {
+      coversWaiting.push(picture);
+    }
+    makeNextCoverCopy();
+  }
+
+  function makeNextCoverCopy() {
+    if (coverBeingMade) {
+      return;
+    }
+    // the next photo still near the screen (ones swiped past are skipped)
+    let picture = coversWaiting.shift();
+    while (picture && (!picture.isConnected || !picture.dataset.near)) {
+      picture = coversWaiting.shift();
+    }
+    if (!picture) {
+      return;
+    }
+    const original = picture.dataset.picture;
+    const finish = copy => {
+      coverCopies.set(original, copy);
+      if (picture.isConnected && picture.dataset.near && picture.dataset.picture === original) {
+        picture.src = copy;
+      }
+      coverBeingMade = false;
+      makeNextCoverCopy();
+    };
+    if (coverCopies.has(original)) {
+      coverBeingMade = true;
+      finish(coverCopies.get(original));
+      return;
+    }
+    coverBeingMade = true;
+    const full = new Image();
+    full.crossOrigin = 'anonymous'; // needed to copy it (sites that don't allow it fail here)
+    full.onload = () => {
+      try {
+        const scale = Math.min(1, COVER_COPY_SIDE / Math.max(full.naturalWidth, full.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(full.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(full.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(full, 0, 0, canvas.width, canvas.height);
+        full.src = ''; // the big one goes right away
+        canvas.toBlob(blob => {
+          canvas.width = 0;
+          canvas.height = 0;
+          finish(blob ? URL.createObjectURL(blob) : original);
+        }, 'image/jpeg', COVER_COPY_QUALITY);
+      } catch (cantCopy) {
+        finish(original);
+      }
+    };
+    full.onerror = () => finish(original); // not allowed to copy (or missing): shown as it is
+    full.src = original;
   }
 
   // a photo that doesn't load: the place from above instead
@@ -1532,8 +1609,10 @@
       return;
     }
     if (picture.dataset.picture !== picture.dataset.fromAbove) {
+      coverCopies.set(picture.dataset.picture, picture.dataset.fromAbove); // next time, straight to it
       picture.dataset.picture = picture.dataset.fromAbove;
-      picture.src = picture.dataset.fromAbove;
+      picture.removeAttribute('src');
+      showCoverCopy(picture);
     }
   }, true);
 

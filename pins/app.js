@@ -1658,7 +1658,7 @@
         me = id === 'me',
         sel = !!(pop && pop.id === id);
       const who = me ? 'me' : isFriend(id) ? 'pin-friend' : 'st';
-      const src = picOf(u),
+      const src = facePic(u),
         face = src ? `<img src="${esc(src)}" alt="">` : (me || isFriend(id)) ? SIL : '<i class="cp-dot"></i>';
       // your own @username stays on while the map is near your pin (see updateMyName)
       const myNameOn = me && myNameShowing;
@@ -2129,7 +2129,7 @@
       let faces = '';
       for (const member of shown) {
         const user = U(member.id);
-        const photo = picOf(user);
+        const photo = facePic(user);
         const face = photo ? `<img src="${esc(photo)}" alt="">` : SIL;
         const youClass = member.id === 'me' ? ' fs-you' : '';
         faces += `<span class="fs-face${youClass}" style="--c:${esc(user.color)}">${face}</span>`;
@@ -2968,6 +2968,66 @@
 
     // the picture to show for someone (null shows the plain grey person icon).
     // Only you and your friends show a picture.
+    /* ---------- small copies of faces ----------
+       Profile pictures are saved 2048 pixels across, and a phone unpacks each picture it shows to
+       full size in memory (about 16 MB each), even as a tiny face. Your own face is on screen all
+       the time (the side bar, your pin), so faces now use a FACE_COPY_SIDE copy, made once.
+       The full picture is still used where it's shown big (the full-screen picture, the editor). */
+    const FACE_COPY_SIDE = 400;
+    const FACE_COPY_QUALITY = 0.9;
+    const faceCopies = new Map();   // the full picture → its small copy's address
+    const facesBeingMade = new Set();
+
+    // a face's picture: its small copy if it's made (and starts making it if not)
+    function faceCopyOf(src) {
+      if (!src || src.startsWith('img/')) return src; // the demo faces are small already
+      const copy = faceCopies.get(src);
+      if (copy) return copy;
+      makeFaceCopy(src);
+      return src; // the full one, just this once, until the copy is ready
+    }
+
+    function makeFaceCopy(src) {
+      if (facesBeingMade.has(src)) return;
+      facesBeingMade.add(src);
+      const full = new Image();
+      if (/^https?:/.test(src)) full.crossOrigin = 'anonymous';
+      full.onload = () => {
+        try {
+          const scale = Math.min(1, FACE_COPY_SIDE / Math.max(full.naturalWidth, full.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(full.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(full.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(full, 0, 0, canvas.width, canvas.height);
+          full.src = '';
+          canvas.toBlob(blob => {
+            canvas.width = 0;
+            canvas.height = 0;
+            if (!blob) return;
+            const copy = URL.createObjectURL(blob);
+            faceCopies.set(src, copy);
+            swapInFaceCopy(src, copy);
+          }, 'image/jpeg', FACE_COPY_QUALITY);
+        } catch (cantCopy) {
+          // a picture from a site that doesn't allow copying: it stays as it is
+        }
+      };
+      full.src = src;
+    }
+
+    // faces already on screen with the full picture switch to the small copy
+    // (not the big ones: the full-screen picture and the photo editor keep the full picture)
+    function swapInFaceCopy(src, copy) {
+      for (const picture of document.querySelectorAll('img')) {
+        if (picture.getAttribute('src') !== src) continue;
+        if (picture.closest('.st-pp, .av-crop, .viewer, .flyph')) continue;
+        picture.src = copy;
+      }
+    }
+
+    // a person's picture for a face (small); picOf gives the full picture
+    const facePic = u => faceCopyOf(picOf(u));
+
     const picOf = u => {
       if (!u) return null;
       const isSomeoneElse = u.id && u.id !== 'me';
@@ -2990,7 +3050,7 @@
       `<button class="ring${ringOf(id)}" data-act="story" data-id="${esc(id)}" aria-label="${storiesOf(id).length ? `Watch @${esc(U(id).handle)}'s story` : `See @${esc(U(id).handle)}'s profile picture`}">${avatar(U(id), s)}</button>`;
     const ringAv = (id, s) => `<span class="ring${ringOf(id)}">${avatar(U(id), s)}</span>`;
     const avatar = (u, s) => {
-      const src = picOf(u);
+      const src = facePic(u);
       return src ? `<img class="av" src="${esc(src)}" alt="" style="width:${s}px;height:${s}px">` :
         `<span class="av sil-av" style="width:${s}px;height:${s}px">${SIL}</span>`;
     };
@@ -10566,7 +10626,7 @@
     notifBadge();
     const n = S.incoming.length,
       me = $('#btnMe');
-    me.innerHTML = (hasPhoto(S.me) ? `<img src="${esc(S.me.photo)}" alt="">` : SIL) + (n ?
+    me.innerHTML = (hasPhoto(S.me) ? `<img src="${esc(faceCopyOf(S.me.photo))}" alt="">` : SIL) + (n ?
       `<span class="badge">${badgeText(n)}</span>` : '');
     me.setAttribute('aria-label', n ? `Profile, ${n} friend request${n > 1 ? 's' : ''}` : 'Profile');
     if (view && !['compose', 'onboard', 'signin', 'edit'].includes(view.v)) renderSheet();
@@ -16806,7 +16866,7 @@
     // a face for each friend going who has a photo
     const faces = [];
     for (const id of goingIds) {
-      const photo = picOf(U(id));
+      const photo = facePic(U(id));
       if (photo) {
         faces.push({ name: first(id), photo: photo });
       }
@@ -17992,7 +18052,7 @@
 
     // a friend's face: their picture, or the plain silhouette
     function faceHtml(user) {
-      const picture = picOf(user);
+      const picture = facePic(user);
       if (picture) {
         return `<img src="${esc(picture)}" alt="" draggable="false">`;
       }

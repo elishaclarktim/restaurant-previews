@@ -21,7 +21,12 @@
 (() => {
   // ---------- settings ----------
   const DATA_FILE = 'events/virginia.json';
-  const SAVED_EVENTS_KEY = 'pins.exploreEvents.v1';  // last results, shown instantly the next time the app opens
+  // last results, shown instantly the next time the app opens (v2: card-size photos; the v1 list
+  // had full-size photo links, so it's thrown away)
+  const SAVED_EVENTS_KEY = 'pins.exploreEvents.v2';
+  try {
+    localStorage.removeItem('pins.exploreEvents.v1');
+  } catch (noStorage) {}
   const SAVED_SPOTS_KEY = 'pins.placeSpots.v1';      // addresses already looked up on the map (address → [lat, lng])
   const REFRESH_EVERY_MINUTES = 30;
   const REBUILD_EVERY_SECONDS = 60;    // how often finished events are dropped from the list
@@ -165,6 +170,37 @@
     return savedSpots[address];
   }
 
+  /* ---------- a photo the right size for a card ----------
+     Calendars give each event's photo at the size it was uploaded (one is 7112 pixels across: about
+     150 MB in a phone's memory, enough to make the phone close the app). They also give smaller
+     copies the site made itself. A card needs about CARD_PICTURE_WIDTH, so the smallest copy at
+     least that wide is used. (Cropped copies, like square thumbnails, are skipped: same shape only.) */
+  const CARD_PICTURE_WIDTH = 900;
+  function pictureForCard(image) {
+    if (!image || !image.url) {
+      return '';
+    }
+    const shape = image.width && image.height ? image.width / image.height : 0;
+    const SAME_SHAPE = 0.04; // how close a copy's shape must be to the photo's
+    let best = null;
+    for (const copy of Object.values(image.sizes || {})) {
+      if (!copy || !copy.url || !copy.width || !copy.height || copy.width < CARD_PICTURE_WIDTH) {
+        continue;
+      }
+      if (shape && Math.abs(copy.width / copy.height - shape) / shape > SAME_SHAPE) {
+        continue; // cropped
+      }
+      if (!best || copy.width < best.width) {
+        best = copy;
+      }
+    }
+    // the photo itself, if it's smaller than every copy (or there are no copies)
+    if (!best || (image.width && image.width <= best.width)) {
+      return image.url;
+    }
+    return best.url;
+  }
+
   // ---------- 1. events checked by hand ----------
   function fromResearched(entry) {
     const isPlace = !entry.starts && !entry.ends; // like a museum: always there
@@ -292,7 +328,7 @@
       end: end,
       priority: 1,
       link: webAddress(event.url),
-      image: webAddress(event.image && event.image.url),
+      image: webAddress(pictureForCard(event.image)),
       cost: plainText(event.cost),
       description: shortened(plainText(event.description), LONGEST_DESCRIPTION),
       verified: 'Live from ' + calendar.name + ' (' + siteName + ')',
@@ -332,7 +368,12 @@
     const start = startsAt.dateTime ? Date.parse(startsAt.dateTime) : startOfDay(startsAt.localDate);
     const end = start + HOURS_IF_NO_END * 3600 * 1000;
     // the widest picture they have
+    // the smallest of Ticketmaster's pictures that's still sharp on a card (the biggest is huge)
     const pictures = (event.images || []).slice().sort((a, b) => b.width - a.width);
+    const sharpEnough = pictures.filter(picture => picture.width >= CARD_PICTURE_WIDTH);
+    if (sharpEnough.length) {
+      pictures.unshift(sharpEnough[sharpEnough.length - 1]);
+    }
     const kind = event.classifications && event.classifications[0] && event.classifications[0].segment;
     const price = event.priceRanges && event.priceRanges[0];
     const address = venue.address ? [venue.address.line1, venue.city && venue.city.name,
