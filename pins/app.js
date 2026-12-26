@@ -3088,13 +3088,98 @@
       return smallPhotoHtml(src, 'ph');
     }
 
-    // a post's picture shown big (the post viewer, post cards): full quality, loaded only when you
-    // scroll near it (the phone's own lazy loading), and its video plays only while it's on screen
+    /* A post's picture shown big (the post viewer, post cards), the way Instagram does it:
+         - it's shown from a copy the size of a phone screen (SCREEN_COPY_SIDE), not the camera's
+           full photo. A 4000-pixel photo takes about 45 MB of the phone's memory once shown; the
+           copy takes about 8 MB.
+         - only the posts near the screen hold their pictures (see screenPhotoWatcher). Swiping
+           through dozens of posts used to keep every one of them, until the phone closed the app.
+         - until the copy is ready, it shows the grid tile's small copy (if there is one), so a
+           tapped photo never shows up blank. */
     function fullPhoto(src) {
       if (src.startsWith('grad:')) return `<div class="ph" style="background:${gradOf(src)}"></div>`;
       if (isVid(src))
       return `<video class="ph" src="${esc(src)}" muted loop playsinline preload="metadata" data-plays-when-seen aria-label="Video"></video>`;
-      return isPic(src) ? `<img class="ph" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '';
+      if (!isPic(src)) return '';
+      const showNow = screenCopies.get(src) || tileCopies.get(src) || '';
+      const srcNow = showNow ? ` src="${esc(showNow)}"` : '';
+      return `<img class="ph" data-screen-photo="${esc(src)}"${srcNow} alt="" decoding="async">`;
+    }
+
+    const SCREEN_COPY_SIDE = 1600;  // pixels on the long side: sharp on any phone screen
+    const SCREEN_COPY_QUALITY = 0.9;
+    const screenCopies = new Map();  // the full photo's address → its screen-sized copy's address
+    let screenCopyLine = Promise.resolve();  // copies are made one at a time (one big photo unpacked at once)
+
+    // the screen-sized copy of a photo (made once, then remembered). stillWanted is asked when its
+    // turn comes: a post already scrolled far past is skipped (null), so the one on screen isn't kept waiting
+    function screenCopyOf(src, stillWanted = () => true) {
+      if (isGif(src)) return Promise.resolve(src); // a burst GIF is shown as it is, so it moves
+      if (screenCopies.has(src)) return Promise.resolve(screenCopies.get(src));
+      const made = screenCopyLine.then(() => {
+        if (screenCopies.has(src)) return screenCopies.get(src);
+        if (!stillWanted()) return null;
+        return makeTileCopy(src, SCREEN_COPY_SIDE, SCREEN_COPY_QUALITY).then(copy => {
+          screenCopies.set(src, copy);
+          return copy;
+        });
+      });
+      screenCopyLine = made.catch(() => {});
+      return made;
+    }
+
+    // a post coming near the screen: its pictures get their screen-sized copies
+    function showScreenPhotos(post) {
+      for (const picture of post.querySelectorAll('img[data-screen-photo]')) {
+        const src = picture.dataset.screenPhoto;
+        picture.dataset.near = '1';
+        const stillNear = () => picture.isConnected && picture.dataset.near === '1';
+        screenCopyOf(src, stillNear).then(copy => {
+          if (copy && stillNear() && picture.getAttribute('src') !== copy) picture.src = copy;
+        });
+      }
+    }
+
+    // a post far from the screen: its pictures let go of their memory (the box keeps its size)
+    function letGoOfScreenPhotos(post) {
+      for (const picture of post.querySelectorAll('img[data-screen-photo]')) {
+        picture.dataset.near = '';
+        picture.removeAttribute('src');
+      }
+    }
+
+    // posts in the viewer (or anywhere else) are watched: near the screen (a screen and a half
+    // above or below) they show their pictures, farther off they let go of them
+    const screenPhotoWatchers = new Map();  // the scrolling box → its watcher
+    function screenPhotoWatcherFor(scroller) {
+      if (!screenPhotoWatchers.has(scroller)) {
+        screenPhotoWatchers.set(scroller, new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              showScreenPhotos(entry.target);
+            } else {
+              letGoOfScreenPhotos(entry.target);
+            }
+          }
+        }, { root: scroller, rootMargin: '150% 0px' }));
+      }
+      return screenPhotoWatchers.get(scroller);
+    }
+
+    function watchScreenPhotos(root) {
+      const pictures = root.matches && root.matches('img[data-screen-photo]') ? [root] : root.querySelectorAll('img[data-screen-photo]');
+      for (const picture of pictures) {
+        // the whole post is watched, so a post's photos side by side all load together
+        const post = picture.closest('.vpost, .post') || picture;
+        if (post.dataset.screenWatched) continue;
+        post.dataset.screenWatched = '1';
+        if (!('IntersectionObserver' in window)) {
+          showScreenPhotos(post);
+          continue;
+        }
+        const scroller = picture.closest('#viewerBody') || null;
+        screenPhotoWatcherFor(scroller).observe(post);
+      }
     }
 
     // a picture shown small (a tile, a thumbnail): its small copy, made when it comes near the screen
@@ -3109,14 +3194,14 @@
 
     // makes the small copy of one photo: it's unpacked once, drawn small, and let go
     const TILE_COPY_WAIT_MS = 5000; // a photo that takes longer than this is shown as it is
-    function makeTileCopy(src) {
+    function makeTileCopy(src, side = TILE_COPY_SIDE, quality = TILE_COPY_QUALITY) {
       return new Promise(resolve => {
         setTimeout(() => resolve(src), TILE_COPY_WAIT_MS);
         const full = new Image();
         if (/^https?:/.test(src)) full.crossOrigin = 'anonymous';
         full.onload = () => {
           try {
-            const scale = Math.min(1, TILE_COPY_SIDE / Math.max(full.naturalWidth, full.naturalHeight));
+            const scale = Math.min(1, side / Math.max(full.naturalWidth, full.naturalHeight));
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(full.naturalWidth * scale));
             canvas.height = Math.max(1, Math.round(full.naturalHeight * scale));
@@ -3126,7 +3211,7 @@
               canvas.width = 0;
               canvas.height = 0;
               resolve(blob ? URL.createObjectURL(blob) : src);
-            }, 'image/jpeg', TILE_COPY_QUALITY);
+            }, 'image/jpeg', quality);
           } catch (cantDraw) {
             resolve(src); // a picture from a site that doesn't allow copying: shown as it is
           }
@@ -3230,6 +3315,20 @@
         for (const added of change.addedNodes) {
           if (added.nodeType === 1 && (added.querySelector('img.tile-waiting, video[data-plays-when-seen]') || added.matches('img.tile-waiting, video[data-plays-when-seen]'))) {
             watchTiles(added.parentElement || added);
+          }
+          if (added.nodeType === 1 && (added.matches('img[data-screen-photo]') || added.querySelector('img[data-screen-photo]'))) {
+            watchScreenPhotos(added);
+          }
+        }
+        // posts taken away (the viewer closed or redrawn): they let go of their pictures, and stop
+        // being watched (a watched post is kept around, pictures and all, until it's let go)
+        for (const removed of change.removedNodes) {
+          if (removed.nodeType !== 1) continue;
+          const posts = removed.matches('[data-screen-watched]') ? [removed] : removed.querySelectorAll('[data-screen-watched]');
+          for (const post of posts) {
+            letGoOfScreenPhotos(post);
+            delete post.dataset.screenWatched;
+            for (const watcher of screenPhotoWatchers.values()) watcher.unobserve(post);
           }
         }
       }
