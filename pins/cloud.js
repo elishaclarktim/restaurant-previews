@@ -26,9 +26,25 @@
     return;
   }
 
+  // a "make a new password" link from the email opens Pins with its sign-in in the address
+  // (…#access_token=…&type=recovery): the library reads it from there
+  const openedFromResetLink = /type=recovery/.test(location.hash);
   const server = window.supabase.createClient(SERVER_URL, PUBLIC_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
   });
+
+  // app.js asks to hear when someone arrives from a reset link (it may already have happened)
+  let resettingPassword = false;
+  let whenResetting = null;
+  server.auth.onAuthStateChange(event => {
+    if (event !== 'PASSWORD_RECOVERY') return;
+    resettingPassword = true;
+    if (whenResetting) whenResetting();
+  });
+  function onPasswordReset(callback) {
+    whenResetting = callback;
+    if (resettingPassword) callback();
+  }
 
   // the signed-in account's id on the server, or null
   async function myAccountId() {
@@ -45,6 +61,8 @@
     if (/password should be at least/i.test(message)) return 'Your password needs at least 8 characters.';
     if (/profiles_handle_key|duplicate key/i.test(message)) return 'That username is taken. Try another one.';
     if (/failed to fetch|network/i.test(message)) return "Couldn't reach Pins. Check your internet and try again.";
+    if (/rate limit|too many/i.test(message)) return 'Too many emails were sent just now. Try again in an hour.';
+    if (/same.*password|different from the old/i.test(message)) return 'Pick a password you haven\'t used before.';
     return message;
   }
 
@@ -69,6 +87,22 @@
 
   async function signOut() {
     await server.auth.signOut();
+  }
+
+  /* ---------- forgot password ---------- */
+
+  // emails a link that opens Pins to make a new password
+  async function sendPasswordReset(email) {
+    const backToPins = location.origin + location.pathname;
+    const { error } = await server.auth.resetPasswordForEmail(email, { redirectTo: backToPins });
+    if (error) throw new Error(plainError(error));
+  }
+
+  // the new password (you're signed in by the email's link while you make it)
+  async function setNewPassword(password) {
+    const { error } = await server.auth.updateUser({ password });
+    if (error) throw new Error(plainError(error));
+    resettingPassword = false;
   }
 
   async function isHandleTaken(handle) {
@@ -244,6 +278,10 @@
     signUp,
     signIn,
     signOut,
+    openedFromResetLink,
+    onPasswordReset,
+    sendPasswordReset,
+    setNewPassword,
     isHandleTaken,
     isPhotoLink,
     uploadPhoto,

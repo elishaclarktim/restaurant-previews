@@ -7838,7 +7838,7 @@
 
   // an account from before Pins had a server: ask once per visit to save it online
   setTimeout(() => {
-    const onlyOnThisPhone = S.me && !S.cloud && window.PinsCloud && window.PinsCloud.ready;
+    const onlyOnThisPhone = S.me && !S.cloud && window.PinsCloud && window.PinsCloud.ready && !window.PinsCloud.openedFromResetLink;
     const nothingElseOpen = !view;
     if (onlyOnThisPhone && nothingElseOpen) openSheet('connect');
   }, 2500);
@@ -7892,34 +7892,7 @@
     }
     try {
       await window.PinsCloud.signIn(email, password);
-      const everything = await window.PinsCloud.loadEverything();
-      const myRow = everything.profiles.find(row => row.id === everything.me);
-      if (!myRow) throw new Error("That account doesn't have a profile yet.");
-      // a fresh start on this phone, with your account in it
-      const fresh = seed();
-      addDemo2(fresh);
-      const extra = myRow.extra || {};
-      fresh.me = {
-        id: 'me',
-        live: false,
-        name: myRow.name,
-        handle: myRow.handle,
-        bio: myRow.bio || '',
-        color: myRow.color || '#ff3347',
-        photo: myRow.photo_url || undefined,
-        cover: myRow.cover_url || undefined,
-        coverColors: extra.coverColors || undefined,
-        gender: extra.gender || undefined,
-        links: myRow.links || {},
-        home: myRow.home_lat != null ? [myRow.home_lat, myRow.home_lng] : undefined
-      };
-      fresh.friends = [];
-      fresh.incoming = [];
-      fresh.outgoing = [];
-      fresh.cloud = freshCloudMemory(everything.me);
-      localStorage.setItem(KEY, JSON.stringify(fresh));
-      flashNext(`Welcome back, @${myRow.handle}.`);
-      location.reload();
+      await bringAccountDownAndReload();
     } catch (problem) {
       toast(problem.message);
       if (button) {
@@ -7927,6 +7900,81 @@
         button.textContent = 'Sign in';
       }
     }
+  }
+
+  // signed in on the server: this phone starts fresh with your account in it
+  async function bringAccountDownAndReload() {
+    const everything = await window.PinsCloud.loadEverything();
+    const myRow = everything.profiles.find(row => row.id === everything.me);
+    if (!myRow) throw new Error("That account doesn't have a profile yet.");
+    // a fresh start on this phone, with your account in it
+    const fresh = seed();
+    addDemo2(fresh);
+    const extra = myRow.extra || {};
+    fresh.me = {
+      id: 'me',
+      live: false,
+      name: myRow.name,
+      handle: myRow.handle,
+      bio: myRow.bio || '',
+      color: myRow.color || '#ff3347',
+      photo: myRow.photo_url || undefined,
+      cover: myRow.cover_url || undefined,
+      coverColors: extra.coverColors || undefined,
+      gender: extra.gender || undefined,
+      links: myRow.links || {},
+      home: myRow.home_lat != null ? [myRow.home_lat, myRow.home_lng] : undefined
+    };
+    fresh.friends = [];
+    fresh.incoming = [];
+    fresh.outgoing = [];
+    fresh.cloud = freshCloudMemory(everything.me);
+    localStorage.setItem(KEY, JSON.stringify(fresh));
+    flashNext(`Welcome back, @${myRow.handle}.`);
+    location.replace(location.pathname); // (clears the sign-in link from the address too)
+  }
+
+  // "Send the link"
+  async function sendResetEmail(form) {
+    const email = String(new FormData(form).get('email') || '').trim();
+    const button = form.querySelector('.btn.big');
+    button.disabled = true;
+    button.textContent = 'Sending…';
+    try {
+      await window.PinsCloud.sendPasswordReset(email);
+      form.outerHTML = `<p class="reset-sent"><b>Check your email.</b> If ${esc(email)} has a Pins account, a link to make a new password is on its way. It can take a minute; check spam too.</p>`;
+    } catch (problem) {
+      toast(problem.message);
+      button.disabled = false;
+      button.textContent = 'Send the link';
+    }
+  }
+
+  // "Save my new password"
+  async function saveNewPassword(form) {
+    const answers = new FormData(form);
+    const password = String(answers.get('password') || '');
+    const again = String(answers.get('again') || '');
+    if (password !== again) {
+      toast("Those passwords don't match. Type the same one twice.");
+      return;
+    }
+    const button = form.querySelector('.btn.big');
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    try {
+      await window.PinsCloud.setNewPassword(password);
+      await bringAccountDownAndReload();
+    } catch (problem) {
+      toast(problem.message);
+      button.disabled = false;
+      button.textContent = 'Save my new password';
+    }
+  }
+
+  // arriving from the email's link: the new password window opens (over anything else)
+  if (window.PinsCloud && window.PinsCloud.ready) {
+    window.PinsCloud.onPasswordReset(() => openSheet('newpassword'));
   }
 
   function signOut() {
@@ -9224,9 +9272,28 @@
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="btn primary big">Sign in</button>
     </form>
+    <p class="signin-alt"><button type="button" class="link" data-act="forgotpw">Forgot password?</button></p>
     <p class="signin-alt">New here? <button type="button" class="link" data-act="tosignup">Create an account</button></p>`;
     },
     edit: () => profileForm(false),
+
+    // forgot password: we email a link to make a new one
+    forgot: () => `<h2 class="hero">Forgot password?</h2>
+    <p>Type the email you signed up with. We'll send a link to make a new password.</p>
+    <form id="forgotForm" class="form">
+      <label>Email<input name="email" type="email" required autocomplete="email" autocapitalize="off" spellcheck="false"></label>
+      <button class="btn primary big">Send the link</button>
+    </form>
+    <p class="signin-alt"><button type="button" class="link" data-act="signin">Back to sign in</button></p>`,
+
+    // opened from that email's link
+    newpassword: () => `<h2 class="hero">Make a new password</h2>
+    <p>Pick a new password for your Pins account. You'll be signed in right after.</p>
+    <form id="newPasswordForm" class="form">
+      <label>New password<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <label>Type it again<input name="again" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+      <button class="btn primary big">Save my new password</button>
+    </form>`,
 
     // an account made on this phone before Pins had a server: add an email and password to keep it
     connect: () => `<h2 class="hero">Keep your account</h2>
@@ -12943,6 +13010,9 @@
       case 'signin':
         openSheet('signin');
         break;
+      case 'forgotpw':
+        openSheet('forgot');
+        break;
       case 'tosignup':
         openSheet('onboard');
         break;
@@ -13755,6 +13825,14 @@
     }
     if (e.target.id === 'cloudSigninForm') {
       signInToCloud(e.target);
+      return;
+    }
+    if (e.target.id === 'forgotForm') {
+      sendResetEmail(e.target);
+      return;
+    }
+    if (e.target.id === 'newPasswordForm') {
+      saveNewPassword(e.target);
       return;
     }
     if (e.target.id === 'signinForm') {

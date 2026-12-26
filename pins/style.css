@@ -15754,3 +15754,12 @@ html.pin-in-open .region-switcher {
 .cm small .cm-delete:hover {
   color: #ff5a68
 }
+
+/* "Check your email" after asking for a new password link */
+.reset-sent {
+  margin: 8px 0 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .06);
+  line-height: 1.45
+}
