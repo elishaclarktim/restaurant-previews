@@ -1339,7 +1339,8 @@
   /* ---------- the event feed ----------
      Press Events: the city pins fly up into the sky, the map pulls back over the events around
      where you're looking, then the map blurs and a big event window comes up with the closest
-     event. Swipe up for the next one, each a little farther away than the last. Tap anywhere
+     event happening today. Swipe up for the next one: the rest of today's, closest first, then
+     tomorrow's, and so on. Tap anywhere
      outside the window to close it all: the map comes back into focus, glides back to where it
      was, and the city pins drop back down. */
   const FEED_SHOWS_AFTER_MS = 40;     // the window comes up right away
@@ -1355,7 +1356,8 @@
   let feed = null;                    // the open feed: { overlay, list, items, drawn, cameraBefore, showing }
   let feedTimer = null;
 
-  /* The feed goes city by city: swipe up for the next event in this city (closest first),
+  /* The feed goes city by city: swipe up for the next event in this city (today's first, closest
+     first within each day),
      swipe left for the next closest city (right goes back). Every event belongs to the city pin it's closest to
      (if one is within CITY_REACH_METERS). The first city is the one closest to where you are
      (or to where you're looking, if you're looking somewhere else). */
@@ -1395,7 +1397,22 @@
     return { cities: withEvents, me: youAreHere ? me : (me || null) };
   }
 
-  // a city's events, closest first: from you if you're in that city, otherwise from its middle
+  /* The day an event happens, for putting the feed in date order: today for anything going on
+     now (even if it started days ago, like a holiday light show), otherwise the day it starts.
+     A place that's always open (a museum) has no day: it goes after every dated event. */
+  function dayItHappens(event) {
+    const alwaysOpen = event.start === -Infinity && event.end === Infinity;
+    if (alwaysOpen) {
+      return Infinity;
+    }
+    const when = new Date(Math.max(event.start, Date.now()));
+    const startOfThatDay = new Date(when.getFullYear(), when.getMonth(), when.getDate());
+    return startOfThatDay.getTime();
+  }
+
+  // A city's events, soonest day first: everything happening today (closest first), then
+  // tomorrow (closest first), and so on. Distances count from you if you're in that city,
+  // otherwise from its middle.
   function feedItems(city, me) {
     const youAreInIt = Boolean(me) && metersApart(me.lat, me.lng, city.lat, city.lng) < CITY_REACH_METERS;
     const from = youAreInIt ? me : city;
@@ -1406,7 +1423,10 @@
         items.push({ group, event, meters, countFromMe: youAreInIt, cityName: city.label });
       }
     }
-    items.sort((a, b) => (a.meters - b.meters) || (a.event.start - b.event.start));
+    for (const item of items) {
+      item.day = dayItHappens(item.event);
+    }
+    items.sort((a, b) => (a.day - b.day) || (a.meters - b.meters) || (a.event.start - b.event.start));
     return items;
   }
 
@@ -1681,7 +1701,7 @@
     overlay.className = 'event-feed';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Events near you, closest first. Swipe up for the next one. Tap an event to read all about it.');
+    overlay.setAttribute('aria-label', 'Events near you, soonest first. Swipe up for the next one. Tap an event to read all about it.');
     overlay.innerHTML = '<button type="button" class="ef-exit" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>' +
       '<div class="ef-column"><div class="ef-hint" aria-hidden="true">Closest events first</div><div class="ef-city"></div><div class="ef-list-wrap"><div class="ef-list"></div></div></div>';
     document.body.appendChild(overlay);
