@@ -15525,7 +15525,124 @@
     exEl.style.transform = `translateX(${sideways}px)`;
     exEl.style.opacity = '';
   }
-  sideSwipe(exEl, dragExplore, swipedExploreAway, () => springBack(exEl)); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
+  sideSwipe(exEl, dragExplore, swipedExploreAway, () => springBack(exEl));
+
+  /* ---------- Notifications: pull down to refresh, with a pin ----------
+     Pull the list down from the top and a pin rises up from behind the list's top edge, as if
+     the list was hiding it. A thin ring draws itself around the pin's head as you pull; when the
+     ring is all the way around, you've pulled as far as it goes. Let go there and it refreshes:
+     the ring spins while the notifications load, then the list slides back up over the pin.
+     Let go before that and it all just slides back. */
+  const NT_PULL_MOST = 110;          // the farthest the list moves down (pixels)
+  const NT_PULL_RESISTANCE = 0.5;    // the list moves half as far as your finger, so it feels heavy
+  const NT_PULL_STARTS_AFTER = 6;    // a little movement first, so taps still work
+  const NT_REFRESH_AT_LEAST_MS = 700; // the ring spins at least this long, so you see it refresh
+  const NT_REFRESH_AT_MOST_MS = 1500; // and never longer than this, even on a slow connection
+  const NT_RETURN_MS = 320;
+  const NT_RING_LENGTH = 2 * Math.PI * 13; // the ring around the pin's head (radius 13)
+
+  const ntPull = document.createElement('div');
+  ntPull.className = 'nt-pull';
+  ntPull.setAttribute('aria-hidden', 'true');
+  ntPull.innerHTML = `<svg class="nt-pull-pin" viewBox="0 0 32 50">
+      <line x1="16" y1="22" x2="16" y2="47" stroke="#e8e8ea" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="16" cy="15" r="9" fill="#ff3347"/>
+      <circle cx="13" cy="12" r="2.6" fill="#fff" opacity=".55"/>
+      <circle class="nt-pull-ring" cx="16" cy="15" r="13" fill="none" stroke="#fff" stroke-width="1.8"
+        stroke-linecap="round" stroke-dasharray="${NT_RING_LENGTH.toFixed(2)}" stroke-dashoffset="${NT_RING_LENGTH.toFixed(2)}"
+        transform="rotate(-90 16 15)"/>
+    </svg>`;
+  exEl.insertBefore(ntPull, exBody);
+  const ntPullPin = ntPull.querySelector('.nt-pull-pin');
+  const ntPullRing = ntPull.querySelector('.nt-pull-ring');
+  let ntPullStart = null;   // where the finger started, while a pull might be starting
+  let ntPulled = 0;         // how far the list is down right now
+  let ntRefreshing = false;
+
+  function placeNotificationPull(down) {
+    const share = Math.min(1, down / NT_PULL_MOST);
+    exBody.style.transform = down > 0 ? `translateY(${down}px)` : '';
+    // the box the pin shows in ends at the list's top edge, so the pin rises out from behind it
+    ntPull.style.height = down + 'px';
+    // the pin starts all the way down behind the edge and comes fully up at the farthest pull
+    ntPullPin.style.transform = `translateY(${((1 - share) * 60).toFixed(1)}px)`;
+    ntPullRing.style.strokeDashoffset = (NT_RING_LENGTH * (1 - share)).toFixed(2);
+    ntPull.classList.toggle('ready', share >= 1);
+  }
+
+  function slideNotificationsBack() {
+    exBody.classList.add('nt-pull-returning');
+    ntPull.classList.add('nt-pull-returning');
+    placeNotificationPull(0);
+    setTimeout(() => {
+      exBody.classList.remove('nt-pull-returning');
+      ntPull.classList.remove('nt-pull-returning', 'spinning');
+      exBody.style.transform = '';
+    }, NT_RETURN_MS);
+  }
+
+  async function refreshNotifications() {
+    ntRefreshing = true;
+    ntPull.classList.add('spinning');
+    if (navigator.vibrate) navigator.vibrate(10);
+    const getFresh = (cloudOn() ? syncWithCloud() : Promise.resolve()).catch(() => {});
+    const atLeast = new Promise(resolve => setTimeout(resolve, NT_REFRESH_AT_LEAST_MS));
+    const atMost = new Promise(resolve => setTimeout(resolve, NT_REFRESH_AT_MOST_MS));
+    await Promise.race([Promise.all([getFresh, atLeast]), atMost]);
+    if (exMode === 'alerts' && !exEl.hidden) {
+      renderAlerts();
+      S.notifSeen = Date.now();
+      save();
+      notifBadge();
+    }
+    slideNotificationsBack();
+    ntPulled = 0;
+    ntRefreshing = false;
+  }
+
+  exBody.addEventListener('touchstart', event => {
+    const canPull = exMode === 'alerts' && exBody.scrollTop <= 0 && event.touches.length === 1 && !ntRefreshing;
+    ntPullStart = canPull ? { x: event.touches[0].clientX, y: event.touches[0].clientY, pulling: false } : null;
+  }, { passive: true });
+
+  exBody.addEventListener('touchmove', event => {
+    if (!ntPullStart) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - ntPullStart.x;
+    const dy = touch.clientY - ntPullStart.y;
+    if (!ntPullStart.pulling) {
+      if (Math.hypot(dx, dy) < NT_PULL_STARTS_AFTER) return;
+      // only a pull straight down starts it (sideways is the page's swipe, up is scrolling)
+      if (dy <= 0 || Math.abs(dx) > dy) {
+        ntPullStart = null;
+        return;
+      }
+      ntPullStart.pulling = true;
+      ntPull.style.top = exBody.offsetTop + 'px'; // its top is the list's top before the pull
+      ntPull.classList.add('showing');
+    }
+    event.preventDefault(); // the list doesn't scroll or bounce while it's being pulled
+    const wasReady = ntPulled >= NT_PULL_MOST;
+    ntPulled = Math.min(NT_PULL_MOST, Math.max(0, dy * NT_PULL_RESISTANCE));
+    placeNotificationPull(ntPulled);
+    const nowReady = ntPulled >= NT_PULL_MOST;
+    if (nowReady && !wasReady && navigator.vibrate) navigator.vibrate(6); // a tick when the ring closes
+  }, { passive: false });
+
+  function endNotificationPull() {
+    if (!ntPullStart) return;
+    const wasPulling = ntPullStart.pulling;
+    ntPullStart = null;
+    if (!wasPulling) return;
+    if (ntPulled >= NT_PULL_MOST) {
+      refreshNotifications();
+      return;
+    }
+    ntPulled = 0;
+    slideNotificationsBack();
+  }
+  exBody.addEventListener('touchend', endNotificationPull);
+  exBody.addEventListener('touchcancel', endNotificationPull); sideSwipe(popEl, followFinger(popEl, scrim), (dx, dy) => tuckInto(popEl,
       pop && pop.id === 'me' ? $('#btnMe') : null, dx, dy, () => closePop(), scrim), () => springBack(popEl, scrim),
     () => pop && pop.big); sideSwipe($('#sheet'), followFinger($('#sheet')), (dx, dy) => tuckInto($('#sheet'), null, dx, dy, () => hideSheet()),
     () => springBack($('#sheet')),

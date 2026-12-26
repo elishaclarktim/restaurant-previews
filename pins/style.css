@@ -17484,3 +17484,80 @@ html.event-feed-open .dm-hue {
 .weather-corner {
   transition: opacity .35s ease, top .45s cubic-bezier(.2, .8, .2, 1)
 }
+
+/* ---------- Notifications: the pin that refreshes it (app.js "pull down to refresh, with a pin") ----------
+   A box from under the title down to the list's top edge. The pin rises inside it, so the part
+   still below the edge is hidden: it looks like it comes out from behind the list. */
+.nt-pull {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0
+}
+
+.nt-pull.showing {
+  opacity: 1
+}
+
+.nt-pull-pin {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 34px;
+  height: 52px;
+  margin-left: -17px;
+  will-change: transform;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .4))
+}
+
+.nt-pull-ring {
+  opacity: .9;
+  transition: stroke .2s ease
+}
+
+/* pulled all the way: the ring is closed and glows a little */
+.nt-pull.ready .nt-pull-ring {
+  stroke: #fff;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .8))
+}
+
+/* refreshing: a short piece of the ring spins around the pin's head */
+.nt-pull.spinning .nt-pull-ring {
+  stroke-dashoffset: 58 !important;
+  transform-origin: 16px 15px;
+  transform-box: view-box;
+  animation: nt-ring-spin .8s linear infinite
+}
+
+@keyframes nt-ring-spin {
+  from {
+    transform: rotate(-90deg)
+  }
+
+  to {
+    transform: rotate(270deg)
+  }
+}
+
+/* letting go: everything slides back smoothly */
+#explore .ex-body.nt-pull-returning {
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1)
+}
+
+.nt-pull.nt-pull-returning {
+  transition: height .32s cubic-bezier(.2, .8, .2, 1)
+}
+
+.nt-pull.nt-pull-returning .nt-pull-pin {
+  transition: transform .32s cubic-bezier(.2, .8, .2, 1)
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .nt-pull.spinning .nt-pull-ring {
+    animation-duration: 2s
+  }
+}
