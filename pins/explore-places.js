@@ -2029,7 +2029,10 @@
     details.setAttribute('role', 'dialog');
     details.setAttribute('aria-label', 'Event details. Tap outside to close.');
     const picture = item.event.image || mapPictureOf(item.group.place);
-    details.innerHTML = '<div class="ew-scroll">' +
+    // a back arrow at the top left (it stays put while the details scroll): back to the feed
+    const backArrow = '<button type="button" class="prof-back ef-details-back" aria-label="Back to the events">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>';
+    details.innerHTML = backArrow + '<div class="ew-scroll">' +
       (picture ? '<div class="ew-cover"><img alt="" src="' + safeAttribute(picture) + '"></div>' : '') +
       '<div class="ew-body' + (picture ? '' : ' ef-body no-picture') + '">' + bigWindowHtml(item.group, item.event) + '</div></div>';
     giveKindColors(details, lookFor(item.event));
@@ -2048,6 +2051,10 @@
     feed.detailsBox = box;
     feed.detailsCard = card;
     followSwipeLeftToShrink(details);
+    details.querySelector('.ef-details-back').addEventListener('click', event => {
+      event.stopPropagation();
+      closeDetails(true);
+    });
     // open out of the event's window: the details are drawn at their full size the whole time
     // (nothing is stretched or shrunk, so the words stay sharp) and their edges open out from
     // the event's window to the full box, while what's inside fades in

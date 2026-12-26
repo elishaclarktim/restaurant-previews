@@ -18632,3 +18632,12 @@ img.tile-shown {
   -webkit-user-select: none;
   user-select: none
 }
+
+/* the back arrow on an opened event (explore-places.js openDetails): top left, over the picture,
+   staying put while the details scroll */
+.ef-details .ef-details-back {
+  position: absolute;
+  top: 8px;
+  left: 6px;
+  z-index: 3
+}
