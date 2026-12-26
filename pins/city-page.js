@@ -2683,13 +2683,7 @@
 
   /* ---------- local news (from city-news.js) ---------- */
 
-  // the news parts, in order: [which part, its heading, what it says when there's nothing]
-  const NEWS_SECTIONS = [
-    ['breaking', 'Breaking news', 'Nothing breaking right now.'],
-    ['local', 'Local headlines', 'No local headlines right now.'],
-    ['traffic', 'Traffic & roads', 'No traffic or road news right now.'],
-    ['community', 'Community announcements', 'No community announcements right now.']
-  ];
+  const MOST_NEWS_STORIES = 25; // stories in the news list
 
   async function drawNews(city) {
     const box = page.querySelector('.cp-news-list');
@@ -2699,37 +2693,30 @@
       return;
     }
     try {
-      // four parts: breaking news, local headlines, traffic & roads, community announcements
+      // all of it in one list, newest first: local headlines, breaking news, traffic and roads,
+      // and community announcements (each story only once)
       const sections = await news.loadNewsSections(city);
       if (pageCity !== city) {
         return; // closed (or another city opened) while it loaded
       }
+      const allStories = [].concat(sections.breaking, sections.local, sections.traffic, sections.community);
+      const timeOf = story => (story.publishedAt ? story.publishedAt.getTime() : 0);
+      allStories.sort((first, second) => timeOf(second) - timeOf(first));
+      showingHeadlines = allStories.slice(0, MOST_NEWS_STORIES);
       const scrolledTo = box.scrollTop;
       box.innerHTML = '';
-      showingHeadlines = [];
-      for (const [key, heading, whenEmpty] of NEWS_SECTIONS) {
-        const stories = sections[key] || [];
-        const part = document.createElement('div');
-        part.className = `cp-news-section cp-news-${key}`;
-        const title = document.createElement('h4');
-        title.className = 'cp-news-heading';
-        title.textContent = heading;
-        part.appendChild(title);
-        if (!stories.length) {
-          const note = document.createElement('p');
-          note.className = 'cp-note';
-          note.textContent = whenEmpty;
-          part.appendChild(note);
-        } else {
-          const list = document.createElement('ol');
-          list.className = 'cn-list';
-          for (const headline of stories) {
-            list.appendChild(news.makeHeadlineRow(headline, false));
-          }
-          part.appendChild(list);
-          showingHeadlines.push(...stories);
+      if (!showingHeadlines.length) {
+        const note = document.createElement('p');
+        note.className = 'cp-note';
+        note.textContent = 'No news right now.';
+        box.appendChild(note);
+      } else {
+        const list = document.createElement('ol');
+        list.className = 'cn-list';
+        for (const headline of showingHeadlines) {
+          list.appendChild(news.makeHeadlineRow(headline, false));
         }
-        box.appendChild(part);
+        box.appendChild(list);
       }
       box.appendChild(news.makeLocalSiteLinks(city, 'More local news'));
       box.scrollTop = scrolledTo;

@@ -2147,7 +2147,7 @@
     const communityCandidates = searched(communityAnswer).concat(local.filter(isCommunity)).sort(newestFirst);
     const community = takeNew(communityCandidates, taken, SECTION_STORIES,
       story => !BREAKING_WORDS.test(story.title) || isCommunity(story));
-    const headlines = takeNew(local, taken, SECTION_STORIES + 3);
+    const headlines = takeNew(local, taken, HOW_MANY_HEADLINES);
     return { breaking, local: headlines, traffic, community };
   }
 
