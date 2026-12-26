@@ -15777,6 +15777,19 @@ html.pin-in-open .region-switcher {
   color: var(--muted)
 }
 
+/* Edit post: the song row (the same one Pin in has), under the colors */
+.edit-post-song {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px
+}
+
+.edit-post-song > span {
+  font-size: 13px;
+  color: var(--muted)
+}
+
 /* ---------- pull down to refresh a profile (app.js "pull down to refresh") ----------
    The pin sits at the top of the screen, in the gap the pulled-down profile leaves. --rise lifts it
    the farther you pull; .ready lights it up; .slam drops it back down with a squash. */

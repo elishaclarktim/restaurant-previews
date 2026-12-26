@@ -5285,6 +5285,7 @@
           <label>Where<input name="place" required maxlength="60" value="${esc(p.place)}"></label>
           <label>Caption<textarea name="caption" maxlength="300" rows="3">${esc(p.caption || '')}</textarea></label>
           <div class="edit-post-colors"><span>Color</span>${pinColorsHtml(swatchOfHues(p.dye))}</div>
+          <div class="edit-post-song"><span>Song</span><div class="edit-song-row"></div></div>
           <div class="cover-crop-buttons">
             <button type="button" class="btn" data-edit-cancel>Cancel</button>
             <button class="btn primary">Save</button>
@@ -5312,9 +5313,44 @@
         delete viewer.dataset.tintedFor;
         if (viewing) tintViewerFor(p.id);
       };
-      menu.querySelector('[data-edit-cancel]').addEventListener('click', () => {
+
+      /* the song: while Edit post is open, the song row works on a copy of the post's song.
+         It borrows draftMusic (what the Pin in song row and its waveform use), and gives the
+         Pin in draft its own song back when this closes. */
+      const songRow = menu.querySelector('.edit-song-row');
+      const pinInSong = draftMusic;
+      // the Pin in window may still hold a waveform: it steps aside so this one is the one that moves
+      const pinInWave = document.getElementById('songWave');
+      if (pinInWave) pinInWave.removeAttribute('id');
+      draftMusic = p.music ? Object.assign({}, p.music) : null;
+      const drawEditSong = () => drawSongRowInto(songRow);
+      drawEditSong();
+      songRow.addEventListener('click', event => {
+        const button = event.target.closest('[data-act]');
+        if (!button) return;
+        doSongButton(button.dataset.act, drawEditSong);
+      });
+      // gives back the borrowed song row, and returns the song it ended up with
+      let songGivenBack = false;
+      const giveSongBack = () => {
+        const editedSong = draftMusic;
+        if (songGivenBack) return editedSong;
+        songGivenBack = true;
+        draftMusic = pinInSong;
+        if (pinInWave) pinInWave.id = 'songWave';
+        if (editedSong) delete editedSong.scrubbing;
+        return editedSong;
+      };
+      // leaving without saving: the post's own colors and song come back
+      const leaveWithoutSaving = () => {
+        giveSongBack();
         putColorsBack();
+        if (viewing) syncPostMusic(p.id);
         close();
+      };
+      menu.querySelector('[data-edit-cancel]').addEventListener('click', leaveWithoutSaving);
+      menu.addEventListener('click', event => {
+        if (event.target === menu) leaveWithoutSaving(); // tapped the dark space above it
       });
       form.addEventListener('submit', event => {
         event.preventDefault();
@@ -5323,17 +5359,20 @@
         p.place = place;
         p.caption = form.caption.value.trim();
         if (pickedHues) p.dye = pickedHues.slice();
+        p.music = giveSongBack() || null;
         save();
         // the change goes to the server too (for a post that's already there)
         if (p.cloudId && window.PinsCloud && window.PinsCloud.ready) {
-          window.PinsCloud.updatePost(p.cloudId, { place: p.place, caption: p.caption, dye: p.dye || null })
+          const changes = { place: p.place, caption: p.caption, dye: p.dye || null, music: p.music };
+          window.PinsCloud.updatePost(p.cloudId, changes)
             .catch(problem => console.warn('Pins cloud (edit post):', problem.message || problem));
         }
         putColorsBack();
         refresh();
-        // show the change in the post that's open
+        // show the change in the post that's open, and play its (new) song
         const openPost = document.getElementById('vp-' + p.id);
         if (openPost) openPost.outerHTML = bigPost(p);
+        if (viewing) syncPostMusic(p.id);
         close();
         toast('Post updated');
       });
@@ -11624,6 +11663,12 @@
   function drawDraftMusic() {
     const row = $('#composeMusic');
     if (!row) return;
+    drawSongRowInto(row);
+  }
+
+  // the song row's insides: "Add music", or the picked song (draftMusic) with ▶, × and its waveform.
+  // Pin in uses it, and so does Edit post.
+  function drawSongRowInto(row) {
     if (!draftMusic) {
       row.innerHTML = `<button type="button" class="add-music" data-act="addmusic">${NOTE_ICON}<span>Add music</span></button>`;
       return;
@@ -11638,6 +11683,36 @@
       ${songWaveHtml(draftMusic)}`;
     drawSongShape(draftMusic);
     followThePlayhead();
+  }
+
+  // the song row's buttons (add, play/pause, remove). redraw: draws the row again afterwards.
+  function doSongButton(act, redraw) {
+    if (act === 'addmusic') {
+      openMusicPicker(song => {
+        draftMusic = song;
+        redraw();
+      });
+      return;
+    }
+    if (act === 'previewmusic') {
+      const playing = songOn && songOn.preview === draftMusic.preview && !songPlayer.paused;
+      if (playing) {
+        stopSong();
+      } else {
+        const wasMuted = musicMuted;
+        musicMuted = false; // you asked to hear it
+        playSong(draftMusic);
+        songPlayer.currentTime = draftMusic.start || 0;
+        musicMuted = wasMuted;
+      }
+      redraw();
+      return;
+    }
+    if (act === 'removemusic') {
+      stopSong();
+      draftMusic = null;
+      redraw();
+    }
   }
 
   /* ---------- the song's waveform ----------
@@ -11675,7 +11750,11 @@
     const sound = await response.arrayBuffer();
     const AudioMaker = window.AudioContext || window.webkitAudioContext;
     const audio = new AudioMaker();
-    const decoded = await new Promise((resolve, reject) => audio.decodeAudioData(sound, resolve, reject));
+    const decoded = await new Promise((resolve, reject) => {
+      const decoding = audio.decodeAudioData(sound, resolve, reject);
+      // newer browsers also hand back a promise: its failure is already handled by reject above
+      if (decoding && decoding.catch) decoding.catch(() => {});
+    });
     if (audio.close) audio.close();
     const samples = decoded.getChannelData(0);
     const samplesPerBar = Math.floor(samples.length / WAVE_BARS);
@@ -13249,29 +13328,9 @@
         drawDraftPhotos();
         break;
       case 'addmusic':
-        openMusicPicker(song => {
-          draftMusic = song;
-          drawDraftMusic();
-        });
-        break;
-      case 'previewmusic': {
-        const playing = songOn && songOn.preview === draftMusic.preview && !songPlayer.paused;
-        if (playing) {
-          stopSong();
-        } else {
-          const wasMuted = musicMuted;
-          musicMuted = false;
-          playSong(draftMusic);
-          songPlayer.currentTime = draftMusic.start || 0;
-          musicMuted = wasMuted;
-        }
-        drawDraftMusic();
-        break;
-      }
+      case 'previewmusic':
       case 'removemusic':
-        stopSong();
-        draftMusic = null;
-        drawDraftMusic();
+        doSongButton(act, drawDraftMusic);
         break;
       case 'postmusic':
         togglePostSound(b.dataset.pid);
