@@ -49,6 +49,16 @@
     '<circle class="pr-head" cx="16" cy="15" r="9" fill="#ff3347"/>' +
     '<circle cx="13" cy="12" r="2.6" fill="#fff" opacity=".55"/>';
 
+  // Events: the pin hangs upside down like a disco ball: its stick is the string it hangs from
+  // (reaching up out of sight), flat with no shine. Everything is drawn the usual way, then
+  // flipped top to bottom.
+  const FLIP_TOP_TO_BOTTOM = 'translate(0 51) scale(1 -1)';
+  function discoDrawing() {
+    const string = '<line class="pr-stick" x1="16" y1="22" x2="16" y2="200" stroke="#e8e8ea" stroke-width="1.6" stroke-linecap="round"/>';
+    const ball = '<circle class="pr-head" cx="16" cy="15" r="9" fill="#ff3347"/>';
+    return '<g class="pr-disco-hang" transform="' + FLIP_TOP_TO_BOTTOM + '">' + extraDrawing('disco') + string + ball + overDrawing('disco') + '</g>';
+  }
+
   // the part that fills in around the head, for each page
   function extraDrawing(style) {
     if (style === 'buzz') {
@@ -104,13 +114,14 @@
         const angle = beam / BEAM_COLORS.length * 2 * Math.PI + 0.3;
         const x1 = HEAD_X + Math.cos(angle) * 11;
         const y1 = HEAD_Y + Math.sin(angle) * 11;
-        const x2 = HEAD_X + Math.cos(angle) * 26;
-        const y2 = HEAD_Y + Math.sin(angle) * 26;
+        const x2 = HEAD_X + Math.cos(angle) * 21;
+        const y2 = HEAD_Y + Math.sin(angle) * 21;
         behind += '<line class="pr-disco-beam" x1="' + x1.toFixed(2) + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="' + y2.toFixed(2) + '"' +
           ' stroke="' + color + '" stroke-width="3.2" stroke-linecap="round"/>';
       });
       behind += '</g>';
-      const SPARKLE_SPOTS = [[-5, -4], [37, -2], [-3, 30], [36, 31]];
+      // (in the upside-down drawing: these end up beside the ball and just above it)
+      const SPARKLE_SPOTS = [[-4, 31], [36, 33], [-2, 5], [38, 7]];
       SPARKLE_SPOTS.forEach(([x, y], index) => {
         // a four-pointed star
         const star = 'M' + x + ' ' + (y - 4) + ' Q' + x + ' ' + y + ' ' + (x + 4) + ' ' + y + ' Q' + x + ' ' + y + ' ' + x + ' ' + (y + 4) +
@@ -140,28 +151,25 @@
     if (style !== 'disco') return '';
     discoNumber++;
     const clipName = 'prDiscoClip' + discoNumber;
-    const shadeName = 'prDiscoShade' + discoNumber;
     // rows of little square mirrors; the pattern repeats every TILE_REPEAT across, so sliding the
     // tiles by exactly that much (over and over) looks like the ball turning
     const TILE = 3;
     const TILE_REPEAT = TILE * 2;
-    const MIRROR_SHINE = [0.12, 0.6, 0.3, 0.85, 0.2, 0.45];
+    // flat: most mirrors the same soft white, a few bright ones (no shading, so it reads 2D)
+    const MIRROR_SHINE = [0.3, 0.3, 0.3, 0.95, 0.3, 0.6];
     let tiles = '';
     for (let row = 0; row < 7; row++) {
       for (let column = -2; column < 9; column++) {
         const shine = MIRROR_SHINE[(row * 2 + ((column % 2) + 2) % 2) % MIRROR_SHINE.length];
-        tiles += '<rect x="' + (6 + column * TILE + 0.3) + '" y="' + (5 + row * TILE + 0.3) + '" width="2.4" height="2.4" rx=".4"' +
+        tiles += '<rect x="' + (6 + column * TILE + 0.3) + '" y="' + (5 + row * TILE + 0.3) + '" width="2.4" height="2.4"' +
           ' fill="#fff" opacity="' + shine + '"/>';
       }
     }
     return '<defs>' +
       '<clipPath id="' + clipName + '"><circle cx="16" cy="15" r="9"/></clipPath>' +
-      '<radialGradient id="' + shadeName + '" cx=".38" cy=".34" r=".72">' +
-      '<stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>' +
       '</defs>' +
       '<g class="pr-disco-ball" clip-path="url(#' + clipName + ')">' +
       '<g class="pr-disco-tiles" style="--tile-repeat:' + TILE_REPEAT + 'px">' + tiles + '</g>' +
-      '<circle cx="16" cy="15" r="9" fill="url(#' + shadeName + ')"/>' +
       '</g>';
   }
 
@@ -253,8 +261,9 @@
     function makeDrawing() {
       style = styleNow();
       box.innerHTML = '<svg class="pr-pin pr-' + style + '" viewBox="-16 -18 64 74" width="64" height="74">' +
-        extraDrawing(style) + (style === 'buzz' ? '<g class="pr-body">' + PIN_DRAWING + '</g>' : PIN_DRAWING) +
-        overDrawing(style) + '</svg>';
+        (style === 'disco' ? discoDrawing() : extraDrawing(style) +
+          (style === 'buzz' ? '<g class="pr-body">' + PIN_DRAWING + '</g>' : PIN_DRAWING)) +
+        '</svg>';
       drawing = box.firstChild;
     }
 

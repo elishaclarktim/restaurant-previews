@@ -17660,7 +17660,7 @@ html.event-feed-open .dm-hue {
 }
 
 /* full pull: what's around the head glows a little */
-.pr-box.ready .pr-pin > :not(.pr-head):not(line):not(circle[opacity]):not(.pr-body):not(.pr-buzz-bits) {
+.pr-box.ready .pr-pin > :not(.pr-head):not(line):not(circle[opacity]):not(.pr-body):not(.pr-buzz-bits):not(.pr-disco-hang) {
   filter: drop-shadow(0 0 3px rgba(255, 255, 255, .7))
 }
 
@@ -17847,6 +17847,11 @@ html.event-feed-open .dm-hue {
 .pr-box.refreshing .pr-disco-ball,
 .pr-box.refreshing .pr-disco-beams {
   opacity: 1 !important
+}
+
+/* the disco ball is flat (2D): no shadow under it */
+.pr-pin.pr-disco {
+  filter: none
 }
 
 /* the mirrors slide by one repeat, over and over: the ball turns */
