@@ -3523,6 +3523,35 @@
       // editing: the whole profile is one form, saved by Done
       return editing ? `<form id="profileForm" class="prof-editing" data-in-place="1">${page}</form>` : page;
     }
+    /* ---------- Settings › Map › Realistic map ----------
+       On: Mapbox's satellite map (real photos of the ground, lighter on the phone). Off: the drawn
+       3D map with detailed buildings and trees. The map's whole look can't be swapped while it's
+       running, so the screen fades to black and the app opens again in the new look (map3d.js). */
+    const MAP_LOOK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>';
+
+    function realisticMapSwitchHtml() {
+      const isOn = Boolean(window.PinsMapLook && window.PinsMapLook.isRealistic());
+      const words = isOn ?
+        'On. Real satellite photos of the ground, lighter on your phone.' :
+        'Off. The drawn 3D map, with detailed buildings and trees.';
+      return `<button class="set-row set-switch-row" role="switch" aria-checked="${isOn}" data-act="realisticmap"><i>${MAP_LOOK_ICON}</i>` +
+        `<span><b>Realistic map</b><small>${words}</small></span><i class="es-switch" aria-hidden="true"></i></button>`;
+    }
+
+    function switchMapLook() {
+      if (!window.PinsMapLook) return;
+      const turningOn = !window.PinsMapLook.isRealistic();
+      localStorage.setItem(window.PinsMapLook.storageKey, turningOn ? 'realistic' : 'classic');
+      // the switch flips right away, then the screen fades to black and the app opens in the new look
+      const switchButton = document.querySelector('[data-act="realisticmap"]');
+      if (switchButton) switchButton.setAttribute('aria-checked', String(turningOn));
+      const curtain = document.createElement('div');
+      curtain.className = 'tour-curtain';
+      document.body.appendChild(curtain);
+      curtain.style.zIndex = '100000';
+      curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, fill: 'forwards' }).onfinish = () => location.reload();
+    }
+
     /* ---------- "See @name's map": a tour of someone's pins, on the map itself ----------
        From a profile, the button under their last pin starts at their most recent pin. The screen
        goes black for a moment, and opens back up right at that spot (no long glide across the map,
@@ -8346,6 +8375,8 @@
       ${row('archive', 'Archive', arch ? `${arch} archived ${arch === 1 ? 'pin' : 'pins'}` : 'Pins you hide from your profile')}
       ${row('comments', 'Comments', 'Everything you’ve commented')}${row('shares', 'Shares', 'Posts you’ve sent or shared')}
       ${row('mentions', 'Mentions', 'Comments that tag you')}${row('replies', 'Messages and story replies', 'Replies you’ve sent to stories')}
+      <h3 class="ex-h">Map</h3>
+      ${realisticMapSwitchHtml()}
       <h3 class="ex-h">Privacy</h3>
       <div class="set-row static"><i>${SET_IC.lock}</i><span><b>Private account</b><small>Always on. Only friends see your pins, posts, stories and location.</small></span></div>
       <button class="set-row set-switch-row" role="switch" aria-checked="${Boolean(S.me.showLikedEvents)}" data-act="likedeventsvisible"><i>${SET_IC.heart}</i><span><b>Friends can see events I like</b><small>${S.me.showLikedEvents ? 'On. Your friends see the events you like in their notifications.' : 'Off. Only you see the events you like.'}</small></span><i class="es-switch" aria-hidden="true"></i></button>
@@ -14669,6 +14700,9 @@
       case 'rateevent':
         window.PinsEventSocial.rate(b.dataset.eventId, Number(b.dataset.stars));
         if (exMode === 'alerts') renderAlerts();
+        break;
+      case 'realisticmap':
+        switchMapLook();
         break;
       case 'likedeventsvisible':
         S.me.showLikedEvents = !S.me.showLikedEvents;

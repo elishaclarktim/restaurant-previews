@@ -15,7 +15,48 @@
   'use strict';
 
   const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
-  const MAPBOX_STYLE_URL = 'mapbox://styles/mapbox/standard';
+  /* Two map looks, picked in Settings › Map look (app.js):
+       - classic: Mapbox's Standard map: drawn streets, 3D buildings with windows, 3D trees, landmarks
+       - realistic: Mapbox's satellite map: real photos of the ground, with streets and names on top.
+         Plain 3D buildings only show when you're zoomed in close on a street, and the sky's birds
+         and clouds rest while the map moves (sky-life.js), so it's lighter on a phone.
+     Switching reloads the app (a map's whole look can't be swapped while it's running). */
+  const MAP_LOOK_STORAGE_KEY = 'pins.mapLook';
+  const REALISTIC_LOOK = localStorage.getItem(MAP_LOOK_STORAGE_KEY) === 'realistic';
+  const MAPBOX_STYLE_URL = REALISTIC_LOOK ? 'mapbox://styles/mapbox/standard-satellite' : 'mapbox://styles/mapbox/standard';
+  window.PinsMapLook = {
+    storageKey: MAP_LOOK_STORAGE_KEY,
+    isRealistic: () => REALISTIC_LOOK,
+  };
+  document.documentElement.classList.toggle('realistic-map', REALISTIC_LOOK);
+
+  // the realistic look's 3D buildings: plain shapes, only when zoomed in close (map-engine zoom)
+  const REALISTIC_BUILDINGS_FROM_ZOOM = 15;     // (app zoom 16: a few streets across)
+  const REALISTIC_BUILDINGS_GROWN_ZOOM = 15.6;  // they rise up from the ground between these two
+  function addRealisticBuildings(engine) {
+    if (engine.getLayer('pins-realistic-buildings')) {
+      return;
+    }
+    if (!engine.getSource('pins-streets')) {
+      engine.addSource('pins-streets', { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' });
+    }
+    engine.addLayer({
+      id: 'pins-realistic-buildings',
+      type: 'fill-extrusion',
+      source: 'pins-streets',
+      'source-layer': 'building',
+      minzoom: REALISTIC_BUILDINGS_FROM_ZOOM,
+      filter: ['==', ['get', 'extrude'], 'true'],
+      paint: {
+        'fill-extrusion-color': '#d8d2c8',
+        'fill-extrusion-opacity': 0.82,
+        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'],
+          REALISTIC_BUILDINGS_FROM_ZOOM, 0,
+          REALISTIC_BUILDINGS_GROWN_ZOOM, ['get', 'height']],
+        'fill-extrusion-base': ['get', 'min_height']
+      }
+    });
+  }
 
   // use Mapbox only if there's a key and its library loaded (see index.html)
   const USE_MAPBOX = Boolean(window.PINS_MAPBOX_KEY) && typeof mapboxgl !== 'undefined';
@@ -547,6 +588,9 @@
       if (USE_MAPBOX) {
         this.startLighting();
         this.gl.on('style.load', () => this.keepBuildingsStanding());
+        if (REALISTIC_LOOK) {
+          this.gl.on('style.load', () => addRealisticBuildings(this.gl));
+        }
         this.gl.on('style.load', () => this.addZoomedOutBuildings());
         this.gl.on('style.load', () => this.addGlowingBorders());
         this.startTieDyeFlow(); // the beams of light moving along the borders

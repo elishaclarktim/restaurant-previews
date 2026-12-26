@@ -184,6 +184,12 @@
     watch(pinsMap);
   }
 
+  const MOVING_COUNTS_AFTER_MS = 300;
+  let mapIsMoving = false;
+  function isRealisticLook() {
+    return Boolean(window.PinsMapLook && window.PinsMapLook.isRealistic());
+  }
+
   function watch(pinsMap) {
     const engine = pinsMap.gl;
 
@@ -191,11 +197,27 @@
       const appZoom = pinsMap.getZoom();
       const pitch = engine.getPitch();
       const prefersStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      wanted = appZoom >= ZOOM_NEEDED && pitch >= PITCH_NEEDED && !prefersStill;
+      // the realistic map look: the sky rests (fades away) while the map moves, so the phone
+      // only draws the map then, and fades back in once it stops
+      const restingWhileMoving = isRealisticLook() && mapIsMoving;
+      wanted = appZoom >= ZOOM_NEEDED && pitch >= PITCH_NEEDED && !prefersStill && !restingWhileMoving;
       if (wanted && !layerAdded) {
         start(engine, pinsMap);
       }
     }
+    // (a quick nudge doesn't count as moving: only moving for longer than MOVING_COUNTS_AFTER_MS)
+    let movingTimer = null;
+    engine.on('movestart', () => {
+      clearTimeout(movingTimer);
+      movingTimer = setTimeout(() => {
+        mapIsMoving = engine.isMoving();
+        check();
+      }, MOVING_COUNTS_AFTER_MS);
+    });
+    engine.on('moveend', () => {
+      clearTimeout(movingTimer);
+      mapIsMoving = false;
+    });
     engine.on('moveend', check);
     engine.on('pitch', check);
     engine.on('zoom', check);
