@@ -8997,6 +8997,8 @@
       editorPhoto.src = source;
       avatarEditor.hidden = false;
       avatarEditor.classList.remove('closing');
+      // everything behind blurs, just like looking at a profile picture
+      document.documentElement.classList.add('picture-open');
       drawEditor();
       glideEditorFromCircle();
     };
@@ -9031,6 +9033,7 @@
     const from = editorStage.getBoundingClientRect();
     const to = circle && circle.getBoundingClientRect();
     avatarEditor.classList.add('closing');
+    document.documentElement.classList.remove('picture-open');
     if (to && to.width && !wantsLessMotion()) {
       const scale = to.width / from.width;
       const moveX = (to.left + to.width / 2) - (from.left + from.width / 2);

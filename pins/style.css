@@ -16216,3 +16216,116 @@ html.warp-glass .pin-it,
 html.warp-glass .region-button {
   backdrop-filter: url(#pinsGlassWarp) blur(4px) saturate(210%) brightness(.78) contrast(1.12)
 }
+
+/* ---------- Glass lenses (glass-lens.js) ----------
+   The canvas inside each control shows the bent map. It sits under the control's icons, softly
+   blurred and darkened, and the glass rim and shine are drawn over it. */
+html.glass-lens .dock,
+html.glass-lens .locate-btn,
+html.glass-lens .pin-it,
+html.glass-lens .region-button {
+  isolation: isolate;            /* the lens stays inside the control, under its icons */
+  -webkit-backdrop-filter: none; /* the lens replaces the plain blur */
+  backdrop-filter: none
+}
+
+.glass-lens-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  filter: blur(1.2px) saturate(1.7) brightness(.7) contrast(1.1);
+  pointer-events: none
+}
+
+/* the rim: the light gathering along the glass edge, over the bent map */
+html.glass-lens .dock::before,
+html.glass-lens .locate-btn::before,
+html.glass-lens .pin-it::before,
+html.glass-lens .region-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -1px 0 rgba(255, 255, 255, .14),
+    inset 0 0 12px rgba(255, 255, 255, .12),
+    inset 0 -8px 16px rgba(0, 0, 0, .25);
+  background: rgba(12, 14, 18, .18);
+  pointer-events: none
+}
+
+/* ---------- Edit profile picture looks like looking at a profile picture ----------
+   The same picture circle in the middle over everything blurred (see "a profile picture on its
+   own"), no window around it. Small Cancel and Done at the top, Turn and Reset under the circle;
+   drag, pinch and twist right on the picture. */
+.avatar-editor {
+  background: rgba(6, 8, 12, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+  justify-content: center
+}
+
+.ae-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: none
+}
+
+.ae-top b {
+  display: none
+}
+
+.ae-text-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  font-size: 15px
+}
+
+.ae-done {
+  background: #fff;
+  color: #111
+}
+
+/* the picture circle: the same size and look as the profile picture viewer */
+.ae-stage {
+  width: min(78vw, 360px);
+  margin: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 20px 60px rgba(0, 0, 0, .6)
+}
+
+.ae-ring {
+  box-shadow: none
+}
+
+.ae-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: none
+}
+
+.ae-slider {
+  display: none
+}
+
+.ae-buttons {
+  justify-content: center
+}
+
+.ae-buttons .btn {
+  flex: none;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  border: 0
+}
