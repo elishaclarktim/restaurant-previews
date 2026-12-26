@@ -3334,9 +3334,16 @@
     reelPlayer.className = 'cp-reel-player';
     reelPlayer.hidden = true;
     reelPlayer.setAttribute('aria-label', 'Top pins this week');
-    // no X button: a swipe right (or left) closes it, like Instagram. On a computer, Esc does.
+    // a back arrow top left, and a swipe right (or left) closes it too, like Instagram. On a computer, Esc does.
     reelPlayer.tabIndex = -1;
-    reelPlayer.innerHTML = '<div class="cp-reel-feed"></div>';
+    // a back arrow in the top left corner (swiping sideways still works too)
+    reelPlayer.innerHTML = '<div class="cp-reel-feed"></div>' +
+      '<button type="button" class="prof-back cp-reel-back" aria-label="Back to the City Hub">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>';
+    reelPlayer.querySelector('.cp-reel-back').addEventListener('click', event => {
+      event.stopPropagation();
+      closeReelPlayer(false, true);
+    });
     const feed = reelPlayer.querySelector('.cp-reel-feed');
     feed.addEventListener('scroll', () => keepOnlyNearbyReelsBuilt(feed), { passive: true });
     reelPlayer.addEventListener('keydown', event => {

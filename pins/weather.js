@@ -290,6 +290,67 @@
     });
   }
 
+  /* ---------- the weather when a post was made ----------
+     For the map tour of someone's pins (app.js startPinTour): what the sky was doing at that spot,
+     at that hour. Open-Meteo keeps the weather of the last few months in its forecast service, and
+     older weather in its archive. Answers { words, icon (an svg), degrees, unit }, or null. */
+  const RECENT_DAYS = 80;                 // newer than this: the forecast service has it
+  const weatherOfPosts = new Map();       // "lat,lng,hour" → its answer, so it's asked once
+
+  function dayText(time) {
+    return new Date(time).toISOString().slice(0, 10);
+  }
+
+  async function weatherAt(lat, lng, time) {
+    const hourKey = lat.toFixed(2) + ',' + lng.toFixed(2) + ',' + Math.floor(time / 3600000);
+    if (weatherOfPosts.has(hourKey)) {
+      return weatherOfPosts.get(hourKey);
+    }
+    const DAY_MS = 24 * 3600 * 1000;
+    const isRecent = Date.now() - time < RECENT_DAYS * DAY_MS;
+    const service = isRecent ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
+    const useFahrenheit = isInTheUnitedStates(lat, lng);
+    // a day either side, since the day there may not be the same as the day in London
+    const address = service +
+      '?latitude=' + lat.toFixed(3) +
+      '&longitude=' + lng.toFixed(3) +
+      '&start_date=' + dayText(time - DAY_MS) +
+      '&end_date=' + dayText(Math.min(time + DAY_MS, Date.now())) +
+      '&hourly=temperature_2m,weather_code,is_day' +
+      '&timezone=GMT' +
+      '&temperature_unit=' + (useFahrenheit ? 'fahrenheit' : 'celsius');
+    try {
+      const response = await fetch(address);
+      if (!response.ok) {
+        return null;
+      }
+      const answer = await response.json();
+      const hours = answer.hourly;
+      if (!hours || !hours.time) {
+        return null;
+      }
+      // the hour the post was made (times are in GMT, like the post's own time)
+      const hourWanted = new Date(time).toISOString().slice(0, 13);
+      const index = hours.time.findIndex(hour => hour.slice(0, 13) === hourWanted);
+      if (index < 0 || hours.temperature_2m[index] == null) {
+        return null;
+      }
+      const sky = skyFor(hours.weather_code[index], hours.is_day ? hours.is_day[index] === 1 : true);
+      const weather = {
+        words: sky.words,
+        icon: iconSvg(sky.icon),
+        degrees: Math.round(hours.temperature_2m[index]),
+        unit: useFahrenheit ? '°F' : '°C',
+      };
+      weatherOfPosts.set(hourKey, weather);
+      return weather;
+    } catch (problem) {
+      return null; // offline: no weather shown
+    }
+  }
+
+  window.PinsWeather = { weatherAt };
+
   makeCorner();
   dimWhileTheMapMoves();
   setTimeout(updateWeather, FIRST_LOOK_AFTER_MS);

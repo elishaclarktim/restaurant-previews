@@ -18641,3 +18641,254 @@ img.tile-shown {
   left: 6px;
   z-index: 3
 }
+
+/* ---------- the top pins reels: a back arrow in the top left corner ---------- */
+.cp-reel-player .cp-reel-back {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  left: calc(6px + env(safe-area-inset-left));
+  z-index: 5
+}
+
+/* ---------- "See @name's map": the button under their last pin, on a profile ---------- */
+.see-map-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 11px 14px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 14px;
+  background: transparent;
+  color: #fff;
+  font: 600 14px/1.2 var(--font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity .15s ease, transform .15s ease
+}
+
+.see-map-btn:active {
+  opacity: .6;
+  transform: scale(.98)
+}
+
+.see-map-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
+
+/* ---------- the map tour of someone's pins ----------
+   The black curtain sits over the map and the profile (but under the tour's own words and card,
+   and under the post viewer). While the tour is on, the side bar and map buttons step aside. */
+.tour-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: #000;
+  opacity: 0;
+  pointer-events: none
+}
+
+.pin-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1260;
+  pointer-events: none;   /* the map underneath can still be moved around */
+  color: #fff
+}
+
+.pin-tour > * {
+  pointer-events: auto
+}
+
+.pin-tour .tour-back {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  left: calc(6px + env(safe-area-inset-left))
+}
+
+.tour-top {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 56px;
+  right: 56px;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .7)
+}
+
+.tour-place {
+  margin: 0;
+  font: 700 19px/1.25 var(--font)
+}
+
+.tour-area {
+  margin: 3px 0 0;
+  min-height: 1.3em;
+  font: 500 14px/1.3 var(--font);
+  opacity: .9
+}
+
+.tour-when {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  font: 500 13px/1.3 var(--font);
+  opacity: .85
+}
+
+.tour-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px
+}
+
+.tour-weather svg {
+  width: 17px;
+  height: 17px
+}
+
+.tour-dot {
+  margin: 0 2px
+}
+
+.tour-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none
+}
+
+.tour-bottom > * {
+  pointer-events: auto
+}
+
+.tour-card {
+  width: min(320px, calc(100vw - 104px));
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(12, 13, 15, .55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 12px 40px rgba(0, 0, 0, .45);
+  touch-action: pan-y
+}
+
+.tour-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: #111;
+  cursor: pointer
+}
+
+.tour-photo .ph {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block
+}
+
+.tour-card-words {
+  padding: 9px 12px 11px
+}
+
+.tour-card-words p {
+  margin: 0 0 4px;
+  font: 500 14px/1.35 var(--font);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden
+}
+
+.tour-card-words small {
+  font: 500 12px/1.2 var(--font);
+  opacity: .7
+}
+
+.tour-arrow {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .6));
+  -webkit-tap-highlight-color: transparent
+}
+
+.tour-arrow:disabled {
+  opacity: .25;
+  cursor: default
+}
+
+.tour-arrow svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
+
+/* the pin itself: their face on a point, standing on the spot */
+.tour-pin {
+  pointer-events: none
+}
+
+.tour-pin-face {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px #fff, 0 6px 16px rgba(0, 0, 0, .5)
+}
+
+.tour-pin-face .av {
+  width: 40px !important;
+  height: 40px !important;
+  display: block
+}
+
+.tour-pin::after {
+  content: '';
+  position: absolute;
+  left: 18px;
+  top: 40px;
+  border: 6px solid transparent;
+  border-top: 14px solid #fff
+}
+
+/* while the tour is on: the side bar, the map buttons and the region pill step aside */
+.pin-tour-open .dock,
+.pin-tour-open .pin-it,
+.pin-tour-open .locate-btn,
+.pin-tour-open .region-switcher,
+.pin-tour-open .weather-corner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity .2s ease
+}

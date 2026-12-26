@@ -3516,13 +3516,239 @@
           <button class="btn primary" data-act="accept" data-id="${id}">Accept</button><button class="btn" data-act="decline" data-id="${id}">Decline</button></div>`).join('')}
           ${S.outgoing.map(id => `<div class="row"><button class="who grow" data-act="open" data-id="${id}">${avatar(U(id), 40)}<span><b>@${esc(U(id).handle)}</b><small class="muted">${esc(nameOf(U(id)))}</small></span></button><span class="muted">Requested</span></div>`).join('')}</div>` : ''}
         ${S.friends.length ? '' : '<p class="muted">No friends yet. Tap a pin on the map to send a request.</p>'}` : ''}
-      ${see ? `${distanceLineHtml(id)}<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
+      ${see ? `${distanceLineHtml(id)}${seeTheirMapButton(id)}<h3>Pinned in</h3>` : `<div class="locked"><div class="lock-ic" aria-hidden="true">🔒</div><b>This profile is private</b><p>${lockedText(id)}</p></div>`}
     </div>
     ${see ? `<div class="grid">${tilesHtml || `<p class="muted">${me ? "You haven't pinned in anywhere yet. Tap the pin button to post your first spot." : 'No pins yet.'}</p>`}</div>` : ''}
     ${me && !editing ? '<p class="fine"><button class="link" data-act="reset">Reset demo data</button></p>' : ''}${!me && S.me ? `<p class="fine"><button class="link" data-act="block" data-id="${esc(id)}">Block @${esc(u.handle)}</button></p>` : ''}`;
       // editing: the whole profile is one form, saved by Done
       return editing ? `<form id="profileForm" class="prof-editing" data-in-place="1">${page}</form>` : page;
     }
+    /* ---------- "See @name's map": a tour of someone's pins, on the map itself ----------
+       From a profile, the button under their last pin starts at their most recent pin. The screen
+       goes black for a moment, and opens back up right at that spot (no long glide across the map,
+       which would load everything in between). At the top: the place they tagged, its city and
+       state, and the weather there when they posted. At the bottom: the post's picture. Swipe the
+       picture (or tap the arrows) for their next pin; the back arrow goes back to their profile. */
+    const TOUR_ZOOM = 16;             // how close the map is over each pin
+    const CURTAIN_MS = 220;           // the screen going black, and opening back up
+    const MAP_READY_LONGEST_MS = 1400; // the black waits for the map to be drawn there, but not longer than this
+    const SWIPE_FAR_ENOUGH_PX = 50;
+    let tour = null;                  // { id, posts, index, marker, cameraBefore, element, curtain }
+
+    function seeTheirMapButton(id) {
+      const pinned = postsOf(id).filter(post => post.lat != null && post.lng != null);
+      if (!pinned.length) return '';
+      const handle = U(id).handle;
+      return `<button type="button" class="see-map-btn" data-act="seemap" data-id="${esc(id)}">` +
+        `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>` +
+        `See @${esc(handle)}'s map</button>`;
+    }
+
+    // the city and state (or country) of a spot, asked once per spot (Photon, OpenStreetMap)
+    const areaNames = new Map();
+    async function areaNameOf(lat, lng) {
+      const key = lat.toFixed(3) + ',' + lng.toFixed(3);
+      if (areaNames.has(key)) return areaNames.get(key);
+      const address = new URL('https://photon.komoot.io/reverse');
+      address.searchParams.set('lat', lat.toFixed(4));
+      address.searchParams.set('lon', lng.toFixed(4));
+      address.searchParams.set('limit', 1);
+      address.searchParams.set('lang', 'en');
+      try {
+        const answer = await (await fetch(address)).json();
+        const found = answer.features && answer.features[0];
+        if (!found) return '';
+        const place = found.properties;
+        const town = place.city || place.town || place.village || place.county || '';
+        const region = place.countrycode === 'US' ? place.state : (place.state && !town ? place.state : place.country);
+        const words = [town, region].filter(Boolean).join(', ');
+        areaNames.set(key, words);
+        return words;
+      } catch (offline) {
+        return '';
+      }
+    }
+
+    function startPinTour(id) {
+      const posts = postsOf(id).filter(post => post.lat != null && post.lng != null);
+      if (!posts.length) return;
+      const camera = map.gl ? {
+        center: map.gl.getCenter(),
+        zoom: map.gl.getZoom(),
+        pitch: map.gl.getPitch(),
+        bearing: map.gl.getBearing()
+      } : null;
+      tour = { id, posts, index: 0, marker: null, cameraBefore: camera, element: null, curtain: null };
+      // the black curtain comes down first, then the profile goes away behind it
+      tour.curtain = document.createElement('div');
+      tour.curtain.className = 'tour-curtain';
+      document.body.appendChild(tour.curtain);
+      tour.curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CURTAIN_MS, fill: 'forwards' }).onfinish = () => {
+        closePop(false);
+        document.documentElement.classList.add('pin-tour-open');
+        tour.element = document.createElement('section');
+        tour.element.className = 'pin-tour';
+        tour.element.setAttribute('aria-label', `@${U(id).handle}'s map`);
+        tour.element.innerHTML =
+          `<button type="button" class="prof-back tour-back" aria-label="Back to @${esc(U(id).handle)}'s profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>` +
+          '<header class="tour-top"></header>' +
+          '<div class="tour-bottom"><button type="button" class="tour-arrow tour-prev" aria-label="Previous pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+          '<div class="tour-card"></div>' +
+          '<button type="button" class="tour-arrow tour-next" aria-label="Next pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div>';
+        document.body.appendChild(tour.element);
+        followTourGestures(tour.element);
+        showTourPin(0, 0);
+      };
+    }
+
+    // the screen is black: the map jumps to the pin, its card is drawn, then the black lifts
+    function showTourPin(index, direction) {
+      if (!tour) return;
+      const post = tour.posts[index];
+      tour.index = index;
+      if (tour.marker) tour.marker.remove();
+      const person = U(post.userId);
+      tour.marker = L.marker([post.lat, post.lng], {
+        icon: L.divIcon({
+          className: 'tour-pin',
+          html: `<span class="tour-pin-face">${avatar(person, 40)}</span>`,
+          iconSize: [48, 60],
+          iconAnchor: [24, 60]
+        }),
+        interactive: false
+      }).addTo(map);
+      map.setView([post.lat, post.lng], TOUR_ZOOM, { animate: false });
+      drawTourWords(post);
+      drawTourCard(post, direction);
+      whenTheMapIsDrawn(() => {
+        if (!tour) return;
+        tour.curtain.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CURTAIN_MS, fill: 'forwards' });
+      });
+    }
+
+    function whenTheMapIsDrawn(then) {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        then();
+      };
+      if (map.gl) map.gl.once('idle', finish);
+      setTimeout(finish, MAP_READY_LONGEST_MS);
+    }
+
+    // the top: the place they tagged, its city and state, the weather then, and the date
+    function drawTourWords(post) {
+      const top = tour.element.querySelector('.tour-top');
+      const date = new Date(post.ts).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+      top.innerHTML = `<h2 class="tour-place">📍 ${esc(post.place)}</h2>` +
+        '<p class="tour-area"></p>' +
+        `<p class="tour-when"><span class="tour-weather"></span><span>${esc(date)}</span></p>`;
+      const forPost = post.id;
+      const stillShowing = () => tour && tour.posts[tour.index].id === forPost;
+      areaNameOf(post.lat, post.lng).then(words => {
+        if (stillShowing() && words) top.querySelector('.tour-area').textContent = words;
+      });
+      if (window.PinsWeather) {
+        window.PinsWeather.weatherAt(post.lat, post.lng, post.ts).then(weather => {
+          if (!stillShowing() || !weather) return;
+          top.querySelector('.tour-weather').innerHTML =
+            `${weather.icon}${weather.degrees}${weather.unit} · ${esc(weather.words)}<span class="tour-dot">·</span>`;
+        });
+      }
+    }
+
+    // the bottom: the post's picture (tap it to open the post), sliding in from the side you swiped
+    function drawTourCard(post, direction) {
+      const card = tour.element.querySelector('.tour-card');
+      const first = post.photos && post.photos[0];
+      const picture = first ? fullPhoto(first) : `<div class="ph noph"><span aria-hidden="true">📍</span>${esc(post.place)}</div>`;
+      card.innerHTML = `<button type="button" class="tour-photo" data-pid="${esc(post.id)}" aria-label="Open this post">${picture}</button>` +
+        `<div class="tour-card-words">${post.caption ? `<p>${esc(post.caption)}</p>` : ''}` +
+        `<small>${tour.index + 1} of ${tour.posts.length} pins</small></div>`;
+      if (direction) {
+        card.animate([{ transform: `translateX(${direction * 40}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+          { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+      }
+      tour.element.querySelector('.tour-prev').disabled = tour.index === 0;
+      tour.element.querySelector('.tour-next').disabled = tour.index === tour.posts.length - 1;
+    }
+
+    // the next (1) or the one before (-1): the card slides away, the black comes down, the map jumps
+    function goToTourPin(direction) {
+      if (!tour || tour.moving) return;
+      const index = tour.index + direction;
+      if (index < 0 || index >= tour.posts.length) {
+        // the end: the card gives a little nudge, and stays
+        tour.element.querySelector('.tour-card').animate(
+          [{ transform: 'none' }, { transform: `translateX(${-direction * 14}px)` }, { transform: 'none' }], { duration: 260 });
+        return;
+      }
+      tour.moving = true;
+      const card = tour.element.querySelector('.tour-card');
+      card.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-direction * 40}px)`, opacity: 0 }],
+        { duration: CURTAIN_MS, easing: 'ease-in', fill: 'forwards' });
+      tour.curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CURTAIN_MS, fill: 'forwards' }).onfinish = () => {
+        if (!tour) return;
+        tour.moving = false;
+        showTourPin(index, direction);
+      };
+    }
+
+    function followTourGestures(element) {
+      let start = null;
+      element.querySelector('.tour-back').addEventListener('click', endPinTour);
+      element.querySelector('.tour-prev').addEventListener('click', () => goToTourPin(-1));
+      element.querySelector('.tour-next').addEventListener('click', () => goToTourPin(1));
+      const card = element.querySelector('.tour-card');
+      card.addEventListener('touchstart', event => {
+        start = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
+      }, { passive: true });
+      card.addEventListener('touchend', event => {
+        if (!start) return;
+        const touch = event.changedTouches[0];
+        const across = touch.clientX - start.x;
+        const down = touch.clientY - start.y;
+        start = null;
+        if (Math.abs(across) > SWIPE_FAR_ENOUGH_PX && Math.abs(across) > Math.abs(down)) {
+          tour.swiped = true; // (so the tap that ends the swipe doesn't open the post)
+          goToTourPin(across < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+      card.addEventListener('click', event => {
+        if (tour.swiped) {
+          tour.swiped = false;
+          return;
+        }
+        const photoButton = event.target.closest('.tour-photo');
+        if (photoButton) {
+          // the post opens with their other pins to scroll through, like from their profile
+          viewList = tour.posts;
+          viewTitle = `@${U(tour.id).handle}'s pins`;
+          openViewer(photoButton.dataset.pid, photoButton, 'list');
+        }
+      });
+    }
+
+    // back: the black comes down, the map goes back to where it was, and their profile opens again
+    function endPinTour() {
+      if (!tour || tour.ending) return;
+      tour.ending = true;
+      const ending = tour;
+      ending.curtain.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CURTAIN_MS, fill: 'forwards' }).onfinish = () => {
+        if (ending.marker) ending.marker.remove();
+        letGoOfTiles(ending.element);
+        ending.element.remove();
+        document.documentElement.classList.remove('pin-tour-open');
+        if (ending.cameraBefore && map.gl) map.gl.jumpTo(ending.cameraBefore);
+        tour = null;
+        openPop(ending.id, true);
+        whenTheMapIsDrawn(() => {
+          ending.curtain.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CURTAIN_MS, fill: 'forwards' }).onfinish = () => ending.curtain.remove();
+        });
+      };
+    }
+
     /* ---------- Edit profile, right on your profile ----------
        Tapping Edit profile doesn't open another window: your profile stays where it is and each part
        becomes editable in place, with a small label saying what it changes:
@@ -6546,11 +6772,9 @@
       const p = postById(pid);
       if (!p || p.lat == null || viewer.dataset.at === pid) return;
       viewer.dataset.at = pid;
-      // the map stays still behind the posts (moving it loaded map pieces the whole time you scrolled,
-      // which used up the phone's memory); it glides to the last post's spot once the viewer closes
-      mapSpotForWhenTheViewerCloses = [p.lat, p.lng];
+      // the map stays where you left it (it used to glide to each post's spot, which loaded map
+      // pieces the whole time you scrolled). To see someone's pins on the map: "See @name's map".
     }
-    let mapSpotForWhenTheViewerCloses = null;
     /* Scrolling through posts:
          - the song switches the moment the next post reaches the middle (checked once per frame)
          - the map glides over to that post's spot once you stop scrolling (moving the map while
@@ -6799,11 +7023,6 @@
         viewer.style.removeProperty('--away');
         letGoOfTiles(viewerBody); // its photos and videos let go of their memory first
         viewerBody.innerHTML = '';
-        // the map glides to where the last post you looked at was pinned
-        if (mapSpotForWhenTheViewerCloses) {
-          glideTo(mapSpotForWhenTheViewerCloses);
-          mapSpotForWhenTheViewerCloses = null;
-        }
         delete viewer.dataset.tintedFor;
         viewerWindow.style.transform = '';
         viewerWindow.style.transition = '';
@@ -14433,6 +14652,9 @@
     } = b.dataset;
     if (!S.me && NEEDS_ACCOUNT.has(act)) return toast('Create an account first to do that.');
     switch (act) {
+      case 'seemap':
+        startPinTour(b.dataset.id);
+        break;
       case 'profback':
         // the same as closing it any other way (your own tucks into your button)
         $('#popClose').click();
